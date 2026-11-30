@@ -44,20 +44,67 @@ export function bestGap(field, lo, hi) {
   return best;
 }
 
-export function fieldPositions(spin) {
+/* ---------- field settings ----------
+   Nine fielders besides the keeper and the bowler. Spots are named the way a
+   captain would; x: off side negative (right-handed batter), z: towards the
+   bowler's end. The 30-yard circle is a capsule round the pitch. */
+const SPOT = (id, name, x, z) => ({ id, name, x, z });
+export const FIELD_PRESETS = {
+  balanced: { label: "Balanced", spots: [SPOT("slip", "Slip", -1.9, -6.6), SPOT("point", "Point", -21, 2), SPOT("cover", "Cover", -23, 13), SPOT("midoff", "Mid-off", -9, 31), SPOT("midon", "Mid-on", 9, 31), SPOT("midwicket", "Midwicket", 22, 13), SPOT("square", "Square leg", 24, -1), SPOT("fine", "Fine leg", 15, -42), SPOT("deepmw", "Deep midwicket", 42, 40)] },
+  attacking: { label: "Attacking", spots: [SPOT("slip", "First slip", -1.9, -6.6), SPOT("slip2", "Second slip", -3.3, -6.2), SPOT("gully", "Gully", -7.5, -3.5), SPOT("point", "Point", -18, 2), SPOT("cover", "Cover", -19, 13), SPOT("midoff", "Mid-off", -8, 26), SPOT("midon", "Mid-on", 8, 26), SPOT("square", "Square leg", 18, 0), SPOT("fine", "Fine leg", 14, -40)] },
+  defensive: { label: "Defensive", spots: [SPOT("point", "Point", -22, 2), SPOT("cover", "Cover", -24, 13), SPOT("deepcover", "Deep cover", -48, 32), SPOT("longoff", "Long-off", -20, 60), SPOT("longon", "Long-on", 20, 60), SPOT("deepmw", "Deep midwicket", 47, 36), SPOT("square", "Square leg", 25, 0), SPOT("deepsq", "Deep square leg", 55, -6), SPOT("fine", "Fine leg", 17, -52)] },
+  offside: { label: "Off-side", spots: [SPOT("slip", "Slip", -1.9, -6.6), SPOT("point", "Point", -21, 2), SPOT("cover", "Cover", -23, 13), SPOT("extracover", "Extra cover", -15, 22), SPOT("midoff", "Mid-off", -9, 31), SPOT("deepcover", "Deep cover", -48, 32), SPOT("thirdman", "Third man", -30, -50), SPOT("midon", "Mid-on", 9, 31), SPOT("square", "Square leg", 22, 0)] },
+  legside: { label: "Leg-side", spots: [SPOT("slip", "Slip", -1.9, -6.6), SPOT("point", "Point", -21, 2), SPOT("midoff", "Mid-off", -9, 31), SPOT("midon", "Mid-on", 9, 31), SPOT("midwicket", "Midwicket", 20, 15), SPOT("square", "Square leg", 23, 0), SPOT("shortfine", "Short fine leg", 8, -12), SPOT("deepmw", "Deep midwicket", 45, 40), SPOT("deepsq", "Deep square leg", 55, -5)] },
+  spin: { label: "Spin", spots: [SPOT("slip", "Slip", -1.3, -1.6), SPOT("shortleg", "Short leg", 3, 2.2), SPOT("point", "Point", -18, 2), SPOT("cover", "Cover", -20, 14), SPOT("midoff", "Mid-off", -9, 28), SPOT("midon", "Mid-on", 9, 28), SPOT("midwicket", "Midwicket", 20, 13), SPOT("deepmw", "Deep midwicket", 44, 38), SPOT("fine", "Fine leg", 15, -40)] },
+  death: { label: "Death", spots: [SPOT("thirdman", "Third man", -30, -52), SPOT("deeppoint", "Deep point", -55, 5), SPOT("deepcover", "Deep cover", -48, 35), SPOT("longoff", "Long-off", -20, 62), SPOT("longon", "Long-on", 20, 62), SPOT("deepmw", "Deep midwicket", 48, 38), SPOT("deepsq", "Deep square leg", 56, -8), SPOT("fine", "Fine leg", 18, -55), SPOT("point", "Point", -21, 2)] }
+};
+export const CIRCLE_R = 27.43;
+
+/* inside the 30-yard circle (a capsule round the pitch) */
+export function insideCircle(p) {
+  const z = Math.max(0, Math.min(PITCH.length, p.z));
+  return Math.hypot(p.x, p.z - z) <= CIRCLE_R;
+}
+
+/* how many fielders may stand outside the circle in this over
+   (T20 powerplay: first 30% of overs 2, then 5; ODI: first 20% 2, to 80% 4, then 5) */
+export function circleLimit(format, overIndex, fullOvers) {
+  const k = overIndex / Math.max(1, fullOvers);
+  if (format === "ODI") return k < 0.2 ? 2 : k < 0.8 ? 4 : 5;
+  return overIndex < Math.max(1, Math.round(fullOvers * 0.3)) ? 2 : 5;
+}
+
+/* pull the deepest fielders in until the field is legal */
+export function enforceCircle(spots, limit) {
+  const out = spots.map((s) => ({ ...s }));
+  const mid = PITCH.length / 2;
+  for (;;) {
+    const outside = out.filter((s) => !insideCircle(s)).sort((a, b) => Math.hypot(b.x, b.z - mid) - Math.hypot(a.x, a.z - mid));
+    if (outside.length <= limit) return out;
+    const s = outside[0];
+    const z = Math.max(0, Math.min(PITCH.length, s.z));
+    const len = Math.hypot(s.x, s.z - z) || 1;
+    s.x = s.x / len * (CIRCLE_R - 3);
+    s.z = z + (s.z - z) / len * (CIRCLE_R - 3);
+  }
+}
+
+/* a gap on the leg side: one fielder or none deep on the leg side */
+export function legGap(spots) {
+  return spots.filter((s) => s.x > 6 && Math.hypot(s.x, s.z - PITCH.length / 2) > 30).length <= 1;
+}
+
+/* keeper and bowler round any nine spots */
+export function withKeeperAndBowler(spots, spin) {
   return [
     { id: "keeper", name: "Wicketkeeper", role: "keeper", x: 0.15, z: spin ? -1.1 : -6.2 },
-    { id: "slip", name: "Slip", role: "fielder", x: spin ? -1.3 : -1.9, z: spin ? -1.6 : -6.6 },
-    { id: "point", name: "Point", role: "fielder", x: -21, z: 2 },
-    { id: "cover", name: "Cover", role: "fielder", x: -23, z: 13 },
-    { id: "midoff", name: "Mid-off", role: "fielder", x: -9, z: 31 },
-    { id: "midon", name: "Mid-on", role: "fielder", x: 9, z: 31 },
-    { id: "midwicket", name: "Midwicket", role: "fielder", x: 22, z: 13 },
-    { id: "square", name: "Square leg", role: "fielder", x: 24, z: -1 },
-    { id: "fine", name: "Fine leg", role: "fielder", x: 15, z: -42 },
-    { id: "deep", name: "Deep midwicket", role: "fielder", x: 42, z: 40 },
+    ...spots.map((s) => ({ ...s, role: "fielder" })),
     { id: "bowler", name: "Bowler", role: "bowler", x: -0.8, z: PITCH.length - 1.6 }
   ];
+}
+
+export function fieldPositions(spin, preset = spin ? "spin" : "balanced") {
+  return withKeeperAndBowler((FIELD_PRESETS[preset] || FIELD_PRESETS.balanced).spots, spin);
 }
 
 /* When a fielder starting at f could stand at p. */

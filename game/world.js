@@ -154,18 +154,24 @@ function screenTexture(lines) {
   });
 }
 
+/* Sky: a vertex-coloured dome. paint() recolours it for the time of day. */
 function skyDome() {
   const geometry = new THREE.SphereGeometry(600, 32, 16);
-  const colours = [];
-  const top = new THREE.Color("#4f8fd8"), horizon = new THREE.Color("#d8e7f5"), below = new THREE.Color("#c9d7e6");
   const position = geometry.attributes.position;
-  for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i) / 600;
-    const c = y > 0 ? horizon.clone().lerp(top, Math.pow(y, 0.55)) : below;
-    colours.push(c.r, c.g, c.b);
+  const colours = new THREE.Float32BufferAttribute(new Float32Array(position.count * 3), 3);
+  geometry.setAttribute("color", colours);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false }));
+  const c = new THREE.Color();
+  function paint(top, horizon, below) {
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i) / 600;
+      if (y > 0) c.copy(horizon).lerp(top, Math.pow(y, 0.55)); else c.copy(below);
+      colours.setXYZ(i, c.r, c.g, c.b);
+    }
+    colours.needsUpdate = true;
   }
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
-  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false }));
+  paint(new THREE.Color("#4f8fd8"), new THREE.Color("#d8e7f5"), new THREE.Color("#c9d7e6"));
+  return { mesh, paint };
 }
 
 function makeStumps(z, material, bailMaterial) {
@@ -289,6 +295,7 @@ function stadium(quality, labels = {}) {
   /* floodlight towers outside the bowl, heads tilted at the square */
   const lamp = lampTexture();
   const headMat = new THREE.MeshStandardMaterial({ map: lamp, emissive: "#ffffff", emissiveMap: lamp, emissiveIntensity: 0.8, roughness: 0.4 });
+  const lampHeads = [];
   for (const a of [0.62, 2.52, 3.76, 5.66]) {
     const tower = new THREE.Group();
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 2.2, 78, 10), steel);
@@ -300,6 +307,7 @@ function stadium(quality, labels = {}) {
     tower.position.set(Math.sin(a) * (B.upTop + 14), 0, Math.cos(a) * (B.upTop + 14));
     tower.lookAt(0, 0, 0);
     group.add(tower);
+    lampHeads.push(new THREE.Vector3(Math.sin(a) * (B.upTop + 12), 84, Math.cos(a) * (B.upTop + 12)));
   }
 
   /* crowd motion: swap between the still and the bobbing crowd */
@@ -316,16 +324,66 @@ function stadium(quality, labels = {}) {
     }
   }
   function cheer(amount = 1) { excitement = Math.min(1, excitement + amount); }
-  return { group, update, cheer };
+  return { group, update, cheer, headMat, lampHeads };
+}
+
+/* Time of day. Each look sets the sky, fog, fill, sun and floodlights.
+   `sun` is the direction the light comes from (from the sun's target).
+   At night the "sun" stands in for the floodlights' combined key, so the
+   players still throw a shadow. The afternoon look is the ground as built. */
+const LOOKS = {
+  morning: {
+    top: "#6a9ad2", horizon: "#f1dcc2", below: "#d8d2c8",
+    fog: "#e4e1d8", fogNear: 110, fogFar: 560,
+    skyFill: "#d6e1f2", groundFill: "#4a5c38", fill: 1.15,
+    sun: [44, 20, 18], sunColour: "#ffd9ab", sunIntensity: 4.0,
+    exposure: 1.0, heads: 0.8, floods: 0
+  },
+  afternoon: {
+    top: "#4f8fd8", horizon: "#d8e7f5", below: "#c9d7e6",
+    fog: "#cfdceb", fogNear: 220, fogFar: 700,
+    skyFill: "#dbe9ff", groundFill: "#4a6b3a", fill: 1.15,
+    sun: [-28, 46, 12], sunColour: "#fff4e2", sunIntensity: 2.6,
+    exposure: 1.0, heads: 0.8, floods: 0
+  },
+  evening: {
+    top: "#40619f", horizon: "#ffbb7a", below: "#d4977a",
+    fog: "#e6b48c", fogNear: 150, fogFar: 640,
+    skyFill: "#e6dccd", groundFill: "#46553a", fill: 1.1,
+    sun: [-50, 15, -14], sunColour: "#ffbf80", sunIntensity: 3.8,
+    exposure: 1.0, heads: 2.2, floods: 0.35
+  },
+  night: {
+    top: "#03060f", horizon: "#16213a", below: "#0c1019",
+    fog: "#0d1322", fogNear: 260, fogFar: 820,
+    skyFill: "#3c4d6e", groundFill: "#1c2a1a", fill: 0.3,
+    sun: [-12, 52, 10], sunColour: "#eef3ff", sunIntensity: 1.0,
+    exposure: 1.1, heads: 3.2, floods: 1
+  }
+};
+/* hour -> look. Between two keys the looks blend. */
+const DAY_KEYS = [[0, "night"], [5.5, "night"], [7.5, "morning"], [9.5, "morning"], [11.5, "afternoon"], [15.5, "afternoon"], [17.4, "evening"], [18.4, "evening"], [19.7, "night"], [24, "night"]];
+function lookPair(hours) {
+  const h = ((hours % 24) + 24) % 24;
+  for (let i = 1; i < DAY_KEYS.length; i++) {
+    const [h1, b] = DAY_KEYS[i], [h0, a] = DAY_KEYS[i - 1];
+    if (h <= h1) {
+      const t = h1 === h0 ? 0 : (h - h0) / (h1 - h0);
+      return [LOOKS[a], LOOKS[b], t * t * (3 - 2 * t)];        /* smoothstep */
+    }
+  }
+  return [LOOKS.night, LOOKS.night, 0];
 }
 
 export function buildWorld(renderer, quality, labels = {}) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog("#cfdceb", 220, 700);
-  scene.add(skyDome());
+  const sky = skyDome();
+  scene.add(sky.mesh);
 
   /* Lights: soft sky fill plus a low sun for shape and shadows. */
-  scene.add(new THREE.HemisphereLight("#dbe9ff", "#4a6b3a", 1.15));
+  const hemi = new THREE.HemisphereLight("#dbe9ff", "#4a6b3a", 1.15);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight("#fff4e2", 2.6);
   sun.position.set(-28, 46, 18);
   sun.target.position.set(0, 0, 6);
@@ -379,7 +437,47 @@ export function buildWorld(renderer, quality, labels = {}) {
   const bowlerStumps = makeStumps(PITCH.length, stumpMat, bailMat);
   scene.add(strikerStumps.group, bowlerStumps.group);
 
-  return { scene, sun, strikerStumps, bowlerStumps, update: bowl.update, cheer: bowl.cheer };
+  /* Time of day. Nothing changes until the first call, so a ground that
+     never calls this looks as built (afternoon). The floodlight beams are
+     added on the first call: lights added later make every material
+     recompile, so it happens once, before play. */
+  let baseExposure = null, floods = null;
+  const ca = new THREE.Color(), cb = new THREE.Color(), cc = new THREE.Color();
+  const da = new THREE.Vector3(), db = new THREE.Vector3();
+  const mixColour = (out, a, b, t) => out.copy(ca.set(a)).lerp(cb.set(b), t);
+  const mix = (a, b, t) => a + (b - a) * t;
+  function setTimeOfDay(hours) {
+    if (baseExposure === null) {
+      baseExposure = renderer.toneMappingExposure;
+      floods = bowl.lampHeads.map((p) => {
+        /* decay 0: the beam's strength does not fall off over the 160 m throw */
+        const beam = new THREE.SpotLight("#f2f6ff", 0, 0, 0.5, 0.6, 0);
+        beam.position.copy(p);
+        beam.target.position.set(0, 0, 10);
+        scene.add(beam, beam.target);
+        return beam;
+      });
+    }
+    const [a, b, t] = lookPair(hours);
+    sky.paint(mixColour(new THREE.Color(), a.top, b.top, t), mixColour(new THREE.Color(), a.horizon, b.horizon, t), mixColour(new THREE.Color(), a.below, b.below, t));
+    mixColour(scene.fog.color, a.fog, b.fog, t);
+    scene.fog.near = mix(a.fogNear, b.fogNear, t);
+    scene.fog.far = mix(a.fogFar, b.fogFar, t);
+    mixColour(hemi.color, a.skyFill, b.skyFill, t);
+    mixColour(hemi.groundColor, a.groundFill, b.groundFill, t);
+    hemi.intensity = mix(a.fill, b.fill, t);
+    /* sun: blend the directions, keep its distance from the target */
+    const dir = da.fromArray(a.sun).normalize().lerp(db.fromArray(b.sun).normalize(), t).normalize();
+    sun.position.copy(sun.target.position).addScaledVector(dir, 55.2);
+    mixColour(sun.color, a.sunColour, b.sunColour, t);
+    sun.intensity = mix(a.sunIntensity, b.sunIntensity, t);
+    renderer.toneMappingExposure = baseExposure * mix(a.exposure, b.exposure, t);
+    bowl.headMat.emissiveIntensity = mix(a.heads, b.heads, t);
+    const beam = mix(a.floods, b.floods, t) * 0.3;
+    for (const f of floods) f.intensity = beam;
+  }
+
+  return { scene, sun, strikerStumps, bowlerStumps, update: bowl.update, cheer: bowl.cheer, setTimeOfDay };
 }
 
 /* The ball, its ground shadow and a short trail. */

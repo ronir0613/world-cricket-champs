@@ -231,6 +231,7 @@ def finalize(e, fl):
         d.normalize()
         f = (f - d * f.dot(d)).normalized()
         P[mode] = (G, d, f)
+        P["bat_hand"] = fl.get("bat_hand", "R")
     P["hands"] = {S: brel(e["hand" + S]) for S in ("L", "R") if ("hand" + S) in e}
     poles = {}
     for S, sx in (("L", 1), ("R", -1)):
@@ -640,4 +641,106 @@ OTHERS = [
 ]
 
 BOWLER_RUN.post = loop_post("run", 20)      # loop_post is defined after the bowling section
+
+
+# ================================================================ photo poses
+# Stills for the broadcast slideshows (game/player-photos.js). All in place at the
+# origin and ending facing -Y (three.js +Z), so a camera in front sees the face.
+PHOTO = dict(FREE_STAND, hips=(0.02, 0, 0.912), roll=1.5, chest=(2, 4, 0), look=(0.1, -10, 1.62),
+             footL=((0.12, 0.02, 0.0), 10, 0), footR=((-0.10, -0.03, 0.0), -14, 0),
+             handL=(0.21, 0.07, -0.02), handR=(-0.21, 0.06, -0.01), poleL=(0.45, -0.6, 0.0), poleR=(-0.45, -0.6, 0.0))
+
+
+def breathe(n, amp=0.004, sway=0.006):
+    def post(k, e):
+        br = math.sin(2 * math.pi * k / n)
+        x, y, z = e["hips"]
+        e["hips"] = (x + sway * br, y, z + amp * br)
+        p, yw, r = e["chest"]
+        e["chest"] = (p + 0.8 * br, yw, r)
+    return post
+
+
+# raise_bat: the top (left) hand lifts the bat high, face to the crowd, helmet up
+BAT_DOWN_L = ((0.24, 0.10, -0.015), (0.12, 0.10, -1.0), (0, 1, 0))
+BAT_SIDE_L = ((0.36, 0.14, 0.45), (0.95, 0.15, 0.30), (0, 1, 0))
+BAT_UP_L = ((0.27, 0.13, 1.02), (0.22, 0.10, 0.97), (0.0, 1.0, -0.1))
+RAISE = dict(PHOTO, bat=BAT_DOWN_L)
+RAISE_UP = dict(bat=BAT_UP_L, pitch=-2, spine=(-2, 0, 0), chest=(-4, 6, 0), handR=(-0.30, 0.10, 0.06),
+                poleL=(0.65, -0.2, -0.3), look=(0.4, -10, 3.2))
+RAISE_BAT = Clip("raise_bat", "batting", 70, Table(RAISE, [
+    (8, dict(bat=BAT_SIDE_L, look=(0.2, -10, 2.2))),
+    (16, dict(RAISE_UP, _hold=True)),
+    (34, dict(RAISE_UP, yaw=-14, chest=(-4, -6, 0), look=(-3.0, -9, 3.0))),
+    (52, dict(RAISE_UP, yaw=12, chest=(-4, 14, 0), look=(3.5, -9, 3.0))),
+    (64, dict(RAISE_UP, _hold=True)),
+    (70, dict(RAISE_UP)),
+]), dict(mode="bat1", bat_space="body", bat_hand="L"), outfit="batter",
+    notes="photo pose: bat high in the top hand at 16-64 (acknowledging a fifty or hundred)")
+
+
+# walk_off: dismissed, head down, bat pinned under the right arm (handle forward), both hands
+# in front working at the glove straps
+WALK_OFF_BAT = ((-0.225, 0.34, 0.25), (0.02, -1.0, -0.20), (-1, 0, 0))
+WALK_OFF_BASE = dict(FREE_STAND, pitch=6, spine=(8, 0, 0), chest=(12, 0, 0), bat=WALK_OFF_BAT,
+                     handL=(0.03, 0.26, 0.16), handR=(-0.07, 0.25, 0.13), poleL=(0.5, -0.3, -0.3), poleR=(-0.6, -0.15, -0.4),
+                     look=(0.0, -1.6, 0.0))
+
+
+def walk_off_post(k, e):
+    gait_post(k, e, 36, "walk", arms=False)
+    x, y, z = e["hips"]
+    e["hips"] = (x, y, z - 0.01)
+    tug = 0.015 * math.sin(2 * math.pi * k / 18.0)     # tugging at the glove
+    hx, hy, hz = e["handL"]
+    e["handL"] = (hx + tug, hy, hz + 0.5 * tug)
+
+
+WALK_OFF = Clip("walk_off", "batting", 36, Table(WALK_OFF_BASE, [(36, dict(WALK_OFF_BASE))]),
+                dict(mode="bat1", bat_space="body", bat_hand="none", feet="body"), post=walk_off_post, loop=True, outfit="batter",
+                notes="in place, facing -Y; move the root at about 1.0 m/s")
+
+
+# bowler_celebrate: arms thrown up in a V, then a fist pump
+CEL_V = dict(handL=(0.42, 0.06, 1.00), handR=(-0.42, 0.06, 1.00), pitch=-4, spine=(-4, 0, 0), chest=(-6, 0, 0),
+             poleL=(0.7, -0.3, 0.2), poleR=(-0.7, -0.3, 0.2), look=(0, -10, 4.0),
+             footL=((0.16, 0.04, 0.0), 12, 0), footR=((-0.16, -0.04, 0.0), -12, 0))
+CEL_PUMP = dict(handR=(-0.38, 0.14, 0.40), handL=(0.26, 0.12, 0.02), hips=(0.02, 0, 0.86), pitch=10, spine=(8, 0, 0),
+                chest=(10, -10, 0), poleR=(-0.9, -0.1, -0.5), poleL=(0.5, -0.5, -0.1), look=(0, -6, 1.2),
+                footL=((0.20, 0.06, 0.0), 14, 0), footR=((-0.20, -0.06, 0.0), -14, 0))
+CELEBRATE = Clip("bowler_celebrate", "bowling", 64, Table(PHOTO, [
+    (5, dict(hips=(0.02, 0, 0.86), pitch=8, handL=(0.22, 0.20, 0.25), handR=(-0.22, 0.20, 0.25))),
+    (12, dict(CEL_V, hips=(0.0, 0, 0.93), _hold=True)),
+    (28, dict(CEL_V, hips=(0.0, 0, 0.93))),
+    (36, dict(CEL_PUMP, handR=(-0.36, 0.16, 0.66))),
+    (40, dict(CEL_PUMP, _hold=True)),
+    (46, dict(CEL_PUMP, handR=(-0.36, 0.16, 0.60))),
+    (50, dict(CEL_PUMP, _hold=True)),
+    (64, dict(CEL_PUMP)),
+]), FIELD_FLAGS, outfit="bowler", notes="photo pose: arms up 12-28, fist pump 40-64; in place facing -Y")
+
+
+# appeal: from the follow-through (facing the batter, +Y) the bowler spins round to the umpire
+# (-Y), both arms up, leaning back, mouth to the sky
+APPEAL_UP = dict(hips=(0.0, 0.0, 0.89), yaw=12, pitch=-5, spine=(-6, 0, 0), chest=(-6, 8, 0),
+                 handL=(0.52, 0.18, 0.78), handR=(-0.30, 0.16, 1.03), poleL=(0.8, -0.3, -0.2), poleR=(-0.7, -0.3, 0.2),
+                 footL=((0.24, -0.10, 0.0), 22, 0), footR=((-0.10, 0.18, 0.0), -10, 35), look=(0.6, -6, 2.6))
+APPEAL = Clip("appeal", "bowling", 50, Table(dict(PHOTO, yaw=180, pitch=10, look=(0, 10, 1.2)), [
+    (4, dict(yaw=170, hips=(0, 0, 0.86), pitch=12, handL=(0.20, 0.25, 0.15), handR=(-0.20, 0.25, 0.15))),
+    (8, dict(yaw=110, hips=(0, 0, 0.94), footL=((0.14, 0.0, 0.10), 10, 0), footR=((-0.14, 0.0, 0.10), -10, 0))),
+    (13, dict(APPEAL_UP, handL=(0.42, 0.22, 0.60), handR=(-0.26, 0.24, 0.80))),
+    (17, dict(APPEAL_UP, _hold=True)),
+    (40, dict(APPEAL_UP, chest=(-10, 4, 0), _hold=True)),
+    (50, dict(APPEAL_UP, chest=(-10, 4, 0))),
+]), dict(mode="free", feet="body"), outfit="bowler",
+    notes="photo pose: turns from facing the batter (+Y) to the umpire (-Y); full appeal 17-50")
+
+
+# portrait_idle: relaxed, weight on one leg, looking into the camera
+PORTRAIT = Clip("portrait_idle", "fielding", 90, Table(PHOTO, [(90, dict(PHOTO))]), FIELD_FLAGS,
+                post=breathe(90), loop=True, outfit="fielder", notes="photo pose: head-and-shoulders portraits, any outfit")
+
+BATTING += [RAISE_BAT, WALK_OFF]
+BOWLING += [CELEBRATE, APPEAL]
+OTHERS += [PORTRAIT]
 CLIPS = BATTING + BOWLING + OTHERS

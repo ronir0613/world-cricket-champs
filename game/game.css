@@ -419,6 +419,48 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 .m-players span:empty { display: none; }
 .m-root .m-freehit { top: max(92px, calc(env(safe-area-inset-top) + 78px)); }
 
+/* ---------- Field view and field editor ---------- */
+.fm-mini {
+  position: absolute;
+  top: max(64px, calc(env(safe-area-inset-top) + 50px));
+  right: max(16px, env(safe-area-inset-right));
+  width: 132px;
+  height: 132px;
+  padding: 4px;
+  background: rgba(12, 37, 88, .55);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.m-root[data-stage="pre"] .fm-mini { display: none; }
+.fm-svg { display: block; width: 100%; height: 100%; }
+.fm-ground { fill: #2f8f45; stroke: rgba(255, 255, 255, .85); stroke-width: 1.2; }
+.fm-circle { fill: rgba(255, 255, 255, .06); stroke: rgba(255, 255, 255, .7); stroke-width: .8; stroke-dasharray: 2.5 2; }
+.fm-pitch { fill: #d8c58f; }
+.fm-fielder { fill: #ffe14d; stroke: #0b1d3f; stroke-width: .7; }
+.fm-fielder.is-keeper { fill: #ffffff; }
+.fm-batter { fill: #4fa3ff; stroke: #fff; stroke-width: .7; }
+.fm-ball { fill: #e0202e; stroke: #fff; stroke-width: .6; }
+.m-root .g-delivery { top: max(206px, calc(env(safe-area-inset-top) + 192px)); }
+.fm-editor { width: min(760px, calc(100vw - 32px)); }
+.fm-edit-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; margin-top: 10px; align-items: start; }
+.fm-edit-map { aspect-ratio: 1; max-height: 70vh; }
+.fm-svg-big { touch-action: none; }
+.fm-spot.is-drag { cursor: grab; }
+.fm-spot.is-out .fm-fielder { fill: #ff9f43; }
+.fm-hit { fill: transparent; }
+.fm-label { fill: #fff; font-family: "Barlow", system-ui, sans-serif; font-size: 3.4px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: rgba(0, 0, 0, .55); stroke-width: .8px; }
+.fm-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.fm-preset { min-height: 40px; padding: 0 10px; font-size: .9375rem; }
+.fm-preset.is-on { border-color: var(--g-navy); color: #fff; background: var(--g-navy); }
+.fm-count { margin: 12px 0 0; font-family: var(--g-display); font-size: 1.0625rem; font-weight: 800; text-transform: uppercase; }
+.fm-count.is-over { color: #c8102e; }
+.fm-tip { font-size: .875rem; }
+@media (max-width: 640px) {
+  .fm-edit-body { grid-template-columns: 1fr; }
+  .fm-mini { width: 96px; height: 96px; }
+  .m-root .g-delivery { top: max(168px, calc(env(safe-area-inset-top) + 154px)); }
+}
+
 /* Short landscape phones */
 @media (max-height: 520px) {
   .g-scorebug { height: 34px; }
@@ -444,3 +486,76 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 @media (prefers-reduced-motion: reduce) {
   .g-callout.is-in, .g-panel, .g-delivery, .g-timing { animation: none; }
 }
+
+/* Match clock in the scorebug */
+.m-clock {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  color: #fff;
+  background: var(--g-navy-2);
+  font-size: .9375rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bowler picker at the start of each over */
+.m-pick-list { display: grid; gap: 6px; margin-top: 14px; }
+.m-pick-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 14px;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #d6dce6;
+  background: #fff;
+  color: var(--g-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.m-pick-row b { font-family: var(--g-display); font-size: 1.125rem; text-transform: uppercase; letter-spacing: .02em; }
+.m-pick-row span { color: var(--g-muted); font-variant-numeric: tabular-nums; }
+.m-pick-row:not([disabled]):hover, .m-pick-row:focus-visible { border-color: var(--g-navy); outline: 2px solid var(--g-navy); outline-offset: -1px; }
+.m-pick-row[disabled] { opacity: .5; cursor: not-allowed; }
+@media (max-width: 560px) { .m-pick-row { grid-template-columns: 1fr auto; } .m-pick-row span:last-child { grid-column: 1 / -1; } }
+
+/* Cutscenes: slideshow of rendered players while the ball is dead */
+.cs-root { position: absolute; inset: 0; z-index: 30; background: rgba(6, 12, 24, .86); animation: cs-fade .3s ease both; }
+.cs-frame { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
+.cs-media { position: relative; width: min(78vw, 720px); aspect-ratio: 4 / 3; }
+.cs-pane { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .4s ease; }
+.cs-pane.is-in { opacity: 1; }
+.cs-pane.is-leaving { opacity: 0; }
+.cs-pane img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.cs-pane.pan-right img { animation: cs-pan-r 3.6s ease-out both; }
+.cs-pane.pan-left img { animation: cs-pan-l 3.6s ease-out both; }
+.cs-plain { color: #fff; font-family: var(--g-display); font-size: clamp(3rem, 10vw, 6rem); font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.cs-card { width: min(100%, 520px); padding: 20px 22px; background: #fff; color: var(--g-ink); }
+.cs-balls { display: flex; gap: 6px; margin-bottom: 14px; }
+.cs-balls i { display: grid; place-items: center; width: 34px; height: 34px; background: #e8ecf3; font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cs-balls i.is-out { background: #c8102e; color: #fff; }
+.cs-balls i.is-boundary { background: var(--g-green); color: #fff; }
+.cs-card table { width: 100%; border-collapse: collapse; }
+.cs-card th, .cs-card td { padding: 7px 0; border-top: 1px solid #e3e7ee; text-align: left; font-variant-numeric: tabular-nums; }
+.cs-card td { text-align: right; color: var(--g-muted); }
+.cs-card .cs-bowler th { color: var(--g-navy); }
+.cs-caption {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  max-width: calc(100vw - 140px);
+  padding: 12px 18px 14px;
+  background: #fff;
+  border-left: 6px solid var(--g-navy);
+}
+.cs-kicker { margin: 0; color: var(--g-muted); font-size: .8125rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.cs-title { margin: 2px 0 0; font-family: var(--g-display); font-size: clamp(1.5rem, 4vw, 2.25rem); line-height: 1.05; text-transform: uppercase; }
+.cs-sub { margin: 4px 0 0; color: var(--g-ink); font-variant-numeric: tabular-nums; }
+.cs-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); min-height: 44px; }
+@keyframes cs-fade { from { opacity: 0; } }
+@keyframes cs-pan-r { from { transform: scale(1.08) translateX(-2%); } to { transform: scale(1) translateX(1%); } }
+@keyframes cs-pan-l { from { transform: scale(1.08) translateX(2%); } to { transform: scale(1) translateX(-1%); } }
+@media (prefers-reduced-motion: reduce) { .cs-pane img { animation: none !important; } }

@@ -1,6 +1,6 @@
 /* Offline support. Network first, so updates always show when online;
    the cache is only used when the network is unavailable. */
-const CACHE = "wcc-v28";
+const CACHE = "wcc-v32";
 const CORE = [
   "./",
   "index.html",

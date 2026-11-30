@@ -1,0 +1,166 @@
+/* ==========================================================================
+   Match input: keyboard, touch and gamepad for the 3D match.
+
+   createInput({ host, ui, $, coarse, isBatting, panelOpen, actions, onDevice })
+   actions: { pause, resume, pressTime, shot(type, t), run, back,
+              bowl, variation(step), kind, field, side, flight }
+   Returns { state, currentAim(), pollPad(), setDevice(kind), dispose() }.
+   state.padAim can be set from tests to aim a shot.
+   ========================================================================== */
+const AIM_KEYS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+
+export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions, onDevice = () => {} }) {
+  const state = { keys: new Set(), touchAim: null, padAim: { x: 0, y: 0 }, device: coarse ? "touch" : "keyboard" };
+  ui.dataset.device = state.device;
+  const call = (name, ...args) => { if (actions[name]) actions[name](...args); };
+
+  function setDevice(kind) {
+    if (state.device === kind) return;
+    state.device = kind;
+    ui.dataset.device = kind;
+    onDevice(kind);
+  }
+  function moveFocus(panel, step) {
+    const buttons = [...panel.querySelectorAll("button")].filter((b) => !b.closest("[hidden]") && !b.disabled);
+    if (!buttons.length) return;
+    const index = buttons.indexOf(document.activeElement);
+    buttons[(index + step + buttons.length) % buttons.length].focus();
+  }
+
+  /* keyboard */
+  function onKeyDown(event) {
+    if (!host.isConnected || host.hidden) return;
+    event.stopImmediatePropagation();
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (state.device !== "keyboard") setDevice("keyboard");
+    const panel = panelOpen();
+    if (panel) {
+      if (["ArrowDown", "ArrowRight"].includes(event.key)) { event.preventDefault(); moveFocus(panel, 1); }
+      else if (["ArrowUp", "ArrowLeft"].includes(event.key)) { event.preventDefault(); moveFocus(panel, -1); }
+      else if (event.key === "Escape" && panel === $("pause")) { event.preventDefault(); call("resume"); }
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (event.key === "Escape" || key === "p") { event.preventDefault(); call("pause"); return; }
+    if (AIM_KEYS[key]) { event.preventDefault(); state.keys.add(key); return; }
+    if (event.repeat) return;
+    if (key === "f") { call("field"); return; }
+    if (isBatting()) {
+      const t = actions.pressTime();
+      if (key === " " || key === "j") { event.preventDefault(); call("shot", "ground", t); }
+      else if (key === "k") call("shot", "loft", t);
+      else if (key === "l") call("shot", "defend", t);
+      else if (key === "r") call("run");
+      else if (key === "t") call("back");
+    } else {
+      if (key === " ") { event.preventDefault(); call("bowl"); }
+      else if (key === "q") call("variation", -1);
+      else if (key === "e") call("variation", 1);
+      else if (key === "c") call("kind");
+      else if (key === "x") call("side");
+      else if (key === "v") call("flight");
+    }
+  }
+  function onKeyUp(event) {
+    if (host.hidden) return;
+    event.stopImmediatePropagation();
+    state.keys.delete(event.key.toLowerCase());
+  }
+  window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("keyup", onKeyUp, true);
+
+  /* touch: drag the left pad to aim; buttons for shots, runs and bowling */
+  const aimpad = $("aimpad");
+  const knob = aimpad.querySelector(".g-aim-knob");
+  aimpad.addEventListener("pointerdown", (event) => {
+    setDevice(event.pointerType === "mouse" ? "keyboard" : "touch");
+    aimpad.setPointerCapture(event.pointerId);
+    const r = aimpad.getBoundingClientRect();
+    state.touchAim = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, r: r.width / 2, id: event.pointerId, x: 0, y: 0 };
+    updateTouchAim(event);
+  });
+  function updateTouchAim(event) {
+    if (!state.touchAim || event.pointerId !== state.touchAim.id) return;
+    let dx = (event.clientX - state.touchAim.cx) / state.touchAim.r, dy = (state.touchAim.cy - event.clientY) / state.touchAim.r;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    state.touchAim.x = dx; state.touchAim.y = dy;
+    knob.style.transform = `translate(${dx * 38}px, ${-dy * 38}px)`;
+  }
+  aimpad.addEventListener("pointermove", updateTouchAim);
+  const endTouchAim = () => { state.touchAim = null; knob.style.transform = ""; };
+  aimpad.addEventListener("pointerup", endTouchAim);
+  aimpad.addEventListener("pointercancel", endTouchAim);
+  ui.querySelector(".g-touch").addEventListener("pointerdown", (event) => {
+    const b = event.target.closest("button");
+    if (!b) return;
+    event.preventDefault();
+    setDevice(event.pointerType === "mouse" ? "keyboard" : "touch");
+    if (b.dataset.shot) call("shot", b.dataset.shot, actions.pressTime());
+    else if (b.dataset.run === "run") call("run");
+    else if (b.dataset.run === "back") call("back");
+    else if (b.dataset.bowl === "go") call("bowl");
+    else if (b.dataset.bowl === "type") call("variation", 1);
+    else if (b.dataset.bowl === "kind") call("kind");
+    else if (b.dataset.bowl === "side") call("side");
+    else if (b.dataset.bowl === "flight") call("flight");
+    else if (b.dataset.field) call("field");
+  });
+
+  /* gamepad */
+  const held = {};
+  function pollPad() {
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+    if (!pads.length) { state.padAim.x = state.padAim.y = 0; return; }
+    const pad = pads[0];
+    const button = (i) => Boolean(pad.buttons[i] && pad.buttons[i].pressed);
+    let ax = pad.axes[0] || 0, ay = -(pad.axes[1] || 0);
+    if (button(14)) ax = -1; if (button(15)) ax = 1; if (button(12)) ay = 1; if (button(13)) ay = -1;
+    const len = Math.hypot(ax, ay);
+    state.padAim.x = len > 0.25 ? ax : 0; state.padAim.y = len > 0.25 ? ay : 0;
+    const edge = (i) => { const down = button(i); const was = held[i]; held[i] = down; return down && !was; };
+    if ([0, 1, 2, 3, 4, 5, 9].some((i) => button(i)) || len > 0.5) setDevice(/054c|playstation|dualsense|dualshock|wireless controller/i.test(pad.id) ? "ps" : "xbox");
+    const panel = panelOpen();
+    if (panel) {
+      if (edge(13) || edge(15)) moveFocus(panel, 1);
+      if (edge(12) || edge(14)) moveFocus(panel, -1);
+      if (edge(0) && panel.contains(document.activeElement)) document.activeElement.click();
+      if ((edge(9) || edge(1)) && panel === $("pause")) call("resume");
+      [2, 3, 4, 5, 8].forEach(edge);
+      return;
+    }
+    if (edge(9)) { call("pause"); return; }
+    if (edge(8)) call("field");                      /* View / Share: set the field */
+    const t = actions.pressTime();
+    if (isBatting()) {
+      if (edge(0)) call("shot", "ground", t);
+      if (edge(3)) call("shot", "loft", t);
+      if (edge(2)) call("shot", "defend", t);
+      if (edge(5)) call("run");
+      if (edge(4)) call("back");
+      edge(1);
+    } else {
+      if (edge(0)) call("bowl");
+      if (edge(5)) call("variation", 1);
+      if (edge(4)) call("variation", -1);
+      if (edge(3)) call("kind");
+      edge(1); edge(2);
+    }
+    [12, 13, 14, 15].forEach(edge);
+  }
+
+  function currentAim() {
+    if (state.touchAim) return { x: state.touchAim.x || 0, y: state.touchAim.y || 0 };
+    if (state.padAim.x || state.padAim.y) return { ...state.padAim };
+    let x = 0, y = 0;
+    for (const key of state.keys) { const v = AIM_KEYS[key]; if (v) { x += v[0]; y += v[1]; } }
+    const len = Math.hypot(x, y);
+    return len ? { x: x / len, y: y / len } : { x: 0, y: 0 };
+  }
+
+  function dispose() {
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("keyup", onKeyUp, true);
+  }
+  return { state, currentAim, pollPad, setDevice, dispose, get device() { return state.device; } };
+}

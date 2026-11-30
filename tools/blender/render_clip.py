@@ -21,6 +21,8 @@ bat = bpy.data.objects.get("bat")
 if bat is not None and bat.parent is None and "bat" in outfit:
     # attach in the rest pose, so the bat keeps its place relative to the bat bone
     arm.animation_data.action = None
+    for b in arm.pose.bones:           # with no action the pose keeps the last evaluated frame
+        b.location, b.rotation_quaternion, b.scale = (0, 0, 0), (1, 0, 0, 0), (1, 1, 1)
     sc.frame_set(0)
     bpy.context.view_layer.update()
     world = bat.matrix_world.copy()

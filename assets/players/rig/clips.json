@@ -191,6 +191,26 @@
       "events": {},
       "notes": "in place; move the root at about 3.2 m/s"
     },
+    "raise_bat": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 70,
+      "duration": 2.333,
+      "loop": false,
+      "outfit": "batter",
+      "events": {},
+      "notes": "photo pose: bat high in the top hand at 16-64 (acknowledging a fifty or hundred)"
+    },
+    "walk_off": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 36,
+      "duration": 1.2,
+      "loop": true,
+      "outfit": "batter",
+      "events": {},
+      "notes": "in place, facing -Y; move the root at about 1.0 m/s"
+    },
     "bowl_fast": {
       "group": "bowling",
       "file": "anim_bowling.glb",
@@ -224,6 +244,26 @@
       "outfit": "bowler",
       "events": {},
       "notes": "in place, facing the batter; left foot lands at the start of the loop, like bowl_fast frame 0"
+    },
+    "bowler_celebrate": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 64,
+      "duration": 2.133,
+      "loop": false,
+      "outfit": "bowler",
+      "events": {},
+      "notes": "photo pose: arms up 12-28, fist pump 40-64; in place facing -Y"
+    },
+    "appeal": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 50,
+      "duration": 1.667,
+      "loop": false,
+      "outfit": "bowler",
+      "events": {},
+      "notes": "photo pose: turns from facing the batter (+Y) to the umpire (-Y); full appeal 17-50"
     },
     "field_idle": {
       "group": "fielding",
@@ -395,6 +435,16 @@
       "outfit": "umpire",
       "events": {},
       "notes": ""
+    },
+    "portrait_idle": {
+      "group": "fielding",
+      "file": "anim_fielding.glb",
+      "frames": 90,
+      "duration": 3.0,
+      "loop": true,
+      "outfit": "fielder",
+      "events": {},
+      "notes": "photo pose: head-and-shoulders portraits, any outfit"
     }
   }
 }

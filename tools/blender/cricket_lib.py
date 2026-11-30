@@ -942,7 +942,9 @@ class AnimRig:
         bat = P.get("bat") or P.get("bat1")
         if bat:
             G, d, fa = (v.copy() for v in bat)
-            offs = (("L", 0.0), ("R", PR.HAND_GAP)) if P.get("bat") else (("R", 0.0),)
+            offs = (("L", 0.0), ("R", PR.HAND_GAP)) if P.get("bat") else ((P.get("bat_hand", "R"), 0.0),)
+            if P.get("bat_hand") == "none":      # bat placed on its own (tucked under an arm), hands free
+                offs = ()
             for _ in range(6):
                 for S, off in offs:
                     v = G + d * off - shoulders[S]
@@ -1048,6 +1050,12 @@ class AnimRig:
 
     def bake(self, name, f0, f1):
         controls = self.arm.animation_data.action
+        # a free hand (grip influence 0) keeps its local pose; clear what the previous
+        # bake left there, or one clip's grip leaks into the next clip's free hand
+        for b in self.pb:
+            if b.name not in ("hips", "spine", "chest"):
+                b.location = (0, 0, 0)
+                b.rotation_quaternion = (1, 0, 0, 0)
         activate(self.arm)
         bpy.ops.object.mode_set(mode='POSE')
         bpy.ops.nla.bake(frame_start=f0, frame_end=f1, step=1, only_selected=False, visual_keying=True,
