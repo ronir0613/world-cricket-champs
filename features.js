@@ -574,7 +574,7 @@ async function launchDrill(drillId, level, button) {
 let matchModule = null;
 async function launchMatch(level, button, favourite) {
   try {
-    matchModule = matchModule || await import("./game/practice-match.js?v=21");
+    matchModule = matchModule || await import("./game/practice-match.js?v=25");
     matchModule.startPracticeMatch({
       level,
       teamCode: favourite ? favourite.code : "IND",
@@ -599,7 +599,7 @@ window.startQuickMatch = async function startQuickMatch() {
   const picked = document.querySelector("#quickMatchPage input[name=qmDifficulty]:checked");
   try {
     if (typeof showLoading === "function") showLoading("Quick Match");
-    matchModule = matchModule || await import("./game/practice-match.js?v=21");
+    matchModule = matchModule || await import("./game/practice-match.js?v=25");
     matchModule.startPracticeMatch({
       mode: "quick",
       teamCode: user,
@@ -622,7 +622,7 @@ window.startCwcMatch = async function startCwcMatch({ teamCode, oppCode, overs, 
   const picked = document.querySelector("#quickMatchPage input[name=qmDifficulty]:checked");
   try {
     if (typeof showLoading === "function") showLoading("CWC27");
-    matchModule = matchModule || await import("./game/practice-match.js?v=21");
+    matchModule = matchModule || await import("./game/practice-match.js?v=25");
     matchModule.startPracticeMatch({
       mode: "quick", teamCode, oppCode, overs, format: "ODI", startHour, knockout, label, noRestart: true,
       level: QM_LEVELS[picked ? picked.value : "Medium"] || "Domestic",

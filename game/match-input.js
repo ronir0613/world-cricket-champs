@@ -70,7 +70,8 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("keyup", onKeyUp, true);
 
-  /* touch: drag the left pad to aim; buttons for shots, runs and bowling */
+  /* touch: an on-screen console pad. The left thumbstick aims; face buttons
+     (A B X Y) and shoulders (LB RB) match a real gamepad's layout */
   const aimpad = $("aimpad");
   const knob = aimpad.querySelector(".g-aim-knob");
   aimpad.addEventListener("pointerdown", (event) => {
@@ -92,10 +93,16 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
   const endTouchAim = () => { state.touchAim = null; knob.style.transform = ""; };
   aimpad.addEventListener("pointerup", endTouchAim);
   aimpad.addEventListener("pointercancel", endTouchAim);
-  ui.querySelector(".g-touch").addEventListener("pointerdown", (event) => {
+  const touchLayer = ui.querySelector(".g-touch");
+  const release = (event) => { const b = event.target.closest && event.target.closest("button"); if (b) b.classList.remove("is-down"); };
+  ["pointerup", "pointercancel", "pointerleave", "pointerout"].forEach((t) => touchLayer.addEventListener(t, release));
+  touchLayer.addEventListener("contextmenu", (event) => event.preventDefault());
+  touchLayer.addEventListener("pointerdown", (event) => {
     const b = event.target.closest("button");
     if (!b) return;
     event.preventDefault();
+    b.classList.add("is-down");
+    if (navigator.vibrate && event.pointerType === "touch") navigator.vibrate(8);
     setDevice(event.pointerType === "mouse" ? "keyboard" : "touch");
     if (b.dataset.shot) call("shot", b.dataset.shot, actions.pressTime());
     else if (b.dataset.run === "run") call("run");
@@ -103,6 +110,7 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     else if (b.dataset.adv) call("advance");
     else if (b.dataset.bowl === "go") call("bowl");
     else if (b.dataset.bowl === "type") call("variation", 1);
+    else if (b.dataset.bowl === "prev") call("variation", -1);
     else if (b.dataset.bowl === "kind") call("kind");
     else if (b.dataset.bowl === "side") call("side");
     else if (b.dataset.bowl === "flight") call("flight");
@@ -146,7 +154,8 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
       if (edge(5)) call("variation", 1);
       if (edge(4)) call("variation", -1);
       if (edge(3)) call("kind");
-      edge(1); edge(2);
+      if (edge(2)) call("side");
+      if (edge(1)) call("flight");
     }
     [12, 13, 14, 15].forEach(edge);
   }

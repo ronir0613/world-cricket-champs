@@ -217,6 +217,134 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 .g-shots button[data-shot="ground"] { background: var(--g-green); }
 .g-shots button:active { transform: scale(.96); filter: brightness(1.15); }
 
+/* the "Replay" badge while the last ball plays again under the commentary */
+.m-replay-tag {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 14px 6px;
+  border-radius: 6px;
+  background: var(--g-navy);
+  color: #fff;
+  font: 800 .9375rem/1 var(--g-display);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.m-replay-tag[hidden] { display: none; }
+
+/* Match touch controls: a console pad. Thumbstick bottom left (.g-aimpad),
+   A/B/X/Y in a diamond bottom right, LB/RB shoulders above them. */
+.g-pad {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: 212px;
+  height: 252px;
+}
+.g-pad[hidden] { display: none; }
+.g-pad button, .g-view {
+  border: 2px solid rgba(255, 255, 255, .55);
+  color: #fff;
+  background: rgba(12, 37, 88, .62);
+  font-family: var(--g-display);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.g-pad button:active, .g-pad button.is-down, .g-view:active { background: rgba(255, 255, 255, .92); color: var(--g-navy); }
+.g-face { position: absolute; right: 0; bottom: 0; width: 212px; height: 196px; }
+.g-fb {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0;
+}
+.g-fb b { font-size: 1.375rem; font-weight: 800; line-height: 1; }
+.g-fb span { font-size: .6875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1; }
+.g-fb-y { left: 72px; top: 0; }
+.g-fb-x { left: 0; top: 64px; }
+.g-fb-b { right: 0; top: 64px; }
+.g-fb-a { left: 72px; bottom: 0; width: 72px; height: 72px; margin-left: -2px; }
+.g-fb-a b { color: #7ee2a8; }
+.g-fb-b b { color: #ff8f8f; }
+.g-fb-x b { color: #8fc3ff; }
+.g-fb-y b { color: #ffe27a; }
+.g-fb:active b, .g-fb.is-down b { color: inherit; }
+.g-sh {
+  position: absolute;
+  top: 0;
+  width: 98px;
+  height: 46px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+.g-sh b { font-size: .9375rem; font-weight: 800; opacity: .8; }
+.g-sh span { font-size: .8125rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+.g-sh-l { left: 0; }
+.g-sh-r { right: 0; }
+/* the shoulders sit above the diamond; the diamond starts below them */
+.g-pad .g-face { bottom: 0; }
+.g-pad .g-sh { top: -8px; }
+.g-view {
+  position: absolute;
+  left: max(28px, env(safe-area-inset-left));
+  bottom: calc(max(28px, env(safe-area-inset-bottom)) + 146px);
+  transform: none;
+  height: 44px;
+  min-width: 88px;
+  padding: 0 16px;
+  border-radius: 22px;
+  font-size: .875rem;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+/* the stick gets a base and a cap like a thumbstick */
+.m-root .g-aimpad { width: 132px; height: 132px; }
+.m-root .g-aim-ring { background: radial-gradient(circle, rgba(12, 37, 88, .25) 0 40%, rgba(12, 37, 88, .55) 41%); }
+.m-root .g-aim-knob { width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 3px solid rgba(12, 37, 88, .35); }
+/* with the pad on screen the bowling panel fits between the stick and the buttons */
+.m-root[data-device="touch"] .m-bowl { width: min(340px, calc(100vw - 420px)); min-width: 220px; }
+@media (max-height: 430px) {
+  .g-pad { transform: scale(.86); transform-origin: right bottom; }
+  .m-root .g-aimpad { width: 112px; height: 112px; }
+  .g-view { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 124px); left: max(20px, env(safe-area-inset-left)); }
+}
+
+/* the controls guide, opened from the pause menu */
+.m-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 4px; }
+.m-controls section { padding: 12px 14px; background: rgba(12, 37, 88, .06); border-radius: 10px; }
+.m-controls h3 { margin: 0 0 8px; font-family: var(--g-display); font-size: 1.0625rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.m-controls dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 0; font-size: .875rem; align-items: center; }
+.m-controls dt { display: flex; gap: 4px; }
+.m-controls kbd {
+  display: inline-block;
+  min-width: 26px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--g-navy);
+  color: #fff;
+  font: 700 .75rem/1.4 var(--g-display);
+  text-align: center;
+}
+.m-controls dd { margin: 0; }
+.m-controls-tabs { display: flex; gap: 6px; margin: 4px 0 12px; flex-wrap: wrap; }
+.m-controls-tabs button[aria-pressed="true"] { background: var(--g-navy); color: #fff; }
+@media (max-width: 640px) { .m-controls { grid-template-columns: 1fr; } }
+
 /* Panels: intro, pause, summary */
 .g-panel {
   position: absolute;

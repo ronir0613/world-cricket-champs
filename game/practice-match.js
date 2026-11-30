@@ -14,7 +14,7 @@
    ========================================================================== */
 import * as THREE from "three";
 import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch } from "./ball.js?v=7";
-import { buildWorld, buildBall } from "./world.js?v=14";
+import { buildWorld, buildBall } from "./world.js?v=17";
 import { loadRig } from "./rig.js";
 import { createSquadBatter, createSquadBowler, rigKit } from "./squad-nets.js?v=3";
 import { strokeFor, BATTER_SPOT, KITS } from "./figure.js?v=5";
@@ -30,7 +30,7 @@ import { matchClock, periodOf, formatClock } from "./match-clock.js?v=1";
 import { createCutscenes } from "./cutscenes.js?v=2";
 import { simulateTo } from "./match-sim.js?v=1";
 import { createEvents } from "./match-events.js?v=1";
-import { createInput } from "./match-input.js?v=3";
+import { createInput } from "./match-input.js?v=4";
 import { renderHints, runKey, scorecardHtml } from "./match-hud.js?v=3";
 import { lbwTracking, edgeCheck, onField, reviewResult, reviewPace, runOutMargin, runOutTruth, createReviews, cpuWantsReview,
   REVIEWS_PER_INNINGS, REFER_MARGIN } from "./umpiring.js?v=2";
@@ -126,6 +126,7 @@ function createSession(options) {
       <div class="m-freehit" data-g="freehit" hidden>Free hit</div>
       <div class="g-delivery" data-g="delivery" hidden></div>
       <div class="g-callout" data-g="callout" hidden><b></b><span></span></div>
+      <div class="m-replay-tag" data-g="replayTag" hidden>Replay</div>
       <div class="m-run" data-g="run" hidden></div>
       <div class="m-bowl" data-g="bowl" hidden>
         <div class="m-bowl-head"><b data-g="bowlType"></b><span data-g="bowlSpeed"></span></div>
@@ -137,21 +138,28 @@ function createSession(options) {
       <button class="g-pause-btn" type="button" data-g="pauseBtn" aria-label="Pause"><span></span><span></span></button>
       <div class="g-touch" data-g="touch">
         <div class="g-aimpad" data-g="aimpad" aria-hidden="true"><span class="g-aim-ring"></span><span class="g-aim-knob"></span></div>
-        <div class="g-shots" data-g="batButtons">
-          <button type="button" data-adv="1" class="m-run-btn">Charge</button>
-          <button type="button" data-run="back" class="m-run-btn">Back</button>
-          <button type="button" data-run="run" class="m-run-btn">Run</button>
-          <button type="button" data-shot="defend">Defend</button>
-          <button type="button" data-shot="ground">Ground</button>
-          <button type="button" data-shot="loft">Loft</button>
+        <!-- a console pad: the stick aims, the face buttons and shoulders act, the same layout as a gamepad -->
+        <div class="g-pad" data-g="batButtons">
+          <button type="button" class="g-sh g-sh-l" data-run="back"><b>LB</b><span>Back</span></button>
+          <button type="button" class="g-sh g-sh-r" data-run="run"><b>RB</b><span>Run</span></button>
+          <div class="g-face">
+            <button type="button" class="g-fb g-fb-y" data-shot="loft" aria-label="Y: Loft"><b>Y</b><span>Loft</span></button>
+            <button type="button" class="g-fb g-fb-x" data-shot="defend" aria-label="X: Defend"><b>X</b><span>Defend</span></button>
+            <button type="button" class="g-fb g-fb-b" data-adv="1" aria-label="B: Charge"><b>B</b><span>Charge</span></button>
+            <button type="button" class="g-fb g-fb-a" data-shot="ground" aria-label="A: Ground shot"><b>A</b><span>Ground</span></button>
+          </div>
         </div>
-        <div class="g-shots" data-g="bowlButtons" hidden>
-          <button type="button" data-bowl="kind">Pace / spin</button>
-          <button type="button" data-bowl="type">Delivery</button>
-          <button type="button" data-bowl="side">Side</button>
-          <button type="button" data-bowl="flight">Flight</button>
-          <button type="button" data-bowl="go">Bowl</button>
+        <div class="g-pad" data-g="bowlButtons" hidden>
+          <button type="button" class="g-sh g-sh-l" data-bowl="prev"><b>LB</b><span>Delivery −</span></button>
+          <button type="button" class="g-sh g-sh-r" data-bowl="type"><b>RB</b><span>Delivery +</span></button>
+          <div class="g-face">
+            <button type="button" class="g-fb g-fb-y" data-bowl="kind" aria-label="Y: Pace or spin"><b>Y</b><span>Pace/Spin</span></button>
+            <button type="button" class="g-fb g-fb-x" data-bowl="side" aria-label="X: Over or round the wicket"><b>X</b><span>Side</span></button>
+            <button type="button" class="g-fb g-fb-b" data-bowl="flight" aria-label="B: Flight"><b>B</b><span>Flight</span></button>
+            <button type="button" class="g-fb g-fb-a" data-bowl="go" aria-label="A: Bowl"><b>A</b><span>Bowl</span></button>
+          </div>
         </div>
+        <button type="button" class="g-view" data-field="1" aria-label="Set the field"><span>Field</span></button>
       </div>
       <div class="m-cine" data-g="cine" hidden>
         <p class="g-kicker">${options.label || "Quick Match"} · ${OVERS} overs a side</p>
@@ -185,7 +193,7 @@ function createSession(options) {
           <div class="m-pause-score" data-g="pauseScore"></div>
         </header>
         <div class="m-pause-body" data-g="pauseCard"></div>
-        <div class="m-pause-actions"><button type="button" class="g-btn g-btn-primary" data-act="resume">Resume</button><button type="button" class="g-btn" data-act="restart">Restart match</button>${quick ? `<button type="button" class="g-btn" data-act="simEnd">Simulate to the end</button>` : ""}<button type="button" class="g-btn m-pause-quit" data-act="quit">${quitLabel}</button></div>
+        <div class="m-pause-actions"><button type="button" class="g-btn g-btn-primary" data-act="resume">Resume</button><button type="button" class="g-btn" data-act="controls" data-g="controlsBtn">Controls</button><button type="button" class="g-btn" data-act="restart">Restart match</button>${quick ? `<button type="button" class="g-btn" data-act="simEnd">Simulate to the end</button>` : ""}<button type="button" class="g-btn m-pause-quit" data-act="quit">${quitLabel}</button></div>
       </div>
       <div class="g-panel m-break" data-g="break" hidden role="dialog" aria-modal="true" aria-label="Innings break"></div>
       <div class="g-panel m-pick" data-g="pickBowler" hidden role="dialog" aria-modal="true" aria-label="Choose the bowler"></div>
@@ -229,7 +237,7 @@ function createSession(options) {
   const pitchInfo = setPitch(pitchKind);
   labels.pitch = pitchKind;
   labels.teamColors = teams.map((t) => (t.kit && t.kit.shirt) || "#1f5fbf");
-  const { scene, strikerStumps, bowlerStumps, update: updateWorld, cheer: crowdCheer, setTimeOfDay, setScreens } = buildWorld(renderer, quality, labels);
+  const { scene, strikerStumps, bowlerStumps, update: updateWorld, cheer: crowdCheer, setTimeOfDay, setScreens, dugouts, setBattingDugout } = buildWorld(renderer, quality, labels);
   if (setTimeOfDay && START_HOUR != null) setTimeOfDay(START_HOUR);
   $("pitchNote").textContent = `Pitch: ${pitchInfo.label} · ${pitchInfo.note}`;
   const ball = buildBall(scene);
@@ -258,6 +266,110 @@ function createSession(options) {
   const farLod = coarse || small ? 2 : 1;
   let batters = [], bowlerW = null, umpire = null, legUmpire = null;
   const fielders = [];                  /* entities: { id, name, role, player, base, pos, yaw, ... } */
+  let poseProbe = null;
+  /* ---------- the batting side's dugout ----------
+     Real players on the front and back benches of the batting team's dugout
+     (world.js hides its stand-ins there). seat: [row, index]; the next batter
+     sits at the end nearer the players' gate. */
+  const DUGOUT_CAST = [
+    { role: "fielder", seat: ["front", 1], skin: 2 }, { role: "fielder", seat: ["front", 2], skin: 5 },
+    { role: "fielder", seat: ["front", 3], skin: 1 }, { role: "fielder", seat: ["front", 4], skin: 4 },
+    { role: "fielder", seat: ["front", 5], skin: 0 }, { role: "batter", seat: ["front", null], skin: 3, next: true },
+    { role: "fielder", seat: ["back", 2], skin: 3, far: true }, { role: "fielder", seat: ["back", 3], skin: 5, far: true },
+    { role: "fielder", seat: ["back", 5], skin: 2, far: true }, { role: "fielder", seat: ["back", 6], skin: 0, far: true }
+  ];
+  const dugoutCast = [];
+  let castSide = null;
+  const dugoutFrame = (i) => {
+    const g = dugouts[i].group;
+    g.updateMatrixWorld(true);
+    const q = g.getWorldQuaternion(new THREE.Quaternion());
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q), side = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    return { g, q, fwd, side, at: (x, y, z) => g.localToWorld(new THREE.Vector3(x, y, z)), gate: i === 0 ? -1 : 1 };
+  };
+  function seatCast(i, clip = "sit_idle") {
+    const D = dugoutFrame(i);
+    for (const c of dugoutCast) {
+      const [row, k] = c.seat;
+      const seats = dugouts[i][row === "front" ? "seatsFront" : "seatsBack"];
+      /* mirror the seats so the next batter is always at the gate end */
+      const s = seats[k == null ? (D.gate > 0 ? 6 : 1) : D.gate > 0 ? k : 7 - k];
+      c.home = D.at(s.x, s.y, s.z);
+      c.player.root.position.copy(c.home);
+      c.player.root.quaternion.copy(D.q);
+      c.walking = null;
+      castClip(c, clip, 0.05 + Math.random() * 0.9);
+    }
+  }
+  function castClip(c, name, offset = 0) {
+    if (c.clip === name) return;
+    c.clip = name;
+    const a = c.player.play(name, { fade: offset ? 0 : 0.3 });
+    if (offset) a.time = offset * a.getClip().duration;
+  }
+  /* the cast moves to the batting side's dugout, in its kit */
+  function placeDugoutCast() {
+    if (!dugoutCast.length || !match) return;
+    const side = match.current.bat;
+    dugoutCast.forEach((c) => c.player.setKit(rigKit(teams[side].kit, SKINS[c.skin])));
+    setBattingDugout(side);
+    castSide = side;
+    seatCast(side);
+  }
+  function updateDugout(dt) {
+    for (const c of dugoutCast) {
+      if (c.walking) {
+        const w = c.walking;
+        const left = w.until - w.done;
+        if (left > 0) {
+          const step = Math.min(left, 1.15 * dt);
+          w.done += step;
+          c.player.root.position.addScaledVector(w.dir, step);
+          /* down off the dugout floor once past its front edge */
+          c.player.root.position.y = w.done > w.floorEnd ? 0 : w.y0;
+        } else castClip(c, "bat_idle");
+      }
+      c.player.update(dt);
+    }
+  }
+  const handCache = new Map();
+  /* Where the catching hand is, relative to the player's feet (yaw 0), at time t of a clip. */
+  function handOffset(name, t) {
+    const key = name + "@" + Math.round(t * 60);
+    if (handCache.has(key)) return handCache.get(key);
+    const p = poseProbe;
+    const action = p.play(name, { fade: 0, loop: false });
+    action.time = t;
+    p.mixer.update(0);
+    p.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    p.bones.prop_R.getWorldPosition(v);
+    handCache.set(key, v);
+    return v;
+  }
+  /* Plan a catch the other way round: the ball keeps to its flight and the
+     fielder stands where the clip puts his hands on it. Picks the frame near
+     the clip's catch moment whose hand height best matches the ball, and the
+     yaw that faces the incoming ball. */
+  function catchPose(F, flight, name, nominal, from) {
+    const a = sampleAt(flight, Math.max(0, F.t - 0.06)), b = sampleAt(flight, F.t);
+    let yaw = Math.atan2(-(b.x - a.x), -(b.z - a.z));
+    if (Math.hypot(b.x - a.x, b.z - a.z) < 0.05) yaw = Math.atan2(-from.x, -from.z);
+    if (!poseProbe) return { yaw, frame: nominal, root: new THREE.Vector3(F.at.x, 0, F.at.z) };
+    poseProbe.play(name, { fade: 0, loop: false });
+    const dur = poseProbe.action.getClip().duration;
+    let frame = nominal, best = Infinity;
+    for (let t = Math.max(0.12, nominal - 0.25); t <= Math.min(dur, nominal + 0.15); t += 1 / 30) {
+      const h = handOffset(name, t);
+      const cost = Math.abs(h.y - F.at.y) + Math.abs(t - nominal) * 0.6;
+      if (cost < best) { best = cost; frame = t; }
+    }
+    const h = handOffset(name, frame).clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    /* a ball above the hands: he jumps for it (up to 0.4 m); what is left over
+       the ball itself makes up in its last moments (see updateBall) */
+    const lift = Math.max(0, Math.min(0.4, F.at.y - h.y));
+    return { yaw, frame, lift, rest: h.y + lift - F.at.y, root: new THREE.Vector3(F.at.x - h.x, 0, F.at.z - h.z) };
+  }
   const loading = (async () => {
     const rig = await loadRig(["batting", "bowling", "fielding", "umpire"]);
     const kitOf = (team, i) => rigKit(team.kit, SKINS[i % SKINS.length]);
@@ -275,6 +387,11 @@ function createSession(options) {
       fielders.push(e);
       if (f.role !== "bowler") scene.add(player.root);
     }
+    /* an unseen fielder to measure where the hands are in a clip (see catchPose) */
+    poseProbe = await rig.createPlayer("fielder", { lod: 2 });
+    /* the batting side in its dugout: five team-mates and the next batter, padded up */
+    const castMade = await Promise.all(DUGOUT_CAST.map((c) => rig.createPlayer(c.role, { kit: kitOf(teams[0], c.skin), lod: c.far ? farLod : rigLod })));
+    castMade.forEach((player, i) => { dugoutCast.push({ ...DUGOUT_CAST[i], player, clip: null }); scene.add(player.root); });
     const umpireKit = { ...rigKit({ shirt: "#f4f2ea", trousers: "#2b2f36", helmet: "#f2efe6", trim: "#f4f2ea" }, SKINS[5]), hat: "#f2efe6", sleeve: "#f4f2ea" };
     umpire = await rig.createPlayer("umpire", { kit: umpireKit, lod: rigLod });
     umpire.root.rotation.y = Math.PI;
@@ -308,6 +425,7 @@ function createSession(options) {
     const batTeam = teams[match.current.bat], fieldTeam = teams[match.current.bowl];
     batters.forEach((b, i) => b.player.setKit(rigKit(batTeam.kit, SKINS[i])));
     fielders.forEach((e, i) => e.player.setKit(rigKit(fieldTeam.kit, SKINS[(i + 2) % SKINS.length])));
+    placeDugoutCast();
   }
 
   /* ---------- Camera ---------- */
@@ -353,6 +471,8 @@ function createSession(options) {
     if (!act) return;
     audio.unlock();
     if (act.dataset.act === "pickBowler") { chooseBowler(act.dataset.name); return; }
+    if (act.dataset.act === "controls") { showControls(pauseView === "controls" ? null : controlsTab()); return; }
+    if (act.dataset.act === "ctlTab") { showControls(act.dataset.tab); return; }
     ({ simEnd: simulateRest, batFirst: () => begin(USER), bowlFirst: () => begin(CPU), resume, restart, quit, again: restart, next: startSecondInnings,
       skipIntro: () => commentary && commentary.skip(), skipReview: () => skipNow(),
       sideOver: () => { if (bowlPlan.round) switchSide(); }, sideRound: () => { if (!bowlPlan.round) switchSide(); },
@@ -587,7 +707,7 @@ function createSession(options) {
       e.pos.set(s.x, 0, s.z);
       e.spot = s.name;
       e.name = names[i];
-      e.move = null; e.timed = null; e.face = null; e.override = false;
+      e.move = null; e.timed = null; e.face = null; e.override = false; e.catchPose = null;
       e.yaw = Math.atan2(BATTER_SPOT.x - s.x, BATTER_SPOT.z - s.z);
     });
     const key = `${f.preset}:${f.spots.map((s) => `${s.x.toFixed(0)},${s.z.toFixed(0)}`).join(";")}`;
@@ -790,6 +910,8 @@ function createSession(options) {
   function playShot(shot, at) {
     const c = ballCtx;
     if (!userBatting() || !c || !c.delivery || (phase !== "runup" && phase !== "live") || c.press) return;
+    /* only the three shots exist (an unknown one would time the swing as NaN and wreck the pose) */
+    if (!(shot in SWING_LEAD) || !Number.isFinite(at)) return;
     const tau = at - c.releaseAt;
     if (tau < -0.15) return;
     const aim = currentAim();
@@ -1059,14 +1181,24 @@ function createSession(options) {
 
   function planFielders(c, now) {
     const F = c.fielding, t0 = c.contactAbs;
-    fielders.forEach((e) => { e.override = e.role === "bowler" ? false : e.override; });
+    fielders.forEach((e) => { e.override = e.role === "bowler" ? false : e.override; e.catchPose = null; });
     const keeper = fielders[0], bowlerE = fielders[fielders.length - 1];
     if (F.kind === "caught") {
       const e = fielders[F.fielder];
       e.override = true;
-      e.move = { from: e.pos.clone(), to: new THREE.Vector3(F.at.x, 0, F.at.z), t0: t0 + 0.28, t1: t0 + Math.max(0.3, F.t - 0.1) };
-      e.timed = { name: F.dive ? "dive_left" : e.role === "keeper" ? "keeper_take" : "catch_high", at: t0 + F.t - (F.dive ? 0.6 : e.role === "keeper" ? 0.4 : 0.467) };
-      e.face = () => ({ x: F.at.x, z: F.at.z - 5 });
+      /* the clip by the height of the ball: a dive for a low one, hands up for a high one */
+      const cordon = e.role === "keeper" || /slip|gully/.test(e.id);
+      const dive = e.role !== "keeper" && (F.at.y < 0.55 || (F.dive && F.at.y < 1.5));
+      const name = dive ? "dive_left" : cordon && F.at.y < 1.3 ? "keeper_take" : "catch_high";
+      const pose = catchPose(F, c.result.flight.samples, name, { dive_left: 0.6, keeper_take: 0.4, catch_high: 0.467 }[name], e.pos);
+      F.handRest = pose.rest;
+      const at = t0 + F.t - pose.frame;
+      /* run there and arrive as the clip starts; the clip plays on the spot */
+      const go = t0 + 0.28;
+      e.move = { from: e.pos.clone(), to: pose.root, t0: Math.min(go, at - 0.05), t1: Math.max(at, Math.min(go, at - 0.05) + 0.05) };
+      e.timed = { name, at };
+      e.catchPose = { root: pose.root, yaw: pose.yaw, turn: Math.min(0.2, pose.frame * 0.6), startYaw: null, lift: pose.lift, catchAt: t0 + F.t };
+      e.face = () => ({ x: pose.root.x + Math.sin(pose.yaw) * 5, z: pose.root.z + Math.cos(pose.yaw) * 5 });
       return;
     }
     if (F.kind === "boundary") {
@@ -1213,10 +1345,12 @@ function createSession(options) {
       updateScore(res.inningsEnd ? match.innings[match.innings.length - (res.matchEnd ? 1 : 2)] : match.current);
       applyClock();
       phase = "dead";
+      lastBall = c;
       const slides = quick ? scenesFor(event, res, innBefore, before, bowlerBefore, c) : [];
       later(slides.length ? 1.6 : 2.4, () => {
         if (!slides.length) { afterBall(res); return; }
-        cutscenes.play(slides, { hold: director && !c.rushed ? () => director.gap() : null }).then(() => { if (!destroyed) afterBall(res); });
+        /* no hold on the last shot: a commentary moment still running plays over a replay (afterBall) */
+        cutscenes.play(slides).then(() => { if (!destroyed) afterBall(res); });
       });
     });
   }
@@ -1336,7 +1470,7 @@ function createSession(options) {
       let back = c.overthrow.dur + 1.6;
       if (near) {
         const e = near.e, tt = near.d / 6.4;
-        e.override = true; e.timed = null;
+        e.override = true; e.timed = null; e.catchPose = null;
         e.move = { from: e.pos.clone(), to: V3(to.x, 0, to.z), t0: now + 0.3, t1: now + 0.3 + tt };
         back = Math.max(back, 0.3 + tt + 1.2);
       }
@@ -1625,6 +1759,23 @@ function createSession(options) {
     cam.mode = "replay"; cam.snap = true;
     if (!style && truth.kind === "lbw") drawTracking(c, truth);
   }
+  /* the last ball again at half speed, the camera following the ball */
+  let lastBall = null;
+  function startHighlight(c) {
+    if (!c || !c.delivery || tape.first == null) return false;
+    const hit = c.fielding && c.contactAbs != null;
+    const after = hit ? Math.min(4.5, (c.fielding.kind === "fielded" ? c.fielding.collect : c.fielding.t) + 0.8) : (c.pad ? c.pad.t : c.plan.t) + 0.8;
+    const from = Math.max(tape.first, c.releaseAt - 0.6);
+    const to = Math.min(tape.last, hit ? c.contactAbs + after : c.releaseAt + after);
+    if (to <= from + 0.3) return false;
+    tape.begin();
+    hideCallout();
+    replayView = { from, to, speed: hit ? 0.55 : 0.4, t0: clock.game, follow: hit,
+      cam: hit ? { pos: V3(-16, 7.5, 2), look: V3(0, 1, 4), fov: 24 } : { pos: V3(-11, 2.2, 8), look: V3(0.2, 0.6, 1.5), fov: 24 } };
+    cam.mode = "replay"; cam.snap = true;
+    $("replayTag").hidden = false;
+    return true;
+  }
   function showReplay(now) {
     const v = replayView;
     const len = (v.to - v.from) / v.speed + 1.2;           /* play, then hold the last frame */
@@ -1634,6 +1785,7 @@ function createSession(options) {
   function stopReplay() {
     if (!replayView) return;
     replayView = null;
+    $("replayTag").hidden = true;
     tape.end();
     clearTracking();
     cam.mode = "broadcast"; cam.snap = true;
@@ -1768,13 +1920,65 @@ function createSession(options) {
       m.player.play("raise_bat", { fade: 0.25, loop: false });
       shotActor = { player: m.player, root: m.root };
       push(m.root, V3(-0.9, 1.0, 4.6), V3(-0.4, 1.5, 3.0), 26, 3.4);
+    } else if (shot.kind.startsWith("dugout_") && castSide != null && dugoutCast.length) {
+      dugoutShot(shot, now, ease);
     } else {
       /* the ground from above, drifting round */
       cineStart = now - (shot.kind === "freehit" ? 4 : 9) - Math.random() * 6;
       cam.mode = "cine"; cam.snap = true;
     }
   }
+  /* Dugout shots, from the edge of the field looking in.
+     dugout_walk   the next batter gets up and walks out, the others clap him on
+     dugout_clap   the whole dugout stands to applaud (a fifty or a hundred)
+     dugout_cheer  they clap from the bench (a big hit) */
+  function dugoutShot(shot, now, ease) {
+    const D = dugoutFrame(castSide);
+    const dur = 3.4;
+    const glide = (from, to, look, fov) => {
+      cam.shot = { at(t) {
+        const k = settings.reduceMotion ? 1 : ease(Math.min(1, (t - now) / dur));
+        return { pos: from.clone().lerp(to, k), look, fov };
+      } };
+      cam.mode = "shot"; cam.snap = true;
+    };
+    const front = D.at(0, 0, 0);
+    if (shot.kind === "dugout_walk") {
+      const c = dugoutCast.find((x) => x.next);
+      for (const o of dugoutCast) if (o !== c) castClip(o, o.seat[0] === "front" ? "sit_clap" : "stand_clap");
+      /* he stands up in front of his seat and walks out through the gap in the rail */
+      const start = c.home.clone().addScaledVector(D.fwd, 0.35);
+      c.player.root.position.copy(start);
+      c.player.root.quaternion.copy(D.q);
+      castClip(c, "walk_in");
+      c.walking = { dir: D.fwd.clone(), done: 0, until: 7.5, floorEnd: 1.4, y0: start.y };
+      const root = c.player.root;
+      cam.shot = { at(t) {
+        const k = settings.reduceMotion ? 1 : ease(Math.min(1, (t - now) / dur));
+        const p = root.position;
+        const pos = p.clone().addScaledVector(D.fwd, 4.3 - k * 1.0).addScaledVector(D.side, -D.gate * (1.4 - k * 0.5)).setY(1.5);
+        return { pos, look: p.clone().setY(1.25), fov: 30 };
+      } };
+      cam.mode = "shot"; cam.snap = true;
+    } else if (shot.kind === "dugout_clap") {
+      for (const c of dugoutCast) {
+        if (c.walking) continue;
+        /* up out of the seat: stand where the knees were */
+        c.player.root.position.copy(c.home).addScaledVector(D.fwd, 0.3);
+        castClip(c, "stand_clap");
+      }
+      const look = front.clone().addScaledVector(D.fwd, -1.6).setY(1.35);
+      glide(front.clone().addScaledVector(D.fwd, 7.5).addScaledVector(D.side, 1.2).setY(1.6),
+        front.clone().addScaledVector(D.fwd, 5.6).addScaledVector(D.side, 0.6).setY(1.5), look, 34);
+    } else {
+      for (const c of dugoutCast) if (!c.walking) castClip(c, c.seat[0] === "front" ? "sit_clap" : "stand_clap");
+      const look = front.clone().addScaledVector(D.fwd, -1.4).setY(1.0);
+      glide(front.clone().addScaledVector(D.fwd, 5.8).addScaledVector(D.side, -1.4).setY(1.3),
+        front.clone().addScaledVector(D.fwd, 4.6).addScaledVector(D.side, -0.8).setY(1.25), look, 30);
+    }
+  }
   function endShot() {
+    if (castSide != null && dugoutCast.length) seatCast(castSide);
     shotActor = null;
     cam.shot = null;
     cam.mode = "broadcast"; cam.snap = true;
@@ -1790,13 +1994,21 @@ function createSession(options) {
         shot: { kind: "celebrate" }, ms: 3200 });
       slides.push({ kicker: b.dismissal ? dismissalText(b.dismissal) : "Out", title: b.name, sub: `${b.runs} off ${b.balls}${b.fours ? ` · ${b.fours} four${b.fours === 1 ? "" : "s"}` : ""}${b.sixes ? ` · ${b.sixes} six${b.sixes === 1 ? "" : "es"}` : ""}`,
         shot: { kind: "walkoff", model: modelFor(event.wicket.index) }, ms: 3600 });
+      /* the new batter on his way out of the dugout */
+      const incoming = !res.inningsEnd && match.current === inn ? inn.batters[inn.next - 1] : null;
+      if (incoming && !incoming.out) slides.push({ kicker: `${batTeam.name} · new batter`, title: incoming.name, sub: `In at number ${inn.next}`, shot: { kind: "dugout_walk" }, ms: 3400 });
     }
     inn.batters.forEach((b, i) => {
       for (let m = 50; m <= b.runs; m += 50) if (before[i] < m) {
         slides.push({ kicker: `${batTeam.name}`, title: `${m === 50 ? "Fifty" : m === 100 ? "Hundred" : m} for ${b.name}`, sub: stat(b),
           shot: { kind: "milestone", model: modelFor(i) }, ms: 3600 });
+        slides.push({ kicker: `${batTeam.name} dugout`, title: "On their feet", sub: `${m === 50 ? "Fifty" : m === 100 ? "Hundred" : m} for ${b.name}`, shot: { kind: "dugout_clap" }, ms: 2600 });
       }
     });
+    /* now and then a big hit gets a look at the dugout */
+    if (!event.wicket && !slides.length && event.boundary && Math.random() < (event.boundary === 6 ? 0.45 : 0.2)) {
+      slides.push({ kicker: `${batTeam.name} dugout`, title: event.boundary === 6 ? "Six" : "Four", sub: `${inn.runs}/${inn.wkts}`, shot: { kind: "dugout_cheer" }, ms: 2200 });
+    }
     if (event.extra === "noball" && !res.inningsEnd) {
       slides.push({ kicker: "No ball", title: "Free hit", sub: "Only a run out stands next ball", shot: { kind: "freehit" }, ms: 2200 });
     }
@@ -1832,9 +2044,16 @@ function createSession(options) {
     }
     if (res.overEnd) showCallout("End of over", `${teams[match.current.bat].name} ${match.current.runs}/${match.current.wkts}`, "");
     resetPlayers();
-    /* a moment clip (wicket, edge, decision ...) plays in full before the next ball */
+    /* a moment clip (wicket, edge, decision ...) plays in full before the next
+       ball; rather than sit still, the ball is shown again while it talks */
+    let filling = false;
     const go = (waited = 0) => {
-      if (commentary && commentary.holding && waited < 40 && !(ballCtx && ballCtx.rushed)) { later(0.25, () => go(waited + 0.25)); return; }
+      if (commentary && commentary.holding && waited < 40 && !(ballCtx && ballCtx.rushed)) {
+        if (!filling && !replayView) filling = startHighlight(lastBall);
+        later(0.25, () => go(waited + 0.25));
+        return;
+      }
+      if (filling) stopReplay();
       later(res.overEnd ? 1.4 : 0, toSetup);
     };
     go();
@@ -1931,8 +2150,41 @@ function createSession(options) {
     } else {
       $("pauseScore").innerHTML = ""; $("pauseMeta").textContent = ""; $("pauseCard").innerHTML = "";
     }
+    pauseView = "card";
+    $("controlsBtn").textContent = "Controls";
     $("pause").hidden = false;
     $("pause").querySelector("button").focus();
+  }
+  /* ---- the controls guide (pause menu): touch pad, controller, keyboard ---- */
+  let pauseView = "card", savedCard = "";
+  const controlsTab = () => (input.device === "touch" ? "touch" : input.device === "keyboard" ? "keyboard" : "pad");
+  const CONTROLS = {
+    touch: { label: "Touch", stick: "Left stick", bat: [["A", "Ground shot"], ["Y", "Lofted shot"], ["X", "Defend"], ["B", "Charge down the pitch"], ["RB", "Call a run"], ["LB", "Send the batter back"]],
+      bowl: [["Stick", "Aim the delivery: line and length"], ["A", "Run up, then press again to release"], ["LB · RB", "Previous / next delivery"], ["Y", "Switch pace or spin"], ["X", "Over or round the wicket"], ["B", "Spin flight"]],
+      more: [["Field", "Set the field"], ["II", "Pause"]] },
+    pad: { label: "Controller", stick: "Left stick or D-pad", bat: [["A", "Ground shot"], ["Y", "Lofted shot"], ["X", "Defend"], ["B", "Charge down the pitch"], ["RB", "Call a run"], ["LB", "Send the batter back"]],
+      bowl: [["Stick", "Aim the delivery: line and length"], ["A", "Run up, then press again to release"], ["LB · RB", "Previous / next delivery"], ["Y", "Switch pace or spin"], ["X", "Over or round the wicket"], ["B", "Spin flight"]],
+      more: [["View", "Set the field"], ["Menu", "Pause"]] },
+    keyboard: { label: "Keyboard", stick: "W A S D or arrows", bat: [["Space · J", "Ground shot"], ["K", "Lofted shot"], ["L", "Defend"], ["G", "Charge down the pitch"], ["R", "Call a run"], ["T", "Send the batter back"]],
+      bowl: [["W A S D", "Aim the delivery: line and length"], ["Space", "Run up, then press again to release"], ["Q · E", "Previous / next delivery"], ["C", "Switch pace or spin"], ["X", "Over or round the wicket"], ["V", "Spin flight"]],
+      more: [["F", "Set the field"], ["Esc · P", "Pause"]] }
+  };
+  function showControls(tab) {
+    if (pauseView === "card") savedCard = $("pauseCard").innerHTML;
+    if (!tab) { pauseView = "card"; $("pauseCard").innerHTML = savedCard; $("controlsBtn").textContent = "Controls"; return; }
+    pauseView = "controls";
+    $("controlsBtn").textContent = "Scorecard";
+    const C = CONTROLS[tab];
+    const keys = (k) => k.split(" · ").map((x) => `<kbd>${x}</kbd>`).join("");
+    const list = (rows) => `<dl>${rows.map(([k, v]) => `<dt>${keys(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
+    $("pauseCard").innerHTML = `
+      <div class="m-controls-tabs" role="group" aria-label="Controls for">${Object.entries(CONTROLS).map(([id, c]) =>
+        `<button type="button" class="g-btn" data-act="ctlTab" data-tab="${id}" aria-pressed="${id === tab}">${c.label}</button>`).join("")}</div>
+      <div class="m-controls">
+        <section><h3>Batting</h3>${list([[tab === "keyboard" ? "W A S D" : "Stick", `Aim the shot (${C.stick})`], ...C.bat])}<p class="g-sub">Press the shot as the ball arrives: early or late timing shows on screen.</p></section>
+        <section><h3>Bowling</h3>${list(C.bowl)}</section>
+        <section><h3>Anytime</h3>${list(C.more)}</section>
+      </div>`;
   }
   function resume() {
     paused = false;
@@ -2024,13 +2276,18 @@ function createSession(options) {
     const t = now - c.contactAbs;
     const flight = c.result.flight.samples;
     if (F.kind === "caught") {
-      /* the last moment: the hands come to the ball, so it never jumps into them */
-      fielders[F.fielder].player.bones.prop_R.getWorldPosition(tmp);
-      if (t < F.t - 0.15) ball.place(sampleAt(flight, t));
-      else if (t < F.t) {
-        const k = (t - (F.t - 0.15)) / 0.15, p = sampleAt(flight, t);
-        ball.place({ x: p.x + (tmp.x - p.x) * k, y: p.y + (tmp.y - p.y) * k, z: p.z + (tmp.z - p.z) * k });
-      } else ball.place(tmp);
+      /* The fielder is placed so his hands meet the ball on its own flight
+         (planFielders), so the ball keeps its line all the way into them. Any
+         height his hands could not reach it eases out over the last 0.3 s,
+         then it sits in the hand. */
+      if (t < F.t) {
+        const p = sampleAt(flight, t);
+        const k = THREE.MathUtils.smoothstep(t, F.t - 0.3, F.t);
+        ball.place({ x: p.x, y: p.y + (F.handRest || 0) * k, z: p.z });
+      } else {
+        fielders[F.fielder].player.bones.prop_R.getWorldPosition(tmp);
+        ball.place(tmp);
+      }
       return;
     }
     if (F.kind === "boundary") { ball.place(sampleAt(flight, t)); return; }
@@ -2071,7 +2328,21 @@ function createSession(options) {
   function updateFielder(e, now, dt) {
     const c = ballCtx;
     const ballLive = c && phase !== "setup";
-    if (e.timed && now >= e.timed.at) {
+    if (e.timed && now >= e.timed.at && e.catchPose) {
+      /* the catch: on the spot the hands meet the ball, turning square to it */
+      const cp = e.catchPose;
+      if (cp.startYaw == null) cp.startYaw = e.yaw;
+      const k = THREE.MathUtils.smoothstep(now - e.timed.at, 0, cp.turn);
+      const d = Math.atan2(Math.sin(cp.yaw - cp.startYaw), Math.cos(cp.yaw - cp.startYaw));
+      e.yaw = cp.startYaw + d * k;
+      e.pos.copy(cp.root);
+      /* the jump: off the ground 0.3 s before the catch, down 0.25 s after */
+      if (cp.lift > 0.02) {
+        const up = (now - cp.catchAt) / 0.3 + 1, down = (now - cp.catchAt) / 0.25;
+        e.pos.y = up <= 0 || down >= 1 ? 0 : cp.lift * (down < 0 ? Math.sin(Math.PI / 2 * up) : Math.cos(Math.PI / 2 * down));
+      }
+      timedClip(e, e.timed.name, e.timed.at, now);
+    } else if (e.timed && now >= e.timed.at) {
       timedClip(e, e.timed.name, e.timed.at, now);
       if (e.face) faceTo(e, e.face(), Math.min(1, dt * 8));
     } else if (e.move && now >= e.move.t0 && now < e.move.t1) {
@@ -2178,6 +2449,13 @@ function createSession(options) {
       targetPos = v.pos; targetLook = v.look; targetFov = v.fov;
     } else if (cam.mode === "replay" && replayView) {
       targetPos = replayView.cam.pos; targetLook = replayView.cam.look; targetFov = replayView.cam.fov;
+      if (replayView.follow) {
+        /* a high camera at cover keeps the ball in the middle of the frame */
+        const b = ball.ball.position;
+        targetLook = V3(b.x, Math.max(0.4, b.y * 0.85), b.z);
+        targetPos = V3(-22 + b.x * 0.35, 9 + Math.max(0, b.y) * 0.35, 4 + b.z * 0.35);
+        targetFov = THREE.MathUtils.radToDeg(2 * Math.atan((7 + Math.max(0, b.y) * 0.4) / targetPos.distanceTo(targetLook)));
+      }
     } else if (cam.mode === "umpire") {
       /* from the leg side, clear of the non-striker */
       const u = umpire ? umpire.root.position : V3(0.3, 0, PITCH.length + 1.9);
@@ -2246,6 +2524,7 @@ function createSession(options) {
       /* keep the tape running into the first moments of an appeal (the impact, the shout) */
       if (ballCtx && (phase === "runup" || phase === "live" || phase === "field" || (phase === "appeal" && now - ballCtx.appealAt < 1.2))) tape.record(now);
       updateFigures(now, dt);
+      updateDugout(dt);
       updateBall(now);
       updateFlying(dt);
       updateWorld(now, dt);
@@ -2305,7 +2584,7 @@ function createSession(options) {
     ready: playersReady, destroy, events,
     debug: {
       get match() { return match; }, simulateRest, director, cutscenes, chooseBowler, showBowlerPick, switchSide, applyClock, fieldMap, openField, setUserField, get fieldPlan() { return fieldPlan; }, get phase() { return phase; }, commentary, runToss, showToss, get now() { return clock.game; }, get paused() { return paused; }, get timeouts() { return timeouts.length; }, get pending() { return timeouts.map((t) => [+t.at.toFixed(2), String(t.fn).slice(0, 60)]); }, get ballCtx() { return ballCtx; }, fielders, get batters() { return batters; },
-      camera, scene, renderer, bowlPlan, begin, callRun, sendBack, bowlPress, lockRelease,
+      camera, scene, renderer, bowlPlan, begin, callRun, sendBack, bowlPress, lockRelease, startShot, endShot, dugoutCast, handOffset, scenesFor, planFielders, updateFielder, startHighlight, stopReplay, get lastBall() { return lastBall; },
       appealFlow, runOutFlow, padHit, tape, reviews, skipNow, answerReview, advanceDown, get replayView() { return replayView; }, get cam() { return cam; },
       shotPerfect(shot, offset = 0, aim) { const c = ballCtx; if (aim) { input.state.padAim.x = aim.x; input.state.padAim.y = aim.y; } playShot(shot, c.releaseAt + c.plan.t - SWING_LEAD[shot] + offset); input.state.padAim.x = input.state.padAim.y = 0; },
       advance(seconds) { const p = paused; paused = false; for (let t = 0; t < seconds; t += 1 / 60) tick(1 / 60); paused = p; clock.frameReal = performance.now(); }

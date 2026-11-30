@@ -4,6 +4,7 @@
    to load.
    ========================================================================== */
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { PITCH } from "./ball.js?v=5";
 
 function canvasTexture(width, height, draw, repeat) {
@@ -367,12 +368,18 @@ function stadium(quality, labels = {}) {
   return { group, update, cheer, headMat, lampHeads, setScreens };
 }
 
-/* Life around the rope: the two teams' dugouts, TV cameramen on tripods and
-   ground staff in hi-vis. Plain low-poly shapes, shared geometry and
-   materials, so it costs little. Angles as for the stadium: 0 is +z (the
-   bowler's end), PI/2 is +x. */
+/* Life around the rope: the two teams' dugouts with the squads, coaches and
+   analysts, the players' gate between them, photographers' pits, TV cameras
+   (one on a rail), ground staff, ball kids, stewards facing the crowd, the
+   covers, the roller, a buggy and the reserves warming up. Low-poly shapes;
+   everything that stands still is merged into one vertex-coloured mesh, so a
+   dense boundary costs a few draw calls. Angles as for the stadium: 0 is +z
+   (the bowler's end), PI/2 is +x. */
+export const DUGOUT_ANGLES = [-Math.PI / 2 - 0.11, -Math.PI / 2 + 0.11];
+export const DUGOUT_R = 79;
 function boundaryLife(quality, labels = {}) {
   const group = new THREE.Group();
+  const rich = quality.segments >= 64;
   const mats = new Map();
   const mat = (color, rough = 0.85) => {
     const key = color + rough;
@@ -382,93 +389,378 @@ function boundaryLife(quality, labels = {}) {
   const G = {
     leg: new THREE.BoxGeometry(0.14, 0.86, 0.18), thigh: new THREE.BoxGeometry(0.14, 0.16, 0.46),
     shin: new THREE.BoxGeometry(0.13, 0.46, 0.15), torso: new THREE.BoxGeometry(0.42, 0.6, 0.24),
+    vest: new THREE.BoxGeometry(0.45, 0.5, 0.27), shoe: new THREE.BoxGeometry(0.12, 0.08, 0.26),
     arm: new THREE.BoxGeometry(0.1, 0.56, 0.12), head: new THREE.SphereGeometry(0.11, 10, 8),
-    cap: new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10)
+    cap: new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10), brim: new THREE.BoxGeometry(0.2, 0.02, 0.12),
+    box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 12)
   };
   const SKIN = ["#e0b48f", "#c99a76", "#a8774f", "#7d5236", "#5e3d27"];
   let seed = 9;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const pick = (list) => list[(rnd() * list.length) | 0];
   const add = (parent, geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; parent.add(o); return o; };
-  /* a figure facing +z in its own space; sitting puts him on a seat 0.45 m high */
-  function person({ shirt, trousers = "#2b2f36", sit = false, cap = null }) {
+  /* a box of w x h x d standing on (x, y, z) */
+  const block = (parent, m, w, h, d, x, y, z) => { const o = add(parent, G.box, m, x, y + h / 2, z); o.scale.set(w, h, d); return o; };
+  const drum = (parent, m, r, len, x, y, z) => { const o = add(parent, G.cyl, m, x, y, z); o.scale.set(r, len, r); return o; };
+
+  /* A figure facing +z in its own space. pose: stand | sit (on a seat 0.45 m
+     high) | lens (sitting, a long lens up to the eye) | hands (hands on hips) */
+  function person({ shirt, trousers = "#2b2f36", pose = "stand", cap = null, vest = null }) {
     const p = new THREE.Group();
-    const skin = mat(SKIN[(rnd() * SKIN.length) | 0]);
-    const top = mat(shirt), low = mat(trousers);
+    const skin = mat(pick(SKIN));
+    const top = mat(shirt), low = mat(trousers), shoe = mat(pick(["#f1f1ec", "#1d1f24", "#3a3f48"]));
+    const sit = pose === "sit" || pose === "lens";
+    const hy = sit ? 1.3 : 1.6, ty = sit ? 0.86 : 1.16;
     if (sit) {
-      for (const x of [-0.1, 0.1]) { add(p, G.thigh, low, x, 0.5, 0.2); add(p, G.shin, low, x, 0.25, 0.42); }
-      add(p, G.torso, top, 0, 0.86, 0);
-      for (const x of [-0.27, 0.27]) add(p, G.arm, top, x, 0.84, 0.08, -0.5);
-      add(p, G.head, skin, 0, 1.3, 0.02);
-      if (cap) add(p, G.cap, mat(cap), 0, 1.4, 0.02);
+      for (const x of [-0.1, 0.1]) { add(p, G.thigh, low, x, 0.5, 0.2); add(p, G.shin, low, x, 0.25, 0.42); add(p, G.shoe, shoe, x, 0.04, 0.48); }
     } else {
-      for (const x of [-0.1, 0.1]) add(p, G.leg, low, x, 0.43, 0);
-      add(p, G.torso, top, 0, 1.16, 0);
-      for (const x of [-0.27, 0.27]) add(p, G.arm, top, x, 1.12, 0);
-      add(p, G.head, skin, 0, 1.6, 0);
-      if (cap) add(p, G.cap, mat(cap), 0, 1.7, 0);
+      for (const x of [-0.1, 0.1]) { add(p, G.leg, low, x, 0.47, 0); add(p, G.shoe, shoe, x, 0.04, 0.04); }
     }
+    add(p, G.torso, top, 0, ty, 0);
+    if (vest) add(p, G.vest, mat(vest, 0.6), 0, ty + 0.03, 0);
+    if (pose === "lens") {
+      for (const x of [-0.17, 0.17]) add(p, G.arm, top, x, ty + 0.16, 0.2, -1.25);
+      drum(p, mat("#e9e9e4", 0.4), 0.075, 0.55, 0, hy - 0.04, 0.42).rotation.x = Math.PI / 2;
+      block(p, mat("#15181d", 0.4), 0.16, 0.14, 0.16, 0, hy - 0.11, 0.1);
+      add(p, new THREE.CylinderGeometry(0.012, 0.012, hy - 0.12, 4), mat("#15181d", 0.4), 0, (hy - 0.12) / 2, 0.55);   /* monopod */
+    } else if (pose === "hands") {
+      for (const x of [-0.3, 0.3]) { const a = add(p, G.arm, top, x, ty - 0.02, 0); a.rotation.z = x > 0 ? 0.45 : -0.45; }
+    } else {
+      for (const x of [-0.27, 0.27]) add(p, G.arm, top, x, sit ? ty - 0.02 : ty - 0.04, sit ? 0.08 : 0, sit ? -0.5 : 0);
+    }
+    add(p, G.head, skin, 0, hy, sit ? 0.02 : 0);
+    if (cap) { add(p, G.cap, mat(cap), 0, hy + 0.1, 0); add(p, G.brim, mat(cap), 0, hy + 0.08, 0.1); }
     return p;
   }
-  /* stand something at angle a, r metres out, facing the middle */
-  function place(obj, a, r) {
-    obj.position.set(Math.sin(a) * r, 0, Math.cos(a) * r);
-    obj.lookAt(0, 0, 0);
-    group.add(obj);
+  /* stand something at angle a, r metres out, facing the middle (or the crowd) */
+  const taken = [];
+  function place(obj, a, r, out = false, parent = group) {
+    obj.position.set(Math.sin(a) * r, obj.position.y, Math.cos(a) * r);
+    taken.push({ x: obj.position.x, z: obj.position.z });
+    obj.lookAt(0, obj.position.y, 0);
+    if (out) obj.rotateY(Math.PI);
+    parent.add(obj);
     return obj;
   }
+  const clearOfScreens = (a) => Math.abs(Math.sin(a)) > 0.17;
+  const nearDugouts = (a, pad) => DUGOUT_ANGLES.some((d) => Math.abs(Math.atan2(Math.sin(a - d), Math.cos(a - d))) < pad);
 
-  /* the dugouts: a shelter in the team colour, the squad on the bench */
+  /* ---------- the dugouts ----------
+     Local space: +z towards the field, origin at the front edge of the floor.
+     Two rows of bucket seats, the back row on a step; seat tops 0.45 m above
+     the floor they stand on, so the sitting clips fit. */
   const colours = labels.teamColors || ["#1f5fbf", "#f2c230"];
-  colours.forEach((colour, i) => {
+  const FLOOR = 0.12, STEP = 0.35, ROW_X = (k) => -3.15 + k * 0.9;
+  const seatsFront = [...Array(8)].map((_, k) => ({ x: ROW_X(k), y: FLOOR, z: -1.0 }));
+  const seatsBack = [...Array(8)].map((_, k) => ({ x: ROW_X(k), y: FLOOR + STEP, z: -2.35 }));
+  const glassMat = new THREE.MeshStandardMaterial({ color: "#a9c7d8", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false });
+  const dugouts = colours.map((colour, i) => {
     const d = new THREE.Group();
-    const dark = mat("#20262f", 0.7), panel = mat(colour, 0.6);
-    add(d, new THREE.BoxGeometry(6.4, 0.12, 2.6), mat("#5d646e"), 0, 0.06, 0);           /* floor */
-    add(d, new THREE.BoxGeometry(6.4, 2.4, 0.15), panel, 0, 1.2, -1.25);                   /* back wall */
-    for (const x of [-3.15, 3.15]) add(d, new THREE.BoxGeometry(0.12, 2.4, 2.5), dark, x, 1.2, 0);
-    const roof = add(d, new THREE.BoxGeometry(6.6, 0.1, 3.0), panel, 0, 2.45, 0.15);
-    roof.rotation.x = -0.08;
-    add(d, new THREE.BoxGeometry(5.8, 0.45, 0.5), mat("#3a4250"), 0, 0.22, -0.75);         /* bench */
-    for (let k = 0; k < 7; k++) {
-      const pl = person({ shirt: colour, trousers: colour, sit: true, cap: rnd() < 0.5 ? colour : null });
-      pl.position.set(-2.55 + k * 0.85, 0, -0.75);
-      d.add(pl);
+    const people = new THREE.Group();          /* the stand-in squad: hidden while the real players sit here */
+    people.userData.people = true;
+    d.add(people);
+    const dark = mat("#20262f", 0.6), panel = mat(colour, 0.55), grey = mat("#5d646e"), seat = mat("#2b313b", 0.5), white = mat("#eef0f2", 0.5);
+    block(d, grey, 8.4, FLOOR, 3.7, 0, 0, -1.55);                         /* floor */
+    block(d, grey, 8.4, STEP, 1.45, 0, FLOOR, -2.65);                     /* the back row's step */
+    block(d, panel, 8.6, 2.9, 0.16, 0, 0, -3.42);                         /* back wall */
+    block(d, white, 8.6, 0.22, 0.17, 0, 2.2, -3.41);                      /* a stripe across it */
+    for (const x of [-4.25, 4.25]) {
+      block(d, dark, 0.12, 2.9, 3.6, x, 0, -1.6);                          /* side frames */
+      const g = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), glassMat);
+      g.position.set(x * 0.985, 1.95, -1.4); g.rotation.y = Math.PI / 2; g.userData.keep = true; d.add(g);
     }
-    /* a coach standing at the front */
-    const coach = person({ shirt: "#1d1f24", trousers: "#1d1f24" });
-    coach.position.set(2.2, 0, 1.0);
-    d.add(coach);
-    place(d, -Math.PI / 2 + (i ? 0.1 : -0.1), 80);
+    const roof = block(d, panel, 9.0, 0.14, 4.3, 0, 2.9, -1.45); roof.rotation.x = -0.05;
+    block(d, dark, 9.0, 0.38, 0.1, 0, 2.72, 0.72);                        /* fascia */
+    block(d, white, 9.0, 0.06, 0.11, 0, 2.86, 0.72);
+    /* front rail and posts, open at the end nearer the gate so the next batter can walk out */
+    const gap = i === 0 ? -1 : 1;                  /* +1: the gate is towards local +x */
+    block(d, dark, 5.7, 0.05, 0.05, -1.25 * gap, 0.92, 0.45);
+    for (const x of [-4.1, -2.2, -0.3, 1.6]) block(d, dark, 0.05, 0.92, 0.05, x * gap, 0, 0.45);
+    for (const row of [seatsFront, seatsBack]) for (const s of row) {
+      block(d, seat, 0.48, 0.08, 0.46, s.x, s.y + 0.37, s.z - 0.08);     /* pan, top at 0.45 */
+      block(d, panel, 0.48, 0.55, 0.07, s.x, s.y + 0.45, s.z - 0.33);    /* back */
+      block(d, dark, 0.08, 0.37, 0.08, s.x, s.y, s.z - 0.1);             /* pedestal */
+    }
+    /* the analyst's desk and laptop, a fridge, drinks and kit bags */
+    block(d, dark, 1.4, 0.74, 0.6, 3.5, FLOOR + STEP, -3.0);
+    block(d, mat("#9cc8ff", 0.3), 0.36, 0.24, 0.02, 3.5, FLOOR + STEP + 0.74, -3.08).rotation.x = -0.25;
+    block(d, white, 0.6, 1.7, 0.6, -3.85, FLOOR, -2.95);
+    block(d, mat("#d6ecff", 0.4), 0.5, 1.4, 0.02, -3.85, FLOOR + 0.15, -2.64);
+    for (let k = 0; k < 4; k++) block(d, panel, 0.85, 0.32, 0.36, -3.2 + k * 1.05 + rnd() * 0.2, FLOOR, 0.05 + rnd() * 0.15).rotation.y = (rnd() - 0.5) * 0.4;
+    block(d, mat("#2a6fd6", 0.4), 0.55, 0.45, 0.4, 3.6, 0, 1.1);         /* drinks cooler */
+    block(d, white, 0.55, 0.06, 0.4, 3.6, 0.45, 1.1);
+    for (let k = 0; k < 6; k++) drum(d, mat(k % 2 ? "#f2f2f2" : colour, 0.3), 0.035, 0.24, 3.45 + (k % 3) * 0.12, 0.63, 1.0 + (k > 2 ? 0.14 : 0));
+    /* stand-ins: the squad on the benches, the support staff around them */
+    seatsFront.forEach((s) => {
+      const pl = person({ shirt: colour, trousers: colour, pose: "sit", cap: rnd() < 0.5 ? colour : null });
+      pl.position.set(s.x, s.y, s.z); people.add(pl);
+    });
+    seatsBack.forEach((s) => {
+      if (rnd() < 0.3) return;
+      const pl = person({ shirt: rnd() < 0.7 ? colour : "#1d1f24", trousers: "#1d1f24", pose: "sit", cap: rnd() < 0.4 ? colour : null });
+      pl.position.set(s.x, s.y, s.z); people.add(pl);
+    });
+    const coach = person({ shirt: "#1d1f24", trousers: "#1d1f24", pose: "hands" });
+    coach.position.set(2.7, FLOOR, 0.9); coach.rotation.y = -0.3; people.add(coach);
+    const analyst = person({ shirt: "#1d1f24", trousers: "#1d1f24", pose: "sit" });
+    analyst.position.set(3.5, FLOOR + STEP, -2.45); analyst.rotation.y = Math.PI; people.add(analyst);
+    const physio = person({ shirt: "#f4f4f4", trousers: "#1d1f24", cap: colour });
+    physio.position.set(-3.6, FLOOR, 0.8); physio.rotation.y = 0.4; people.add(physio);
+    place(d, DUGOUT_ANGLES[i], DUGOUT_R);
+    return { group: d, people };
   });
 
-  /* TV cameras: straight down the ground at both ends, square on both sides */
-  for (const [a, r] of [[0.07, 77], [Math.PI - 0.07, 77], [Math.PI / 2 - 0.15, 75], [-Math.PI / 2 + 0.33, 76], [Math.PI * 0.75, 75]]) {
+  /* the players' gate between the dugouts: white pickets either side of the walkway */
+  {
+    const gate = new THREE.Group(), white = mat("#f2f2ee", 0.6);
+    for (const x of [-1.6, 1.6]) { block(gate, white, 0.12, 1.1, 0.12, x, 0, 0); block(gate, white, 1.2, 0.08, 0.06, x + (x > 0 ? 0.6 : -0.6), 0.9, 0); }
+    block(gate, mat("#7b5a3a", 0.9), 2.8, 0.06, 9, 0, 0, -4.5);          /* matting back to the pavilion */
+    place(gate, -Math.PI / 2, 74);
+  }
+
+  /* ---------- TV cameras on tripods ---------- */
+  function tvCamera() {
     const c = new THREE.Group();
     const metal = mat("#2a2e35", 0.4);
     for (let k = 0; k < 3; k++) {
       const leg = add(c, new THREE.CylinderGeometry(0.02, 0.02, 1.5, 5), metal, Math.sin(k * 2.09) * 0.32, 0.72, Math.cos(k * 2.09) * 0.32);
       leg.rotation.z = Math.sin(k * 2.09) * 0.22; leg.rotation.x = -Math.cos(k * 2.09) * 0.22;
     }
-    add(c, new THREE.BoxGeometry(0.28, 0.32, 0.6), mat("#15181d", 0.5), 0, 1.6, 0);          /* camera body */
-    const lens = add(c, new THREE.CylinderGeometry(0.09, 0.11, 0.5, 10), mat("#0b0d10", 0.3), 0, 1.6, 0.52);
-    lens.rotation.x = Math.PI / 2;
+    block(c, mat("#15181d", 0.5), 0.3, 0.34, 0.62, 0, 1.43, 0);
+    drum(c, mat("#0b0d10", 0.3), 0.1, 0.5, 0, 1.6, 0.52).rotation.x = Math.PI / 2;
+    block(c, mat("#3a3f48", 0.5), 0.22, 0.16, 0.05, 0, 1.55, -0.33);      /* viewfinder */
     const op = person({ shirt: "#2d3440", trousers: "#1d1f24", cap: "#1d1f24" });
-    op.position.set(0.05, 0, -0.65);
+    op.position.set(0.05, 0, -0.7);
     c.add(op);
-    place(c, a, r);
+    return c;
+  }
+  const camSpots = [[0.07, 77], [Math.PI - 0.07, 77], [Math.PI / 2 - 0.15, 75], [-Math.PI / 2 + 0.33, 76], [Math.PI * 0.75, 75],
+    [Math.PI * 0.25, 74.5], [-Math.PI * 0.75, 74.5], [-Math.PI / 2 - 0.3, 75]];
+  for (const [a, r] of rich ? camSpots : camSpots.slice(0, 5)) place(tvCamera(), a, r);
+  /* a camera on a rail along the rope at deep square leg: it tracks up and down */
+  const live = new THREE.Group();
+  live.userData.live = true;
+  group.add(live);
+  const railA = Math.PI / 2 + 0.32, RAIL_R = 71.8;
+  const rail = new THREE.Group();
+  for (const x of [-0.3, 0.3]) block(rail, mat("#3a3f48", 0.5), 0.06, 0.06, 16, x, 0, 0);
+  place(rail, railA, RAIL_R);
+  rail.rotateY(Math.PI / 2);
+  const dolly = tvCamera();
+  block(dolly, mat("#2a2e35", 0.5), 0.9, 0.12, 1.1, 0, 0.05, -0.2);
+  live.add(dolly);
+
+  /* ---------- the covers ---------- */
+  const STAFF = "#d8ef2a";
+  for (const [a, len] of [[Math.PI / 2 + 0.55, 7], [-Math.PI / 2 - 0.62, 6], [Math.PI * 0.85, 5]]) {
+    const cv = new THREE.Group();
+    for (let k = 0; k < 3; k++) drum(cv, mat(k === 1 ? "#d9dde3" : "#2a5fae", 0.7), 0.42, len, (k - 1) * 0.9, 0.42, 0).rotation.z = Math.PI / 2;
+    place(cv, a, 76.5);
+  }
+  /* the roller and a medical buggy */
+  {
+    const rl = new THREE.Group();
+    block(rl, mat("#2f7d32", 0.6), 1.6, 0.9, 1.0, 0, 0.35, 0);
+    drum(rl, mat("#8c939d", 0.4), 0.42, 1.6, 0, 0.42, 0.9).rotation.z = Math.PI / 2;
+    block(rl, mat("#1d1f24", 0.6), 0.9, 0.5, 0.6, 0, 1.25, -0.1);
+    place(rl, Math.PI / 2 + 0.75, 77);
+    const bg = new THREE.Group();
+    block(bg, mat("#f4f4f4", 0.5), 1.3, 0.55, 2.4, 0, 0.3, 0);
+    block(bg, mat("#d92b2b", 0.5), 1.32, 0.1, 2.42, 0, 0.62, 0);
+    block(bg, mat("#f4f4f4", 0.5), 1.3, 0.06, 1.6, 0, 1.9, -0.2);
+    for (const x of [-0.6, 0.6]) for (const z of [-0.9, 0.9]) drum(bg, mat("#1d1f24", 0.8), 0.24, 0.16, x, 0.24, z).rotation.z = Math.PI / 2;
+    for (const x of [-0.6, 0.6]) block(bg, mat("#9aa3ad", 0.4), 0.05, 1.05, 0.05, x, 0.85, 0.5);
+    const driver = person({ shirt: "#d92b2b", trousers: "#1d1f24", pose: "sit" });
+    driver.position.set(0.3, 0.2, -0.1);
+    bg.add(driver);
+    place(bg, -Math.PI / 2 + 0.3, 75.5);
   }
 
-  /* ground staff in hi-vis, sitting on stools at intervals round the rope */
-  const stool = new THREE.CylinderGeometry(0.2, 0.2, 0.45, 8);
-  for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * Math.PI * 2 + 0.31;
-    if (Math.abs(Math.sin(a)) < 0.2) continue;                     /* keep the sight screens clear */
-    const st = new THREE.Group();
-    add(st, stool, mat("#3a4250"), 0, 0.22, -0.05);
-    st.add(person({ shirt: "#d8ef2a", trousers: "#2b2f36", sit: true, cap: rnd() < 0.5 ? "#d8ef2a" : null }));
-    place(st, a, 72.5);
+  /* ---------- stewards round the foot of the stands, facing the crowd ---------- */
+  for (let a = 0.03; a < Math.PI * 2; a += rich ? 0.03 : 0.06) {
+    if (!clearOfScreens(a) || nearDugouts(a, 0.2)) continue;
+    const s = person({ shirt: "#1d1f24", trousers: "#1d1f24", vest: rnd() < 0.8 ? "#ff8a1e" : STAFF, pose: rnd() < 0.3 ? "hands" : "stand", cap: rnd() < 0.3 ? "#1d1f24" : null });
+    place(s, a + (rnd() - 0.5) * 0.012, 85.9, true);
   }
+
+  /* ---------- the reserves' chairs outside each dugout ---------- */
+  /* beside each dugout on the side away from the gate, clear of the dugout cameras' view */
+  dugouts.forEach(({ group: d, people }, i) => {
+    const away = i === 0 ? 1 : -1;
+    for (let k = 0; k < 6; k++) {
+      const x = away * (5.0 + (k % 3) * 1.05), z = 0.6 + Math.floor(k / 3) * 1.3;
+      block(d, mat("#e9ebee", 0.6), 0.46, 0.06, 0.44, x, 0.4, z);
+      block(d, mat("#e9ebee", 0.6), 0.46, 0.5, 0.05, x, 0.46, z - 0.22);
+      for (const lx of [-0.2, 0.2]) block(d, mat("#9aa3ad", 0.4), 0.03, 0.4, 0.03, x + lx, 0, z);
+      if (rnd() < 0.75) {
+        const pl = person({ shirt: rnd() < 0.5 ? "#ff6a13" : "#1d1f24", trousers: "#1d1f24", pose: "sit", cap: rnd() < 0.5 ? "#1d1f24" : null });
+        pl.position.set(x, -0.05, z + 0.02);
+        people.add(pl);
+      }
+    }
+  });
+
+  /* ---------- the TV studio at the side of the field: a desk, three presenters, lights ---------- */
+  {
+    const st = new THREE.Group();
+    block(st, mat("#1b2330", 0.7), 5.5, 0.4, 3.5, 0, 0, 0);                  /* riser */
+    block(st, mat("#e9ebee", 0.4), 3.2, 1.0, 0.7, 0, 0.4, 0.5);               /* desk */
+    block(st, mat("#12357a", 0.5), 3.22, 0.3, 0.72, 0, 1.1, 0.5);
+    for (const x of [-1.0, 0, 1.0]) {
+      const p = person({ shirt: pick(["#1d2433", "#3a3f48", "#5a1f2a", "#e9ebee"]), trousers: "#1d1f24" });
+      p.position.set(x, 0.4, -0.2); st.add(p);
+    }
+    for (const x of [-2.5, 2.5]) {
+      block(st, mat("#2a2e35", 0.4), 0.05, 2.4, 0.05, x, 0.4, 1.4);
+      block(st, mat("#f6f2e4", 0.3), 0.5, 0.4, 0.25, x, 2.8, 1.4);
+    }
+    /* the presenters face the stands with the field behind them; their camera looks back at them */
+    const tc = tvCamera();
+    tc.position.set(0.4, 0, 4.2);
+    tc.rotation.y = Math.PI;
+    st.add(tc);
+    place(st, Math.PI / 2 + 0.95, 78, true);
+  }
+
+  /* ---------- crews standing by the covers, ready to run them on ---------- */
+  for (const a0 of [Math.PI / 2 + 0.55, -Math.PI / 2 - 0.62, Math.PI * 0.85]) {
+    for (let k = 0; k < (rich ? 5 : 3); k++) {
+      const p = person({ shirt: STAFF, trousers: "#2b2f36", vest: STAFF, cap: rnd() < 0.6 ? STAFF : null, pose: rnd() < 0.4 ? "hands" : "stand" });
+      place(p, a0 + (k - 2) * 0.012 + (rnd() - 0.5) * 0.004, 74.6 + rnd() * 0.8);
+      p.rotateY((rnd() - 0.5) * 1.6);
+    }
+  }
+
+  /* ---------- the spidercam over the square, slung from four roof corners ---------- */
+  const spider = new THREE.Group();
+  block(spider, mat("#1b1f26", 0.4), 0.6, 0.5, 0.6, 0, -0.25, 0);
+  drum(spider, mat("#0b0d10", 0.3), 0.12, 0.3, 0, -0.6, 0.15);
+  live.add(spider);
+  const anchors = [0.75, 2.4, 3.9, 5.55].map((a) => new THREE.Vector3(Math.sin(a) * 104, 44, Math.cos(a) * 104));
+  const cableGeo = new THREE.BufferGeometry();
+  cableGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(anchors.length * 6), 3));
+  const cables = new THREE.LineSegments(cableGeo, new THREE.LineBasicMaterial({ color: "#20242b", transparent: true, opacity: 0.55 }));
+  cables.frustumCulled = false;
+  live.add(cables);
+
+  /* ---------- the fielding side's reserves warming up near their dugout ---------- */
+  const warm = [...Array(rich ? 4 : 2)].map((_, k) => {
+    const w = person({ shirt: "#ff6a13", trousers: "#1d1f24", cap: k % 2 ? "#1d1f24" : null });
+    live.add(w);
+    return { w, phase: k * 0.45, lane: 74.6 + (k % 2) * 1.1 };
+  });
+  let warmSide = 1;
+
+
+  /* ---------- people evenly all the way round, filling round what already stands there ----------
+     68.2 m  ball kids just inside the boards
+     72.6 m  a continuous row behind the boards: photographers and ground staff
+     79.5 m  pairs of officials, security and media standing, groups on chairs, cool boxes */
+  const free = (a, r, gap) => {
+    const x = Math.sin(a) * r, z = Math.cos(a) * r;
+    return clearOfScreens(a) && !nearDugouts(a, 0.19) && !taken.some((t) => Math.hypot(t.x - x, t.z - z) < gap);
+  };
+  const ringSlots = (r, spacing) => { const n = Math.round(Math.PI * 2 * r / spacing); return [...Array(n)].map((_, k) => (k + 0.5) / n * Math.PI * 2); };
+  const placed = [];
+  for (const a of ringSlots(68.2, rich ? 9 : 14)) if (free(a, 68.2, 2.5)) placed.push(() => {
+    const st = new THREE.Group();
+    block(st, mat("#3a4250"), 0.4, 0.42, 0.4, 0, 0, -0.08);
+    st.add(person({ shirt: "#e8452c", trousers: "#2b2f36", pose: "sit", cap: rnd() < 0.5 ? "#e8452c" : null }));
+    st.scale.setScalar(0.8);
+    place(st, a, 68.2);
+  });
+  ringSlots(72.6, rich ? 2.1 : 3.4).forEach((a, k) => { if (free(a, 72.6, 1.6)) placed.push(() => {
+    const st = new THREE.Group();
+    block(st, mat("#3a4250"), 0.36, 0.42, 0.36, 0, 0, -0.08);
+    if (k % 3 === 2) {
+      st.add(person({ shirt: STAFF, trousers: "#2b2f36", pose: "sit", vest: STAFF, cap: rnd() < 0.5 ? STAFF : null }));
+    } else {
+      st.add(person({ shirt: pick(["#1d1f24", "#2d3440", "#4a5260", "#f4f4f4"]), trousers: "#1d1f24", pose: "lens", cap: rnd() < 0.5 ? "#1d1f24" : null, vest: rnd() < 0.6 ? "#ff8a1e" : null }));
+      if (rnd() < 0.5) block(st, mat("#15181d"), 0.4, 0.3, 0.25, 0.45, 0, -0.1);
+    }
+    place(st, a + (rnd() - 0.5) * 0.004, 72.6 + (rnd() - 0.5) * 0.3);
+  }); });
+  ringSlots(79.5, rich ? 3.6 : 6).forEach((a, k) => { if (free(a, 79.5, 2.6)) placed.push(() => {
+    const g = new THREE.Group();
+    const kind = k % 4;
+    if (kind === 3) {                                       /* a group on chairs round a cool box */
+      block(g, mat(pick(["#2a6fd6", "#d92b2b", "#f4f4f4"]), 0.4), 0.55, 0.45, 0.4, 0, 0, 0.5);
+      for (const x of [-0.75, 0.75]) {
+        block(g, mat("#e9ebee", 0.6), 0.46, 0.06, 0.44, x, 0.4, 0);
+        const p = person({ shirt: pick(["#1d1f24", "#3a3f48", "#12357a", "#f4f4f4"]), trousers: "#1d1f24", pose: "sit", cap: rnd() < 0.4 ? "#1d1f24" : null });
+        p.position.set(x, -0.05, 0.02); g.add(p);
+      }
+    } else {                                                /* two standing: security, officials or media */
+      const look = [["#1d1f24", "#ff8a1e"], ["#12357a", null], ["#f4f4f4", null], ["#1d1f24", STAFF]][kind];
+      for (const x of [-0.35, 0.35]) {
+        const p = person({ shirt: look[0], trousers: "#1d1f24", vest: look[1], pose: rnd() < 0.35 ? "hands" : "stand", cap: rnd() < 0.3 ? "#1d1f24" : null });
+        p.position.x = x; p.rotation.y = (x > 0 ? -1 : 1) * (0.3 + rnd() * 0.5); g.add(p);
+      }
+    }
+    place(g, a + (rnd() - 0.5) * 0.01, 79.5 + (rnd() - 0.5) * 0.8);
+  }); });
+  placed.forEach((f) => f());
+
+  /* merge everything that stands still into one mesh under root */
+  function merge(root, skipPeople) {
+    root.updateMatrixWorld(true);
+    const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const geos = [], kill = [];
+    root.traverse((o) => {
+      if (!o.isMesh || o.userData.keep) return;
+      for (let p = o; p && p !== root; p = p.parent) if (p.userData.live || (skipPeople && p.userData.people)) return;
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      g.deleteAttribute("uv");
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, o.matrixWorld));
+      const c = o.material.color, n = g.attributes.position.count, col = new Float32Array(n * 3);
+      for (let k = 0; k < n; k++) { col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; }
+      g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      geos.push(g); kill.push(o);
+    });
+    for (const o of kill) o.removeFromParent();
+    if (!geos.length) return null;
+    const mesh = new THREE.Mesh(mergeGeometries(geos, false), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+    for (const g of geos) g.dispose();
+    root.add(mesh);
+    return mesh;
+  }
+  group.updateMatrixWorld(true);
+  for (const d of dugouts) merge(d.people, false);        /* each squad its own mesh, so it can be hidden */
+  merge(group, true);
   group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
-  return group;
+
+  function update(time) {
+    /* the spidercam drifts over the square on its four cables */
+    spider.position.set(Math.sin(time * 0.07) * 22, 23 + Math.sin(time * 0.11) * 4, 10 + Math.cos(time * 0.05) * 20);
+    const cp = cableGeo.attributes.position.array;
+    anchors.forEach((a, k) => { cp.set([a.x, a.y, a.z, spider.position.x, spider.position.y, spider.position.z], k * 6); });
+    cableGeo.attributes.position.needsUpdate = true;
+    /* the rail camera tracks along its 16 m of rail */
+    const s = Math.sin(time * 0.13) * 7;
+    dolly.position.set(Math.sin(railA) * RAIL_R + Math.cos(railA) * s, 0.1, Math.cos(railA) * RAIL_R - Math.sin(railA) * s);
+    dolly.lookAt(0, 0.1, 10);
+    /* shuttle runs along the boundary and back, a breather at each end */
+    const base = DUGOUT_ANGLES[warmSide] + (warmSide ? 0.17 : -0.17);
+    for (const { w, phase, lane } of warm) {
+      const t = (time * 0.2 + phase) % 2;
+      const k = Math.min(1, Math.max(0, (t < 1 ? t : 2 - t) * 1.25 - 0.125));
+      const e = k * k * (3 - 2 * k);
+      const a = base + (e - 0.5) * 0.14;
+      const moving = k > 0 && k < 1;
+      w.position.set(Math.sin(a) * lane, moving ? Math.abs(Math.sin(time * 9 + phase * 7)) * 0.06 : 0, Math.cos(a) * lane);
+      /* face along the run (the tangent), or the middle while resting */
+      w.rotation.y = moving ? a + (t < 1 ? Math.PI / 2 : -Math.PI / 2) : a + Math.PI;
+    }
+  }
+  return {
+    group, update,
+    dugouts: dugouts.map((d) => ({ group: d.group, seatsFront, seatsBack })),
+    /* the real players sit in dugout i: hide its stand-ins; the reserves warm up by the other one */
+    setBattingDugout(i) {
+      dugouts.forEach((d, k) => { d.people.visible = k !== i; });
+      warmSide = i == null ? 1 : 1 - i;
+    }
+  };
 }
 
 /* Time of day. Each look sets the sky, fog, fill, sun and floodlights.
@@ -561,7 +853,19 @@ export function buildWorld(renderer, quality, labels = {}) {
   rope.rotation.x = Math.PI / 2;
   rope.position.y = 0.12;
   scene.add(rope);
-  scene.add(boundaryLife(quality, labels));
+  /* the padded boundary cushion just behind it, printed in sponsor blocks */
+  const cushionTex = canvasTexture(1024, 32, (ctx, w, h) => {
+    const fills = ["#12357a", "#f2c230", "#15945e", "#e6e9ef", "#c8102e"];
+    for (let i = 0; i < 20; i++) { ctx.fillStyle = fills[i % fills.length]; ctx.fillRect((i * w) / 20, 0, w / 20, h); }
+    ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.font = "bold 20px Arial"; ctx.textBaseline = "middle";
+    for (let i = 0; i < 20; i++) if (i % 5 !== 3) ctx.fillText("WCC", (i * w) / 20 + 12, h / 2);
+  }, [12, 1]);
+  const R = PITCH.boundary + 0.35;
+  const cushion = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(R + 0.32, 0), new THREE.Vector2(R + 0.12, 0.3), new THREE.Vector2(R - 0.08, 0.3), new THREE.Vector2(R - 0.22, 0)], quality.segments * 2),
+    new THREE.MeshStandardMaterial({ map: cushionTex, roughness: 0.7, side: THREE.DoubleSide }));
+  scene.add(cushion);
+  const life = boundaryLife(quality, labels);
+  scene.add(life.group);
   /* Advertising boards just beyond the rope */
   const boards = new THREE.Mesh(new THREE.CylinderGeometry(PITCH.boundary + 4, PITCH.boundary + 4, 0.9, quality.segments, 1, true),
     new THREE.MeshStandardMaterial({ map: canvasTexture(1024, 64, (ctx, w, h) => {
@@ -572,6 +876,40 @@ export function buildWorld(renderer, quality, labels = {}) {
     }, [-4, 1]), side: THREE.BackSide, roughness: 0.7 }));
   boards.position.y = 0.45;
   scene.add(boards);
+  /* behind the boards: a darker, worn apron up to the stands, and a tall LED band at their foot */
+  const apron = new THREE.Mesh(new THREE.RingGeometry(PITCH.boundary + 4.2, BOWL.inner + 0.4, quality.segments, 1),
+    new THREE.MeshStandardMaterial({ color: "#3a7232", roughness: 0.95 }));
+  apron.rotation.x = -Math.PI / 2;
+  apron.position.y = 0.02;
+  apron.receiveShadow = true;
+  scene.add(apron);
+  const ledTex = canvasTexture(2048, 64, (ctx, w, h) => {
+    const ads = [["#0f1c33", "#ffffff", labels.title || "WORLD CRICKET CHAMPS"], ["#f2c230", "#0f1c33", "SIX OF THE DAY"], ["#15945e", "#ffffff", "WCC LIVE"],
+      ["#c8102e", "#ffffff", "FAN ZONE"], ["#12357a", "#f2c230", "WORLD CRICKET CHAMPS"], ["#e6e9ef", "#0f1c33", "STAY HYDRATED"]];
+    const n = 12;
+    for (let i = 0; i < n; i++) {
+      const [bg, fg, text] = ads[i % ads.length];
+      ctx.fillStyle = bg; ctx.fillRect((i * w) / n, 0, w / n, h);
+      ctx.fillStyle = fg; ctx.font = "bold 34px Arial"; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+      ctx.fillText(text, (i + 0.5) * w / n, h / 2, w / n - 16);
+    }
+  }, [-3, 1]);
+  const led = new THREE.Mesh(new THREE.CylinderGeometry(BOWL.inner - 0.8, BOWL.inner - 0.8, 1.0, quality.segments * 2, 1, true),
+    new THREE.MeshStandardMaterial({ map: ledTex, emissive: "#ffffff", emissiveMap: ledTex, emissiveIntensity: 0.6, roughness: 0.5, side: THREE.BackSide }));
+  led.position.y = 0.5;
+  scene.add(led);
+  /* the boards are LED: every few seconds the adverts step round a panel */
+  const boardTex = boards.material.map;
+  boards.material.emissive = new THREE.Color("#ffffff");
+  boards.material.emissiveMap = boardTex;
+  boards.material.emissiveIntensity = 0.45;
+  let boardStep = -1;
+  function update(time, dt) {
+    bowl.update(time, dt);
+    life.update(time);
+    const step = Math.floor(time / 6);
+    if (step !== boardStep) { boardStep = step; boardTex.offset.x = (step % 16) / 16; ledTex.offset.x = ((step * 5) % 12) / 12; }
+  }
 
   const bowl = stadium(quality, labels);
   scene.add(bowl.group);
@@ -630,7 +968,8 @@ export function buildWorld(renderer, quality, labels = {}) {
     pitch.material.needsUpdate = true;
     if (old) old.dispose();
   }
-  return { scene, sun, strikerStumps, bowlerStumps, update: bowl.update, cheer: bowl.cheer, setTimeOfDay, setScreens: bowl.setScreens, setPitchLook };
+  return { scene, sun, strikerStumps, bowlerStumps, update, cheer: bowl.cheer, setTimeOfDay, setScreens: bowl.setScreens, setPitchLook,
+    dugouts: life.dugouts, setBattingDugout: life.setBattingDugout };
 }
 
 /* The ball, its ground shadow and a short trail. */

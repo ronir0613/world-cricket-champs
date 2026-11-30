@@ -211,6 +211,16 @@
       "events": {},
       "notes": "in place, facing -Y; move the root at about 1.0 m/s"
     },
+    "walk_in": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 32,
+      "duration": 1.067,
+      "loop": true,
+      "outfit": "batter",
+      "events": {},
+      "notes": "in place, facing -Y; move the root at about 1.2 m/s"
+    },
     "bowl_fast": {
       "group": "bowling",
       "file": "anim_bowling.glb",
@@ -465,6 +475,36 @@
       "outfit": "fielder",
       "events": {},
       "notes": "photo pose: head-and-shoulders portraits, any outfit"
+    },
+    "sit_idle": {
+      "group": "fielding",
+      "file": "anim_fielding.glb",
+      "frames": 90,
+      "duration": 3.0,
+      "loop": true,
+      "outfit": "fielder",
+      "events": {},
+      "notes": "on a 0.45 m bench, in place facing -Y"
+    },
+    "sit_clap": {
+      "group": "fielding",
+      "file": "anim_fielding.glb",
+      "frames": 40,
+      "duration": 1.333,
+      "loop": true,
+      "outfit": "fielder",
+      "events": {},
+      "notes": "sitting, clapping about 3 a second"
+    },
+    "stand_clap": {
+      "group": "fielding",
+      "file": "anim_fielding.glb",
+      "frames": 40,
+      "duration": 1.333,
+      "loop": true,
+      "outfit": "fielder",
+      "events": {},
+      "notes": "standing ovation from the dugout"
     }
   }
 }
