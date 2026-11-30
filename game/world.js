@@ -38,15 +38,43 @@ function grassTexture() {
 }
 
 /* Pitch: worn strip with creases painted at both ends. */
-function pitchTexture() {
+/* The strip, by condition: hard (pale, a little sheen), dry (fine cracks),
+   dusty (pale, rough footmarks at both ends), dead (flat brown). */
+const PITCH_LOOK = {
+  hard: { edge: "#c4ae7c", mid: "#d6c497", grain: 0.1, cracks: 0, rough: 0.2, dust: 0 },
+  dry: { edge: "#c9b07a", mid: "#dcc690", grain: 0.13, cracks: 90, rough: 0.35, dust: 0.15 },
+  dusty: { edge: "#cdb688", mid: "#e2d2a8", grain: 0.16, cracks: 60, rough: 0.8, dust: 0.45 },
+  dead: { edge: "#a48a5e", mid: "#b29a6c", grain: 0.08, cracks: 0, rough: 0.15, dust: 0 }
+};
+function pitchTexture(kind = "hard") {
+  const L = PITCH_LOOK[kind] || PITCH_LOOK.hard;
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   return canvasTexture(256, 2048, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, "#b9a372"); grad.addColorStop(0.5, "#cdb989"); grad.addColorStop(1, "#b9a372");
+    grad.addColorStop(0, L.edge); grad.addColorStop(0.5, L.mid); grad.addColorStop(1, L.edge);
     ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
-    noise(ctx, w, h, 40000, 0.12);
-    /* scuffs where the bowlers land */
-    ctx.fillStyle = "rgba(120,96,60,0.25)";
-    for (const y of [0.16, 0.84]) for (let i = 0; i < 40; i++) ctx.fillRect(w * 0.3 + Math.random() * w * 0.4, h * y + (Math.random() - 0.5) * 60, 6, 4);
+    noise(ctx, w, h, 40000, L.grain);
+    /* dust: soft pale blotches */
+    for (let i = 0; i < 160 * L.dust; i++) {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      ctx.save(); ctx.translate(rnd() * w, rnd() * h); ctx.scale(10 + rnd() * 26, 10 + rnd() * 40);
+      g.addColorStop(0, "rgba(245,232,200,0.35)"); g.addColorStop(1, "rgba(245,232,200,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+    /* cracks: thin dark zig-zags, mostly across the strip */
+    ctx.strokeStyle = "rgba(70,52,30,0.55)"; ctx.lineWidth = 1;
+    for (let i = 0; i < L.cracks; i++) {
+      let x = rnd() * w, y = rnd() * h;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let k = 0; k < 5; k++) { x += (rnd() - 0.3) * 18; y += (rnd() - 0.5) * 10; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+    /* footmarks where the bowlers land: rough at both ends */
+    ctx.fillStyle = `rgba(110,86,52,${0.18 + L.rough * 0.25})`;
+    for (const y of [0.16, 0.84]) for (let i = 0; i < 40 + L.rough * 120; i++) {
+      ctx.fillRect(w * (0.2 + rnd() * 0.6), h * y + (rnd() - 0.5) * (60 + L.rough * 90), 4 + rnd() * 6, 3 + rnd() * 4);
+    }
     /* The strip runs from z = -1.5 to z = 21.62 (23.12 m). */
     const zToY = (z) => h - ((z + 1.5) / 23.12) * h;
     const mPerPx = w / 3.05;
@@ -141,12 +169,12 @@ function lampTexture() {
 }
 
 /* Big screen and scoreboard faces. */
-function screenTexture(lines) {
+function screenTexture(lines, bg = ["#0b1d3f", "#12357a"], band = "#15945e") {
   return canvasTexture(1024, 512, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, "#0b1d3f"); g.addColorStop(1, "#12357a");
+    g.addColorStop(0, bg[0]); g.addColorStop(1, bg[1]);
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#15945e"; ctx.fillRect(0, h - 70, w, 70);
+    ctx.fillStyle = band; ctx.fillRect(0, h - 70, w, 70);
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     for (const [text, size, colour, y] of lines) { ctx.fillStyle = colour; ctx.font = "bold " + size + "px Arial"; ctx.fillText(text, w / 2, y * h, w - 60); }
     ctx.fillStyle = "rgba(0,0,0,0.18)";
@@ -276,9 +304,11 @@ function stadium(quality, labels = {}) {
     [Math.PI, screenTexture([["WORLD CRICKET CHAMPS", 64, "#ffffff", 0.28], [title, 92, "#f2c230", 0.55], ["LIVE", 46, "#ffffff", 0.93]])],
     [0, screenTexture((labels.board || [["NETS SESSION", 70, "#ffffff", 0.22], ["0 / 0", 150, "#ffffff", 0.52], ["OVERS 0.0", 46, "#ffffff", 0.93]]))]
   ];
+  const faces = [];
   for (const [a, tex] of boards) {
     const frame = new THREE.Group();
     const face = new THREE.Mesh(new THREE.PlaneGeometry(36, 18), new THREE.MeshStandardMaterial({ map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.7, roughness: 0.4 }));
+    faces.push({ face, home: tex, shown: null });
     face.position.z = 0.8;
     frame.add(new THREE.Mesh(new THREE.BoxGeometry(38, 20, 1.5), dark), face);
     for (const side of [-12, 12]) {
@@ -324,7 +354,121 @@ function stadium(quality, labels = {}) {
     }
   }
   function cheer(amount = 1) { excitement = Math.min(1, excitement + amount); }
-  return { group, update, cheer, headMat, lampHeads };
+  /* both screens show a message (a review, the decision); null puts back the usual faces.
+     message: { lines: [[text, size, colour, y], ...], bg: [top, bottom], band } */
+  function setScreens(message) {
+    for (const f of faces) {
+      if (f.shown) { f.shown.dispose(); f.shown = null; }
+      const tex = message ? screenTexture(message.lines, message.bg, message.band) : f.home;
+      if (message) f.shown = tex;
+      f.face.material.map = tex; f.face.material.emissiveMap = tex; f.face.material.needsUpdate = true;
+    }
+  }
+  return { group, update, cheer, headMat, lampHeads, setScreens };
+}
+
+/* Life around the rope: the two teams' dugouts, TV cameramen on tripods and
+   ground staff in hi-vis. Plain low-poly shapes, shared geometry and
+   materials, so it costs little. Angles as for the stadium: 0 is +z (the
+   bowler's end), PI/2 is +x. */
+function boundaryLife(quality, labels = {}) {
+  const group = new THREE.Group();
+  const mats = new Map();
+  const mat = (color, rough = 0.85) => {
+    const key = color + rough;
+    if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color, roughness: rough }));
+    return mats.get(key);
+  };
+  const G = {
+    leg: new THREE.BoxGeometry(0.14, 0.86, 0.18), thigh: new THREE.BoxGeometry(0.14, 0.16, 0.46),
+    shin: new THREE.BoxGeometry(0.13, 0.46, 0.15), torso: new THREE.BoxGeometry(0.42, 0.6, 0.24),
+    arm: new THREE.BoxGeometry(0.1, 0.56, 0.12), head: new THREE.SphereGeometry(0.11, 10, 8),
+    cap: new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10)
+  };
+  const SKIN = ["#e0b48f", "#c99a76", "#a8774f", "#7d5236", "#5e3d27"];
+  let seed = 9;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const add = (parent, geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; parent.add(o); return o; };
+  /* a figure facing +z in its own space; sitting puts him on a seat 0.45 m high */
+  function person({ shirt, trousers = "#2b2f36", sit = false, cap = null }) {
+    const p = new THREE.Group();
+    const skin = mat(SKIN[(rnd() * SKIN.length) | 0]);
+    const top = mat(shirt), low = mat(trousers);
+    if (sit) {
+      for (const x of [-0.1, 0.1]) { add(p, G.thigh, low, x, 0.5, 0.2); add(p, G.shin, low, x, 0.25, 0.42); }
+      add(p, G.torso, top, 0, 0.86, 0);
+      for (const x of [-0.27, 0.27]) add(p, G.arm, top, x, 0.84, 0.08, -0.5);
+      add(p, G.head, skin, 0, 1.3, 0.02);
+      if (cap) add(p, G.cap, mat(cap), 0, 1.4, 0.02);
+    } else {
+      for (const x of [-0.1, 0.1]) add(p, G.leg, low, x, 0.43, 0);
+      add(p, G.torso, top, 0, 1.16, 0);
+      for (const x of [-0.27, 0.27]) add(p, G.arm, top, x, 1.12, 0);
+      add(p, G.head, skin, 0, 1.6, 0);
+      if (cap) add(p, G.cap, mat(cap), 0, 1.7, 0);
+    }
+    return p;
+  }
+  /* stand something at angle a, r metres out, facing the middle */
+  function place(obj, a, r) {
+    obj.position.set(Math.sin(a) * r, 0, Math.cos(a) * r);
+    obj.lookAt(0, 0, 0);
+    group.add(obj);
+    return obj;
+  }
+
+  /* the dugouts: a shelter in the team colour, the squad on the bench */
+  const colours = labels.teamColors || ["#1f5fbf", "#f2c230"];
+  colours.forEach((colour, i) => {
+    const d = new THREE.Group();
+    const dark = mat("#20262f", 0.7), panel = mat(colour, 0.6);
+    add(d, new THREE.BoxGeometry(6.4, 0.12, 2.6), mat("#5d646e"), 0, 0.06, 0);           /* floor */
+    add(d, new THREE.BoxGeometry(6.4, 2.4, 0.15), panel, 0, 1.2, -1.25);                   /* back wall */
+    for (const x of [-3.15, 3.15]) add(d, new THREE.BoxGeometry(0.12, 2.4, 2.5), dark, x, 1.2, 0);
+    const roof = add(d, new THREE.BoxGeometry(6.6, 0.1, 3.0), panel, 0, 2.45, 0.15);
+    roof.rotation.x = -0.08;
+    add(d, new THREE.BoxGeometry(5.8, 0.45, 0.5), mat("#3a4250"), 0, 0.22, -0.75);         /* bench */
+    for (let k = 0; k < 7; k++) {
+      const pl = person({ shirt: colour, trousers: colour, sit: true, cap: rnd() < 0.5 ? colour : null });
+      pl.position.set(-2.55 + k * 0.85, 0, -0.75);
+      d.add(pl);
+    }
+    /* a coach standing at the front */
+    const coach = person({ shirt: "#1d1f24", trousers: "#1d1f24" });
+    coach.position.set(2.2, 0, 1.0);
+    d.add(coach);
+    place(d, -Math.PI / 2 + (i ? 0.1 : -0.1), 80);
+  });
+
+  /* TV cameras: straight down the ground at both ends, square on both sides */
+  for (const [a, r] of [[0.07, 77], [Math.PI - 0.07, 77], [Math.PI / 2 - 0.15, 75], [-Math.PI / 2 + 0.33, 76], [Math.PI * 0.75, 75]]) {
+    const c = new THREE.Group();
+    const metal = mat("#2a2e35", 0.4);
+    for (let k = 0; k < 3; k++) {
+      const leg = add(c, new THREE.CylinderGeometry(0.02, 0.02, 1.5, 5), metal, Math.sin(k * 2.09) * 0.32, 0.72, Math.cos(k * 2.09) * 0.32);
+      leg.rotation.z = Math.sin(k * 2.09) * 0.22; leg.rotation.x = -Math.cos(k * 2.09) * 0.22;
+    }
+    add(c, new THREE.BoxGeometry(0.28, 0.32, 0.6), mat("#15181d", 0.5), 0, 1.6, 0);          /* camera body */
+    const lens = add(c, new THREE.CylinderGeometry(0.09, 0.11, 0.5, 10), mat("#0b0d10", 0.3), 0, 1.6, 0.52);
+    lens.rotation.x = Math.PI / 2;
+    const op = person({ shirt: "#2d3440", trousers: "#1d1f24", cap: "#1d1f24" });
+    op.position.set(0.05, 0, -0.65);
+    c.add(op);
+    place(c, a, r);
+  }
+
+  /* ground staff in hi-vis, sitting on stools at intervals round the rope */
+  const stool = new THREE.CylinderGeometry(0.2, 0.2, 0.45, 8);
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2 + 0.31;
+    if (Math.abs(Math.sin(a)) < 0.2) continue;                     /* keep the sight screens clear */
+    const st = new THREE.Group();
+    add(st, stool, mat("#3a4250"), 0, 0.22, -0.05);
+    st.add(person({ shirt: "#d8ef2a", trousers: "#2b2f36", sit: true, cap: rnd() < 0.5 ? "#d8ef2a" : null }));
+    place(st, a, 72.5);
+  }
+  group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+  return group;
 }
 
 /* Time of day. Each look sets the sky, fog, fill, sun and floodlights.
@@ -406,7 +550,7 @@ export function buildWorld(renderer, quality, labels = {}) {
   field.receiveShadow = true;
   scene.add(field);
 
-  const pitch = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 23.12), new THREE.MeshStandardMaterial({ map: pitchTexture(), roughness: 0.92 }));
+  const pitch = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 23.12), new THREE.MeshStandardMaterial({ map: pitchTexture(labels.pitch), roughness: labels.pitch === "hard" ? 0.78 : 0.92 }));
   pitch.rotation.x = -Math.PI / 2;
   pitch.position.set(0, 0.01, PITCH.length / 2);
   pitch.receiveShadow = true;
@@ -417,6 +561,7 @@ export function buildWorld(renderer, quality, labels = {}) {
   rope.rotation.x = Math.PI / 2;
   rope.position.y = 0.12;
   scene.add(rope);
+  scene.add(boundaryLife(quality, labels));
   /* Advertising boards just beyond the rope */
   const boards = new THREE.Mesh(new THREE.CylinderGeometry(PITCH.boundary + 4, PITCH.boundary + 4, 0.9, quality.segments, 1, true),
     new THREE.MeshStandardMaterial({ map: canvasTexture(1024, 64, (ctx, w, h) => {
@@ -477,7 +622,15 @@ export function buildWorld(renderer, quality, labels = {}) {
     for (const f of floods) f.intensity = beam;
   }
 
-  return { scene, sun, strikerStumps, bowlerStumps, update: bowl.update, cheer: bowl.cheer, setTimeOfDay };
+  /* change the strip's condition (a new match, or a new pitch) */
+  function setPitchLook(kind) {
+    const old = pitch.material.map;
+    pitch.material.map = pitchTexture(kind);
+    pitch.material.roughness = kind === "hard" ? 0.78 : 0.92;
+    pitch.material.needsUpdate = true;
+    if (old) old.dispose();
+  }
+  return { scene, sun, strikerStumps, bowlerStumps, update: bowl.update, cheer: bowl.cheer, setTimeOfDay, setScreens: bowl.setScreens, setPitchLook };
 }
 
 /* The ball, its ground shadow and a short trail. */

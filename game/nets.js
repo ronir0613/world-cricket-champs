@@ -69,49 +69,129 @@ export function makeAudio(settings) {
     osc.connect(gain).connect(a.destination);
     osc.start(t); osc.stop(t + duration + 0.02);
   }
-  /* Recorded sounds (CC BY 4.0, see assets/sfx/CREDITS.txt). */
+  /* Recorded sounds (see assets/sfx/CREDITS.txt; cut by tools/sfx.py). */
   const SFX = new URL("../assets/sfx/", import.meta.url).href;
+  const NAMES = ["bat_willow", "bat_hit", "bat_edge", "wood_knock", "step_1", "step_2", "step_3", "step_4", "crowd_wicket",
+    "crowd_bed", "crowd_roar", "crowd_cheer", "crowd_ooh", "crowd_groan", "cheer_big", "cheer_small", "crowd_ambience"];
   const buffers = {};
-  let loading = null, ambience = null;
+  let loading = null, ambience = null, crowdBus = null;
   function load() {
     const a = ensure(); if (!a || loading) return loading;
-    loading = Promise.all(["bat_hit", "cheer_big", "cheer_small", "crowd_ambience"].map((name) =>
-      fetch(SFX + name + ".mp3").then((r) => r.arrayBuffer()).then((data) => a.decodeAudioData(data)).then((buf) => { buffers[name] = buf; }).catch(() => {})
+    loading = Promise.all(NAMES.map((name) =>
+      fetch(SFX + name + ".mp3").then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((data) => a.decodeAudioData(data)).then((buf) => { buffers[name] = buf; }).catch(() => {})
     ));
     return loading;
   }
-  function play(name, gainValue, rate = 1, when = 0) {
+  /* the crowd goes through one bus so the bed can duck under a big roar */
+  function bus() {
+    const a = ensure(); if (!a) return null;
+    if (!crowdBus) { crowdBus = a.createGain(); crowdBus.connect(a.destination); }
+    return crowdBus;
+  }
+  function play(name, gainValue, rate = 1, when = 0, to = null) {
     const a = ensure(); if (!a || !buffers[name]) return null;
     const src = a.createBufferSource(); src.buffer = buffers[name]; src.playbackRate.value = rate;
     const gain = a.createGain(); gain.gain.value = gainValue * volume;
-    src.connect(gain).connect(a.destination);
+    src.connect(gain).connect(to || a.destination);
     src.start(a.currentTime + when);
     return { src, gain };
+  }
+  const jitter = (n) => 1 + (Math.random() * 2 - 1) * n;
+  /* seconds where a buffer's sound starts and ends (skipping encoder silence) */
+  function soundSpan(buf) {
+    const d = buf.getChannelData(0), n = d.length, th = 0.002;
+    let i = 0, j = n - 1;
+    while (i < n && Math.abs(d[i]) < th) i++;
+    while (j > i && Math.abs(d[j]) < th) j--;
+    return [i / buf.sampleRate, (j + 1) / buf.sampleRate];
+  }
+  /* crowd reactions: a six roars, a four cheers, a wicket cheers lower (the
+     fielding side's fans), a near thing draws an "ooh", a let-off a groan */
+  const CROWD = {
+    six: [["crowd_roar", 1.0], ["crowd_cheer", 0.55]],
+    four: [["crowd_cheer", 0.75]],
+    wicket: [["crowd_wicket", 0.55]],
+    milestone: [["crowd_cheer", 0.7]],
+    ooh: [["crowd_ooh", 0.6]],
+    groan: [["crowd_groan", 0.65]],
+    appeal: [["crowd_ooh", 0.45]]
+  };
+  function crowd(kind) {
+    const a = ensure(); if (!a) return;
+    const parts = CROWD[kind] || CROWD.four;
+    let any = false;
+    for (const [name, g] of parts) if (play(name, g, jitter(0.03), 0, bus())) any = true;
+    if (!any) {                                   /* older files, or synthesized */
+      const old = kind === "six" ? "cheer_big" : "cheer_small";
+      if (!play(old, kind === "wicket" ? 0.4 : kind === "six" ? 0.75 : 0.6)) noiseBurst(kind === "six" ? 2.2 : 1.4, 900, 0.4, kind === "six" ? 0.55 : 0.3);
+    }
+    /* the bed swells with the reaction, then settles */
+    if (ambience) {
+      const lift = { six: 1.9, four: 1.45, wicket: 1.25, milestone: 1.4 }[kind] || 1.1;
+      const g = ambience.gain.gain, t = a.currentTime, base = ambience.level;
+      g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(base * lift, t + 0.4); g.linearRampToValueAtTime(base, t + 5);
+    }
   }
   return {
     unlock() { ensure(); load(); },
     bat(quality) {
-      /* sweeter, deeper and louder from the middle of the bat */
-      if (!play("bat_hit", 0.55 + quality * 0.5, 1.12 - quality * 0.2)) { noiseBurst(0.09, 1400 + quality * 900, 1.4, 1.1); tone(520 + quality * 260, 0.07, 0.35, "triangle"); }
+      /* the willow hit, sweeter and deeper from the middle; the old knock under it for body */
+      const rate = 1.1 - quality * 0.18;
+      const hit = play("bat_willow", 0.7 + quality * 0.45, rate * jitter(0.03));
+      play("bat_hit", hit ? 0.25 + quality * 0.2 : 0.55 + quality * 0.5, 1.12 - quality * 0.2);
+      if (!hit && !buffers.bat_hit) { noiseBurst(0.09, 1400 + quality * 900, 1.4, 1.1); tone(520 + quality * 260, 0.07, 0.35, "triangle"); }
     },
-    edge() { if (!play("bat_hit", 0.3, 1.55)) noiseBurst(0.06, 2600, 3, 0.6); },
-    stumps() { noiseBurst(0.22, 700, 0.9, 1); tone(240, 0.18, 0.3, "square"); },
-    pad() { noiseBurst(0.08, 380, 1, 0.8); },
-    cheer(big) { if (!play(big ? "cheer_big" : "cheer_small", big ? 0.75 : 0.6)) noiseBurst(big ? 2.2 : 1.4, 900, 0.4, big ? 0.55 : 0.35); },
+    edge(level = 0.5) { if (!play("bat_edge", 0.35 + level * 0.6, 1.25 * jitter(0.05)) && !play("bat_hit", 0.3, 1.55)) noiseBurst(0.06, 2600, 3, 0.6); },
+    stumps() {
+      /* wood on wood: the ball, then the stumps and bails knocking and clattering */
+      if (buffers.wood_knock) {
+        play("wood_knock", 1.0, 0.85);
+        for (let i = 0; i < 5; i++) play("wood_knock", 0.75 - i * 0.12, jitter(0.25) * (1 + i * 0.08), 0.03 + i * 0.045 + Math.random() * 0.03);
+        noiseBurst(0.12, 1800, 1.2, 0.25, 0.02);
+      } else { noiseBurst(0.22, 700, 0.9, 1); tone(240, 0.18, 0.3, "square"); }
+    },
+    pad() { noiseBurst(0.08, 380, 1, 0.8); tone(140, 0.07, 0.25, "sine"); },
+    /* the run-up: a footfall per stride, quickening into the crease */
+    runUp(seconds, spin = false) {
+      const a = ensure();
+      const steps = ["step_1", "step_2", "step_3", "step_4"].filter((n) => buffers[n]);
+      if (!a || !steps.length) return;
+      /* soft and a little muffled, under the crowd: dry footfalls taken in turn */
+      const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2600;
+      lp.connect(a.destination);
+      const strides = spin ? 6 : 9;
+      const start = Math.max(0, seconds - strides * (spin ? 0.3 : 0.24));
+      for (let i = 0; i < strides; i++) {
+        const k = i / (strides - 1);
+        const t = start + (seconds - start) * (1 - Math.pow(1 - k, 1.2));
+        play(steps[i % steps.length], (0.1 + k * 0.16) * (spin ? 0.8 : 1), jitter(0.05), t, lp);
+      }
+      /* the front foot lands at the crease */
+      play(steps[strides % steps.length], spin ? 0.25 : 0.32, 0.85, seconds - 0.02, lp);
+    },
+    cheer(big) { crowd(big ? "six" : "four"); },
+    crowd,
     tick() { tone(880, 0.05, 0.08); },
     startAmbience() {
       const a = ensure(); if (!a) return;
       load().then(() => {
-        if (ambience || !buffers.crowd_ambience) return;
-        const src = a.createBufferSource(); src.buffer = buffers.crowd_ambience; src.loop = true;
-        const gain = a.createGain(); gain.gain.setValueAtTime(0.0001, a.currentTime); gain.gain.linearRampToValueAtTime(0.45 * volume, a.currentTime + 1.5);
-        src.connect(gain).connect(a.destination); src.start();
-        ambience = { src, gain };
+        const name = buffers.crowd_bed ? "crowd_bed" : "crowd_ambience";
+        if (ambience || !buffers[name]) return;
+        const src = a.createBufferSource(); src.buffer = buffers[name]; src.loop = true;
+        /* MP3 pads the start and end with a little silence: loop only the sound,
+           or the crowd drops out for a moment every time round */
+        const [from, to] = soundSpan(buffers[name]);
+        src.loopStart = from; src.loopEnd = to;
+        const level = (name === "crowd_bed" ? 0.38 : 0.45) * volume;
+        const gain = a.createGain(); gain.gain.setValueAtTime(0.0001, a.currentTime); gain.gain.linearRampToValueAtTime(level, a.currentTime + 1.5);
+        src.connect(gain).connect(bus()); src.start(0, from);
+        ambience = { src, gain, level };
       });
     },
     stop() {
       if (ambience) { try { ambience.src.stop(); } catch (_) { /* already stopped */ } ambience = null; }
-      if (ctx) { ctx.close().catch(() => {}); ctx = null; }
+      if (ctx) { ctx.close().catch(() => {}); ctx = null; crowdBus = null; }
     },
     pause(on) { if (ctx) (on ? ctx.suspend() : ctx.resume()).catch(() => {}); }
   };
@@ -466,6 +546,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
       press: null, result: null, resolved: false, contactDone: false, flightStart: null, calloutShown: false, stumpsBroken: false
     };
     ball.resetTrail();
+    if (realBowler) audio.runUp(runTime, spin);
     bowler.root.position.x = delivery.release.x - 0.21;
     state = "runup";
   }

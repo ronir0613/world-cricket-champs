@@ -17,7 +17,7 @@
    - ball calls on contact / runs / boundaries / wickets / extras (ballCalls: false
      turns them off). A later call for the same ball replaces an earlier one.
    - lengthy conversations: tied to their moment (a dropped catch, a big six, a
-     field change ...), about one per 5 overs of the whole match, at least 5 overs
+     field change ...), one in a 5 or 10-over game, else about one per 6 overs, at least 5 overs
      apart, never two long conversations back to back, never in the first over,
      the last over of an innings or the last 2 overs of a live chase.
    - rare conversations: about one every 3-4 matches (remembered between matches),
@@ -150,7 +150,8 @@ export function createDirector({
   const atCrease = (s, re) => [s.striker, s.nonStriker].find((b) => b && !b.out && re.test(b.name));
 
   /* ---- long conversations ---- */
-  const budget = () => Math.max(1, Math.round((oversPer * 2) / 5));
+  /* short matches get few: one in a 5 or 10-over game, then about one per 6 overs */
+  const budget = () => (oversPer <= 10 ? 1 : Math.max(2, Math.round((oversPer * 2) / 6)));
   const LONG_GAP = 30;                 /* five overs */
   /* a conversation waiting in the queue for its gap (cleared if it expired there) */
   function longQueued() {
@@ -302,7 +303,7 @@ export function createDirector({
       const kohli = KOHLI.test(name);
       if (kohli) commentary.cut("kohli");            /* the Kohli exception: his line stops for the wicket */
       call(WICKET_CUE[p.how] || "catch");
-      if (kohli) line("kohli-out", "Kohli out", { ttl: 15 });
+      if (kohli) line("kohli-out", "Kohli out", { ttl: 25 });     /* after the wicket moment (up to ~22 s) */
       if (innStats) innStats.partnershipFrom = { legal: s.legal, runs: s.runs };
     },
     dropped(p) {

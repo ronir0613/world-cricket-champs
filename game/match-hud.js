@@ -4,9 +4,9 @@
    ========================================================================== */
 const HINTS = {
   bat: {
-    keyboard: [["W A S D", "Aim"], ["Space", "Ground"], ["K", "Loft"], ["L", "Defend"], ["R", "Run"], ["T", "Back"], ["F", "Field"], ["Esc", "Pause"]],
-    xbox: [["Left stick", "Aim"], ["A", "Ground"], ["Y", "Loft"], ["X", "Defend"], ["RB", "Run"], ["LB", "Back"], ["Menu", "Pause"]],
-    ps: [["Left stick", "Aim"], ["✕", "Ground"], ["△", "Loft"], ["□", "Defend"], ["R1", "Run"], ["L1", "Back"], ["Options", "Pause"]],
+    keyboard: [["W A S D", "Aim"], ["Space", "Ground"], ["K", "Loft"], ["L", "Defend"], ["G", "Charge"], ["R", "Run"], ["T", "Back"], ["F", "Field"], ["Esc", "Pause"]],
+    xbox: [["Left stick", "Aim"], ["A", "Ground"], ["Y", "Loft"], ["X", "Defend"], ["B", "Charge"], ["RB", "Run"], ["LB", "Back"], ["Menu", "Pause"]],
+    ps: [["Left stick", "Aim"], ["✕", "Ground"], ["△", "Loft"], ["□", "Defend"], ["○", "Charge"], ["R1", "Run"], ["L1", "Back"], ["Options", "Pause"]],
     touch: []
   },
   bowl: {
@@ -24,7 +24,8 @@ export function renderHints($, role, device) {
   $("bowlButtons").hidden = role !== "bowl";
   const kb = device === "keyboard", tp = device === "touch";
   $("howto").innerHTML = [
-    `<li><b>Batting:</b> aim with ${tp ? "the left pad" : kb ? "W A S D" : "the left stick"} and time your shot as in the nets. Lofted shots can be caught.</li>`,
+    `<li><b>Batting:</b> aim with ${tp ? "the left pad" : kb ? "W A S D" : "the left stick"} and time your shot as in the nets. Lofted shots can be caught. Press ${tp ? "Charge" : kb ? "G" : "B / ○"} as the bowler runs in to come down the track: easier to reach a spinner, but miss and the keeper can stump you.</li>`,
+    `<li><b>Reviews:</b> one review per side per innings. When a decision goes against you, choose Review or Accept before the timer runs out; an umpire's call keeps the review.</li>`,
     `<li><b>Running:</b> press ${tp ? "Run" : kb ? "R" : "RB / R1"} to call a run, again while running to go for another, and ${tp ? "Back" : kb ? "T" : "LB / L1"} early in a run to send your partner back. Short of the crease when the ball hits the stumps is out.</li>`,
     `<li><b>Bowling:</b> move the yellow target to where the ball should pitch, pick pace or spin and a delivery, press ${tp ? "Bowl" : kb ? "Space" : "A / ✕"} to run in, then press again with the marker in the green to release. Way off is a wide or a no-ball.</li>`
   ].join("");

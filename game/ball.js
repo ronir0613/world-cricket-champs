@@ -102,6 +102,27 @@ function flyDelivery(release, velocity, opts) {
   return { samples, bounce, stumps, crossed };
 }
 
+/* The pitch for the match. Each multiplies how the ball comes off the surface:
+   restitution (bounce height), grip (pace kept off the pitch), turn (spin),
+   seam (movement for pace); a dusty pitch also bounces unevenly. */
+export const PITCHES = {
+  hard: { label: "Hard", note: "True bounce, quick onto the bat", restitution: 1.1, grip: 1.04, turn: 0.8, seam: 1.05, uneven: 0 },
+  dry: { label: "Dry", note: "Some turn, cracks opening up", restitution: 0.96, grip: 0.97, turn: 1.25, seam: 0.9, uneven: 0.03 },
+  dusty: { label: "Dusty", note: "Big turn, the odd one keeps low", restitution: 0.9, grip: 0.94, turn: 1.6, seam: 0.8, uneven: 0.07 },
+  dead: { label: "Dead", note: "Low and slow, a batting paradise", restitution: 0.82, grip: 0.9, turn: 0.7, seam: 0.6, uneven: 0 }
+};
+let pitchNow = PITCHES.hard;
+export function setPitch(name) { pitchNow = PITCHES[name] || PITCHES.hard; return pitchNow; }
+function surface(spin, deviation, rng) {
+  const P = pitchNow;
+  const uneven = P.uneven ? 1 + (rng() * 2 - 1) * P.uneven : 1;
+  return {
+    deviation: deviation * (spin ? P.turn : P.seam),
+    restitution: (spin ? 0.42 : 0.52) * P.restitution * uneven,
+    grip: Math.min(0.99, (spin ? 0.84 : 0.9) * P.grip)
+  };
+}
+
 /* Bowler actions the player can pick. Pace actions shift the speed band;
    spin actions fix the way the ball turns. */
 export const ACTIONS = {
@@ -138,7 +159,7 @@ export function planDelivery(drill, levelName, rng, action = "auto") {
     deviation = rng.range(-0.25, 0.25) * move;
     style = swing < -0.3 ? "Outswinger" : swing > 0.3 ? "Inswinger" : "Seam up";
   }
-  const opts = { swing, deviation, restitution: spin ? 0.42 : 0.52, grip: spin ? 0.84 : 0.9 };
+  const opts = { swing, ...surface(spin, deviation, rng) };
 
   return {
     drill, spin, style, speedKmh,
@@ -199,7 +220,7 @@ export function planCustomDelivery({ spin, variation, speedKmh, targetX, targetZ
     else if (variation === "slower") { style = "Slower ball"; }
     else { style = "Seam up"; }
   }
-  const opts = { swing, deviation, restitution: spin ? 0.42 : 0.52, grip: spin ? 0.84 : 0.9 };
+  const opts = { swing, ...surface(spin, deviation, rng) };
   const lengthLabel = spin
     ? (targetZ < 2.6 ? "Full" : targetZ < 4.5 ? "Good length" : "Short")
     : (targetZ < 1.2 ? "Yorker" : targetZ < 3.6 ? "Full" : targetZ < 6.5 ? "Good length" : targetZ < 8.4 ? "Back of a length" : "Bouncer");
@@ -319,31 +340,41 @@ export function flyHit(start, speed, launch, angle) {
 }
 
 /* Resolve the batter's input against a delivery.
-   input: { pressTime (s from release, or null), shot, aim: {x, y} } */
+   input: { pressTime (s from release, or null), shot, aim: {x, y}, advanced }
+   advanced: the batter came down the track - easier to get to a spinner (wider
+   timing windows, more carry on a loft), harder against pace; a miss leaves
+   him out of his ground (result.stranded) for the keeper to stump.
+   Edges carry result.edge = "outside" | "inside"; an inside edge onto stumps
+   the ball was hitting anyway is "played on" (kind bowled). */
 export function resolveShot(delivery, input, levelName, rng, { field = false } = {}) {
   const level = LEVELS[levelName] || LEVELS.Club;
   const plan = contactPlan(delivery);
   const base = { plan, delivery };
 
   if (input.pressTime == null) {
-    if (delivery.stumps) return { ...base, kind: "bowled", grade: "leave", runs: 0, out: true, label: "Bowled", detail: "Left it and lost the stumps" };
-    return { ...base, kind: "leave", grade: "leave", runs: 0, out: false, label: "Left", detail: "Good leave" };
+    const strandedLeave = !!input.advanced;
+    if (delivery.stumps) return { ...base, kind: "bowled", grade: "leave", runs: 0, out: true, label: "Bowled", detail: "Left it and lost the stumps", stranded: strandedLeave };
+    return { ...base, kind: "leave", grade: "leave", runs: 0, out: false, label: "Left", detail: "Good leave", stranded: strandedLeave, gap: 1 };
   }
 
   const error = input.pressTime + SWING_LEAD[input.shot] - plan.t; /* negative = early */
-  const [perfect, good, ok] = level.windows;
+  const reach = input.advanced ? (delivery.spin ? 1.25 : 0.85) : 1;
+  const [perfect, good, ok] = level.windows.map((w) => w * reach);
+  const stranded = !!input.advanced;
   const size = Math.abs(error);
   const grade = size <= perfect ? "perfect" : size <= good ? "good" : size <= ok ? (error < 0 ? "early" : "late") : "miss";
 
   if (grade === "miss") {
-    if (delivery.stumps) return { ...base, kind: "bowled", grade, error, runs: 0, out: true, label: "Bowled", detail: error < 0 ? "Too early" : "Too late" };
-    return { ...base, kind: "beaten", grade, error, runs: 0, out: false, label: "Beaten", detail: error < 0 ? "Too early" : "Too late" };
+    if (delivery.stumps) return { ...base, kind: "bowled", grade, error, runs: 0, out: true, label: "Bowled", detail: error < 0 ? "Too early" : "Too late", stranded };
+    return { ...base, kind: "beaten", grade, error, runs: 0, out: false, label: "Beaten", detail: error < 0 ? "Too early" : "Too late", stranded,
+      /* how near the bat came to the ball: 0 on the edge, 1 well clear (a caught-behind appeal) */
+      gap: Math.min(1, Math.max(0, (size - ok) / ok)) };
   }
 
   let angle = aimAngle(input.aim, plan.at.x);
   const timingQ = grade === "perfect" ? 1 : grade === "good" ? 0.82 : 0.55;
   const suit = suitability(input.shot, angle, plan.at, plan.front);
-  const quality = Math.max(0.1, Math.min(1, timingQ * suit + rng.range(-0.05, 0.05)));
+  const quality = Math.max(0.1, Math.min(1, timingQ * suit + rng.range(-0.05, 0.05) + (input.advanced && delivery.spin && input.shot === "loft" ? 0.12 : 0)));
 
   /* Timing pulls the ball round: early goes to leg, late goes to off. */
   angle += -error / ok * 0.45;
@@ -357,7 +388,18 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
     /* in a match the real fielders decide catches (field: true) */
     const caught = !field && flight.firstLanding && flight.firstLanding.dist < 26 && rng() < 0.55;
     const runs = caught ? 0 : runsFor(flight);
-    return { ...base, kind: caught ? "caught" : "edge", grade, error, quality, angle: edgeAngle, flight, runs, out: caught, label: caught ? "Caught at slip" : runs >= 4 ? "Four" : "Edged", detail: caught ? "Thick edge, straight to slip" : "Outside edge" };
+    return { ...base, kind: caught ? "caught" : "edge", edge: "outside", grade, error, quality, angle: edgeAngle, flight, runs, out: caught, label: caught ? "Caught at slip" : runs >= 4 ? "Four" : "Edged", detail: caught ? "Thick edge, straight to slip" : "Outside edge" };
+  }
+  /* Inside edges: a mistimed shot at a straight ball squirts past the stumps to fine leg */
+  const insideChance = input.shot === "defend" ? 0.03 : Math.max(0, 0.5 - quality) * (Math.abs(plan.at.x) < 0.2 ? 0.7 : 0.2);
+  if (rng() < insideChance) {
+    if (delivery.stumps && rng() < 0.22) {
+      return { ...base, kind: "bowled", edge: "inside", grade, error, quality, runs: 0, out: true, label: "Bowled", detail: "Dragged on" };
+    }
+    const insideAngle = Math.PI - rng.range(0.15, 0.75);
+    const flight = flyHit(plan.at, rng.range(6, 15), rng.range(-0.05, 0.08), insideAngle);
+    const runs = runsFor(flight);
+    return { ...base, kind: "edge", edge: "inside", grade, error, quality, angle: insideAngle, flight, runs, out: false, label: runs >= 4 ? "Four" : "Inside edge", detail: "Just past the stumps" };
   }
 
   let speed, launch;
@@ -365,8 +407,10 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
     speed = rng.range(2.5, 5.5);
     launch = -0.15;
   } else if (input.shot === "loft") {
-    speed = 12 + 28 * quality * quality;
-    launch = quality > 0.72 ? rng.range(0.36, 0.52) : rng.range(0.7, 1.05);
+    /* timing decides the distance, smoothly: a perfect or good loft clears the
+       rope, a bit off is a contest in the deep, a mistimed one goes straight up */
+    speed = 12 + 27 * quality + rng.range(-1, 1);
+    launch = quality < 0.58 ? rng.range(0.95, 1.1) : 0.44 + (1 - quality) * 0.35 + rng.range(-0.03, 0.03);
   } else {
     speed = 10 + 25 * quality + rng.range(-3, 2.5);
     launch = quality > 0.65 ? rng.range(0.02, 0.1) : rng.range(0.12, 0.3);

@@ -436,6 +436,26 @@
       "events": {},
       "notes": ""
     },
+    "umpire_not_out": {
+      "group": "umpire",
+      "file": "anim_umpire.glb",
+      "frames": 60,
+      "duration": 2.0,
+      "loop": false,
+      "outfit": "umpire",
+      "events": {},
+      "notes": "head shake 14-38"
+    },
+    "umpire_tv": {
+      "group": "umpire",
+      "file": "anim_umpire.glb",
+      "frames": 66,
+      "duration": 2.2,
+      "loop": false,
+      "outfit": "umpire",
+      "events": {},
+      "notes": "draws the TV box 8-44"
+    },
     "portrait_idle": {
       "group": "fielding",
       "file": "anim_fielding.glb",

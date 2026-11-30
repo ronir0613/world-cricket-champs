@@ -2,7 +2,7 @@
    Match input: keyboard, touch and gamepad for the 3D match.
 
    createInput({ host, ui, $, coarse, isBatting, panelOpen, actions, onDevice })
-   actions: { pause, resume, pressTime, shot(type, t), run, back,
+   actions: { pause, resume, pressTime, shot(type, t), run, back, advance,
               bowl, variation(step), kind, field, side, flight }
    Returns { state, currentAim(), pollPad(), setDevice(kind), dispose() }.
    state.padAim can be set from tests to aim a shot.
@@ -52,6 +52,7 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
       else if (key === "l") call("shot", "defend", t);
       else if (key === "r") call("run");
       else if (key === "t") call("back");
+      else if (key === "g") call("advance");
     } else {
       if (key === " ") { event.preventDefault(); call("bowl"); }
       else if (key === "q") call("variation", -1);
@@ -99,6 +100,7 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     if (b.dataset.shot) call("shot", b.dataset.shot, actions.pressTime());
     else if (b.dataset.run === "run") call("run");
     else if (b.dataset.run === "back") call("back");
+    else if (b.dataset.adv) call("advance");
     else if (b.dataset.bowl === "go") call("bowl");
     else if (b.dataset.bowl === "type") call("variation", 1);
     else if (b.dataset.bowl === "kind") call("kind");
@@ -138,7 +140,7 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
       if (edge(2)) call("shot", "defend", t);
       if (edge(5)) call("run");
       if (edge(4)) call("back");
-      edge(1);
+      if (edge(1)) call("advance");
     } else {
       if (edge(0)) call("bowl");
       if (edge(5)) call("variation", 1);

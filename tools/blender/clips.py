@@ -638,6 +638,23 @@ OTHERS = [
     signal("umpire_wide", 54, dict(handL=(0.73, 0.05, 0.50), handR=(-0.73, 0.05, 0.50), poleL=(0.5, -0.3, 0.0),
                                    poleR=(-0.5, -0.3, 0.0)), (12, 40)),
     signal("umpire_noball", 50, dict(handR=(-0.73, 0.05, 0.50), poleR=(-0.5, -0.3, 0.0)), (12, 36)),
+    # not out: hands stay low, a slow shake of the head
+    Clip("umpire_not_out", "umpire", 60, Table(UMP, [
+        (6, dict(UP)),
+        # look targets are absolute in clip space; the umpire faces -Y (eye height about 1.45 m)
+        (14, dict(UP, look=(-3.2, -10, 1.4))), (22, dict(UP, look=(3.2, -10, 1.4))),
+        (30, dict(UP, look=(-2.6, -10, 1.4))), (38, dict(UP, look=(2.2, -10, 1.4))),
+        (48, dict(UP, look=(0.0, -10, 1.4))), (60, dict(UMP)),
+    ]), FIELD_FLAGS, outfit="umpire", notes="head shake 14-38"),
+    # referral to the third umpire: both index fingers draw a TV screen in the air
+    Clip("umpire_tv", "umpire", 66, Table(UMP, [
+        (8, dict(UP, handL=(0.05, 0.36, 0.46), handR=(-0.05, 0.36, 0.46), poleL=(0.6, -0.2, 0.1), poleR=(-0.6, -0.2, 0.1))),
+        (20, dict(UP, handL=(0.32, 0.34, 0.46), handR=(-0.32, 0.34, 0.46), _hold=True)),
+        (32, dict(UP, handL=(0.32, 0.34, 0.16), handR=(-0.32, 0.34, 0.16), _hold=True)),
+        (44, dict(UP, handL=(0.05, 0.36, 0.16), handR=(-0.05, 0.36, 0.16), _hold=True)),
+        (54, dict(UP, handL=(0.05, 0.30, 0.10), handR=(-0.05, 0.30, 0.10))),
+        (66, dict(UMP)),
+    ]), FIELD_FLAGS, outfit="umpire", notes="draws the TV box 8-44"),
 ]
 
 BOWLER_RUN.post = loop_post("run", 20)      # loop_post is defined after the bowling section

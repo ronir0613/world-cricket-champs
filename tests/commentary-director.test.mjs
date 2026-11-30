@@ -71,12 +71,28 @@ function setup({ seed = 1, matchInfo = {}, memory = memoryStore(), events = crea
 }
 
 /* ---- the catalogue ---- */
-test("catalogue: all 62 recordings, categorised, with their MP3s", () => {
-  const base = catalog.clips.filter((c) => !c.variantOf || c.source.indexOf("/") < 0);
-  assert.equal(base.length, 62);
-  const count = (cat) => base.filter((c) => c.category === cat).length;
+test("catalogue: every recording, categorised, with its MP3", () => {
+  assert.equal(catalog.clips.length, 145);
+  const count = (cat) => catalog.clips.filter((c) => c.category === cat).length;
   assert.deepEqual([count("intro"), count("matchOver"), count("pace"), count("player"), count("lengthy"), count("rare")], [5, 8, 9, 10, 10, 5]);
-  assert.equal(count("ball"), 15);
+  assert.deepEqual([count("ball"), count("followup"), count("event"), count("decision"), count("break")], [53, 22, 9, 12, 2]);
+  /* the old long 0/1/2/3/4/6 lines are gone: Richard's one-liners are the calls */
+  for (const g of ["0", "1", "2", "3", "4", "6"]) {
+    assert.ok(!byslug.has(g), `old ${g} line still listed`);
+    assert.ok(catalog.clips.filter((c) => c.variantOf === g).every((c) => c.speaker === "richard" && /richard\//.test(c.source)));
+  }
+  /* each follow-up belongs to the same kind of ball as the line it answers */
+  for (const c of catalog.clips.filter((x) => x.followUps)) {
+    for (const f of c.followUps) assert.equal(byslug.get(f).followUpOf, c.variantOf, `${c.slug} -> ${f}`);
+  }
+  assert.ok(!byslug.get("2-4").followUps, "'Two more added to the total' has no reply");
+  assert.ok(byslug.get("6-7").nightOnly);
+  /* review stories carry the cue points the match syncs to */
+  for (const slug of ["batter-review-overturned", "batter-review-out", "fielding-review-overturned"]) {
+    const c = byslug.get(slug);
+    assert.ok(c.cues.pause > 0 && c.cues.decision > c.cues.pause && c.cues.decision < c.duration, slug);
+  }
+  assert.ok(byslug.get("umpire-referral-out").cues.decision < byslug.get("umpire-referral-out").duration);
   assert.ok(!catalog.clips.some((c) => c.category === "unknown"));
   for (const c of catalog.clips) {
     assert.ok(existsSync(ASSETS + c.file), c.file);
@@ -85,7 +101,7 @@ test("catalogue: all 62 recordings, categorised, with their MP3s", () => {
     if (LONG.has(c.category) || c.category === "intro" || c.category === "matchOver") assert.equal(c.interruptible, false, c.slug);
   }
   assert.ok(byslug.get("rare-weather").dayOnly);
-  assert.equal(byslug.get("4").variants.length, 8);
+  assert.equal(catalog.clips.filter((c) => c.variantOf === "4").length, 8);
   assert.equal(byslug.get("kohli-rhythm").tag, "kohli");
 });
 
@@ -94,7 +110,7 @@ test("commentary: ball calls replace ball calls; specials are never interrupted"
   const { world, commentary } = setup();
   commentary.say("1");
   world.advance(1);
-  commentary.say("runout");
+  commentary.say("catch");
   assert.equal(world.plays.length, 2);
   assert.ok(world.plays[0].cut);
   world.advance(7);
@@ -122,8 +138,11 @@ test("commentary: wait queues behind a call, wickets cut pace lines, queue entri
   assert.equal(commentary.current.slug, "pace-high-rate");
   commentary.say("bowled");                  /* a wicket does */
   assert.equal(commentary.current.slug, "bowled");
+  assert.equal(commentary.holding, true);    /* a moment: the game waits for it */
+  commentary.say("4");                       /* and nothing cuts it */
+  assert.equal(commentary.current.slug, "bowled");
   commentary.play("lengthy-01", { wait: true, ttl: 2 });
-  world.advance(7);                          /* the call outlasts the ttl: dropped */
+  world.advance(17);                         /* the moment outlasts the ttl: dropped */
   assert.equal(commentary.speaking, false);
   assert.equal(world.plays.filter((p) => p.slug === "lengthy-01").length, 0);
 });
@@ -200,7 +219,7 @@ test("director: Kohli comes in, his line is cut when he is out, then 'Kohli goes
   const kohliIn = world.plays.find((p) => p.slug === "kohli-in-first");
   assert.ok(kohliIn.cut, "Kohli's line was cut");
   assert.equal(world.plays.at(-1).slug, "bowled");
-  world.advance(6.5);
+  world.advance(17);
   assert.equal(world.plays.at(-1).slug, "kohli-out");
   assert.ok(!world.plays.at(-1).cut);
 });
@@ -317,7 +336,11 @@ function checkRules(plays, overs, label) {
   const longs = plays.filter((p) => LONG.has(byslug.get(p.slug)?.category));
   for (const p of plays) {
     const c = byslug.get(p.slug);
-    if (LONG.has(c.category) || c.category === "intro" || c.category === "matchOver") assert.ok(!p.cut, `${label}: ${p.slug} was interrupted`);
+    if (LONG.has(c.category) && p.cut) {
+      const by = plays.find((q) => q.t >= p.cutAt - 0.01 && q.t <= p.cutAt + 0.01 && q !== p);
+      const m = by && byslug.get(by.slug);
+      assert.ok(m && (m.category === "decision" || /^wicket/.test(m.trigger || "")), `${label}: ${p.slug} was interrupted by ${by && by.slug}`);
+    } else if (LONG.has(c.category) || c.category === "intro" || c.category === "matchOver") assert.ok(!p.cut, `${label}: ${p.slug} was interrupted`);
   }
   for (const p of longs) {
     assert.ok(p.ctx.total >= 6, `${label}: ${p.slug} in the first over`);
@@ -327,7 +350,7 @@ function checkRules(plays, overs, label) {
   for (let i = 1; i < longs.length; i++) assert.ok(longs[i].ctx.total - longs[i - 1].ctx.total >= 30, `${label}: long conversations ${longs[i - 1].slug} and ${longs[i].slug} too close`);
   /* nothing starts on top of a conversation */
   for (const p of longs) {
-    const end = p.t + byslug.get(p.slug).duration;
+    const end = p.cut ? p.cutAt : p.t + byslug.get(p.slug).duration;
     const during = plays.filter((q) => q.t > p.t + 0.01 && q.t < end - 0.2);
     assert.deepEqual(during.map((q) => q.slug), [], `${label}: clips started during ${p.slug}`);
   }

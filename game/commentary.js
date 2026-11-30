@@ -4,8 +4,17 @@
    each clip's category, duration, priority and whether it may be interrupted).
 
    say(event)    a ball's outcome: "miss-and-leave", "0", "1", "2", "3", "4", "6",
-                 "catch", "bowled", "runout", "wide", "noball", "byes". Cuts off an
-                 earlier ball's line; picks one of the clip's recorded variants.
+                 "catch", "wide", "noball", "byes". Cuts off an earlier ball's
+                 line; picks one of the group's recorded one-liners (Richard),
+                 never the same one twice running. When that one-liner has
+                 follow-ups (Daniel's replies, listed per clip in the catalogue)
+                 and plays to its end, one of them follows now and then
+                 (followChance); the next ball's call cuts it.
+                 A moment clip ("bowled", "catch-keeper", "inside-edge",
+                 "decision-out" ...: categories event / decision / break) is a
+                 two-voice piece that plays in full: nothing but stop/skip cuts
+                 it. It cuts ball chatter and pace lines; a wicket or decision
+                 also cuts a conversation or player line.
    special(name) a longer piece ("virat", "bumrah", "smith", "starc", or any
                  catalogue clip). Nothing interrupts it: ball calls are dropped
                  until it ends.
@@ -27,7 +36,15 @@
    For tests: createCommentary({ catalog, createAudio, now }) - see tests/.
    ========================================================================== */
 const BASE = new URL("../assets/commentary/", import.meta.url).href;
-const EVENTS = ["miss-and-leave", "0", "1", "2", "3", "4", "6", "catch", "bowled", "runout", "wide", "noball", "byes"];
+const EVENTS = ["miss-and-leave", "0", "1", "2", "3", "4", "6", "catch", "wide", "noball", "byes"];
+/* clips that play in full and hold the game until they end */
+export const MOMENT = new Set(["event", "decision", "break"]);
+/* what a moment may cut off. Ball chatter always; a conversation or player line
+   only for a wicket or an umpire's decision (the broadcast drops the chat for
+   those); never the intro, the match-over line or another moment. */
+const CHATTER = new Set(["ball", "followup", "special", "pace"]);
+const TALK = new Set(["lengthy", "rare", "player"]);
+const cutsTalk = (m) => m.category === "decision" || /^wicket/.test(m.trigger || "");
 /* who each special is about: it plays when that team is batting or bowling */
 export const SPECIALS = {
   virat: { team: "IND", role: "bat" },
@@ -39,7 +56,7 @@ const QUEUE_MAX = 3;
 
 /* rules for a clip the catalogue does not know (or before it has loaded) */
 function guess(slug) {
-  if (EVENTS.includes(slug)) return { slug, category: "ball", priority: ["catch", "bowled", "runout"].includes(slug) ? 70 : 50, interruptible: true };
+  if (EVENTS.includes(slug)) return { slug, category: "ball", priority: slug === "catch" ? 70 : 50, interruptible: true };
   if (slug.startsWith("match-intro")) return { slug, category: "intro", priority: 90, interruptible: false };
   return { slug, category: "special", priority: 65, interruptible: false, tag: slug === "virat" || slug.startsWith("kohli-") && slug !== "kohli-out" ? "kohli" : undefined };
 }
@@ -54,7 +71,7 @@ export function createCommentary({
   volume = 0.9, enabled = true, catalog = null, base = BASE,
   createAudio = (url) => new Audio(url),
   now = () => (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000,
-  rng = Math.random
+  rng = Math.random, followChance = 0.4, night = false
 } = {}) {
   const clips = new Map();       /* slug -> audio element */
   const missing = new Set();
@@ -63,9 +80,15 @@ export function createCommentary({
   let paused = false;
   let queue = [];                /* { slug, opts, expires } */
   let idleWaiters = [];
+  const groups = new Map();      /* "4" -> ["4-1", "4-2" ...] (variantOf) */
+  const lastPick = new Map();    /* group -> slug said last time */
+  let lastFollow = null;
 
   function useCatalog(cat) {
-    for (const c of (cat && cat.clips) || []) meta.set(c.slug, c);
+    for (const c of (cat && cat.clips) || []) {
+      meta.set(c.slug, c);
+      if (c.variantOf) { if (!groups.has(c.variantOf)) groups.set(c.variantOf, []); groups.get(c.variantOf).push(c.slug); }
+    }
   }
   if (catalog) useCatalog(catalog);
   const ready = catalog ? Promise.resolve(true)
@@ -83,16 +106,31 @@ export function createCommentary({
     return audio;
   }
   /* warm the short, frequent ones; the long conversations load when first needed */
-  if (enabled) ["match-intro", ...EVENTS, ...Object.keys(SPECIALS)].forEach(clip);
+  if (enabled && catalog) ["match-intro", ...Object.keys(SPECIALS)].forEach(clip);
   ready.then(() => {
     if (!enabled) return;
-    for (const c of meta.values()) if (c.category === "ball" || c.category === "intro") clip(c.slug);
+    for (const c of meta.values()) if (["ball", "followup", "intro"].includes(c.category)) clip(c.slug);
   });
 
+  /* one of a group's one-liners: not the last one said, not a night line by day */
   function variant(slug) {
     const m = meta.get(slug);
-    const all = [slug, ...((m && m.variants) || [])].filter((s) => !missing.has(s));
-    return all.length ? all[Math.floor(rng() * all.length) % all.length] : slug;
+    let all = [...(meta.has(slug) ? [slug] : []), ...((m && m.variants) || []), ...(groups.get(slug) || [])];
+    all = [...new Set(all)].filter((s) => !missing.has(s) && (night || !(meta.get(s) || {}).nightOnly));
+    if (all.length > 1) all = all.filter((s) => s !== lastPick.get(slug));
+    if (!all.length) return slug;
+    const pick = all[Math.floor(rng() * all.length) % all.length];
+    lastPick.set(slug, pick);
+    return pick;
+  }
+  /* a one-liner that played to its end may get Daniel's reply */
+  function followUp(slug) {
+    const ups = ((meta.get(slug) || {}).followUps || []).filter((s) => !missing.has(s));
+    if (!ups.length || current || queue.length || paused || rng() >= followChance) return;
+    const options = ups.length > 1 ? ups.filter((s) => s !== lastFollow) : ups;
+    const pick = options[Math.floor(rng() * options.length) % options.length];
+    lastFollow = pick;
+    start(pick, { kind: "followup" });
   }
   function settleIdle() {
     if (current) return;
@@ -127,7 +165,10 @@ export function createCommentary({
         if (!current && next) drain();
         settleIdle();
       };
-      const onEnded = () => finish(true);
+      const onEnded = () => {
+        finish(true);
+        if (entry.kind === "ball") followUp(slug);
+      };
       entry.finish = finish;
       audio.addEventListener("ended", onEnded);
       current = entry;
@@ -139,9 +180,10 @@ export function createCommentary({
   /* may a new line (priority, kind) take over from the one playing? */
   function canCut(m, opts) {
     if (!current) return true;
-    if (!current.interruptible) return false;
     const kind = opts.kind || m.category;
-    if (kind === "ball" && current.kind === "ball") return true;
+    if (MOMENT.has(kind) && (CHATTER.has(current.kind) || (TALK.has(current.kind) && cutsTalk(m)))) return true;
+    if (!current.interruptible) return false;
+    if (kind === "ball" && (current.kind === "ball" || current.kind === "followup")) return true;
     return (opts.priority ?? m.priority ?? 50) >= current.priority;
   }
   function enqueue(slug, opts) {
@@ -176,14 +218,21 @@ export function createCommentary({
 
   return {
     ready,
-    get busy() { return !!current && current.kind !== "ball"; },
+    get busy() { return !!current && current.kind !== "ball" && current.kind !== "followup"; },
+    /* a moment clip is playing: the game waits for it before the next ball */
+    get holding() { return !!current && MOMENT.has(current.kind); },
+    set night(v) { night = !!v; },
     get speaking() { return !!current; },
     get current() { return current && { slug: current.slug, kind: current.kind, priority: current.priority, interruptible: current.interruptible, tag: current.tag }; },
     get queued() { return queue.map((q) => q.slug); },
     info, has: (slug) => meta.has(slug),
     play,
     queue(slug, opts = {}) { if (!play(slug, { ...opts, queue: true }) && !current) drain(); },
-    say(name) { return play(variant(name), { kind: "ball" }); },
+    say(name) {
+      const m = info(name);
+      if (MOMENT.has(m.category)) return play(name, {});
+      return play(variant(name), { kind: "ball" });
+    },
     special(name) {
       if (!enabled || paused || (current && current.kind !== "ball")) return false;
       return play(name, { interruptible: false, kind: info(name).category === "ball" ? "special" : undefined });
@@ -198,12 +247,22 @@ export function createCommentary({
       };
       return meta.size ? go() : ready.then(go);
     },
+    /* something big happened (a wicket, a boundary, an appeal): any chat stops
+       now, and whatever was waiting for a gap is dropped */
+    hush() {
+      queue = queue.filter((q) => MOMENT.has(info(q.slug).category));
+      if (current && (TALK.has(current.kind) || current.kind === "pace" || current.kind === "followup" || current.kind === "special")) { stopCurrent(); return true; }
+      return false;
+    },
     cut(tag) {
       const before = queue.length;
       queue = queue.filter((q) => (q.opts.tag ?? info(q.slug).tag) !== tag);
       if (current && current.tag === tag) { stopCurrent(); return true; }
       return queue.length !== before;
     },
+    /* seconds into the clip playing (for syncing pictures to a clip's cue points) */
+    position() { return current ? current.audio.currentTime || 0 : 0; },
+    get paused() { return paused; },
     remaining() {
       if (!current) return 0;
       const a = current.audio;
@@ -212,6 +271,22 @@ export function createCommentary({
     },
     idle() { return current ? new Promise((r) => idleWaiters.push(r)) : Promise.resolve(); },
     skip() { queue = []; stopCurrent(); },
+    /* let the voice die away over a second or so (Skip): nothing waits for it */
+    fade(seconds = 1.2) {
+      queue = [];
+      const c = current;
+      if (!c) return;
+      c.kind = "fading"; c.interruptible = true; c.priority = 0;
+      const a = c.audio, v0 = a.volume, t0 = now();
+      const step = () => {
+        if (current !== c) { a.volume = volume; return; }
+        const k = (now() - t0) / seconds;
+        if (k >= 1) { stopCurrent(); a.volume = volume; return; }
+        a.volume = Math.max(0, v0 * (1 - k));
+        setTimeout(step, 50);
+      };
+      step();
+    },
     pause(on) {
       paused = on;
       if (!current) { if (!on) drain(); return; }

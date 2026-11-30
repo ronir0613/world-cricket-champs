@@ -45,23 +45,56 @@ INTRO = dict(category="intro", interruptible=False, priority=90)
 OVER = dict(category="matchOver", interruptible=False, priority=90)
 
 # (regex on the lower-cased file name without extension, slug, rules)
+# The 0/1/2/3/4/6 calls are Richard's one-liners in "New folder/richard"
+# (zero-1, one-3, four-7 ...): each becomes a variant of the group "0".."6".
+# Daniel's replies in "New folder/daniel" (four follow up -2 ...) become "4-f2"
+# and only follow the one-liners listed in FOLLOW_UPS below.
+EVENT = dict(category="event", interruptible=False, priority=85)
+DECISION = dict(category="decision", interruptible=False, priority=88)
+BREAK = dict(category="break", interruptible=False, priority=86)
 CLIPS = [
     # ball calls
-    (r"^0$", "0", dict(BALL, trigger="dot")),
-    (r"^1$", "1", dict(BALL, trigger="runs:1")),
-    (r"^2$", "2", dict(BALL, trigger="runs:2")),
-    (r"^3$", "3", dict(BALL, trigger="runs:3")),
-    (r"^4$", "4", dict(BALL, priority=55, trigger="boundary:4")),
-    (r"^6$", "6", dict(BALL, priority=55, trigger="boundary:6")),
     (r"^miss and leave$", "miss-and-leave", dict(BALL, trigger="dot:leave")),
     (r"^catch$", "catch", dict(WKT, trigger="wicket:caught")),
-    (r"^bowled$", "bowled", dict(WKT, trigger="wicket:bowled")),
-    (r"^runout$", "runout", dict(WKT, trigger="wicket:run out")),
     (r"^wide ball$", "wide", dict(EXTRA, trigger="extra:wide")),
     (r"^no ?ball ?1$", "noball", dict(EXTRA, trigger="extra:noball")),
     (r"^no ?ball ?2$", "noball-2", dict(EXTRA, trigger="extra:noball", variantOf="noball")),
     (r"^no ?ball ?3$", "noball-3", dict(EXTRA, trigger="extra:noball", variantOf="noball")),
     (r"^byes$", "byes", dict(EXTRA, trigger="extra:byes")),
+    # moments (commentary/others): Richard and Daniel together, never cut by a
+    # ball call; the game waits for them before the next ball
+    (r"^bowled$", "bowled", dict(EVENT, trigger="wicket:bowled")),
+    (r"^catch-others$", "catch-keeper", dict(EVENT, trigger="wicket:caught:keeper")),
+    (r"^up in the air$", "catch-high", dict(EVENT, trigger="wicket:caught:skier")),
+    (r"^runout ?1$", "runout", dict(EVENT, trigger="wicket:run out")),
+    (r"^stumped$", "stumped", dict(EVENT, trigger="wicket:stumped")),
+    (r"^catch drop$", "dropped", dict(EVENT, priority=80, trigger="dropped")),
+    (r"^inside edge$", "inside-edge", dict(EVENT, priority=80, trigger="edge:inside")),
+    (r"^outside (edge|side)$", "outside-edge", dict(EVENT, priority=80, trigger="edge:outside")),
+    (r"^overthrow$", "overthrow", dict(EVENT, priority=80, trigger="overthrow")),
+    # appeals and the (unseen) third umpire
+    (r"appeal leads to nowhere", "appeal-turned-down", dict(DECISION, trigger="appeal:notOut:noReview")),
+    (r"appeal leads to third umpire", "appeal-review", dict(DECISION, trigger="review:start")),
+    (r"third umpire taking too long", "review-long", dict(DECISION, trigger="review:wait:long")),
+    (r"third umpire too quick", "review-quick", dict(DECISION, trigger="review:wait:quick")),
+    (r"^umpire gives out$", "decision-out", dict(DECISION, priority=89, trigger="decision:out")),
+    (r"^umpire gives not out$", "decision-not-out", dict(DECISION, priority=89, trigger="decision:notOut")),
+    # review stories (commentary/others 2): each tells a whole review. cues are
+    # seconds into the clip: pause = where it holds while the side decides
+    # whether to review, decision = the third umpire's answer is spoken
+    (r"batter reviews.*overturned", "batter-review-overturned",
+     dict(DECISION, trigger="review:batting:overturned", cues=dict(pause=2.2, decision=14.0))),
+    (r"batter reviews.*remains out", "batter-review-out",
+     dict(DECISION, trigger="review:batting:upheld", cues=dict(pause=1.3, decision=14.3))),
+    (r"fielding team reviews.*overturned", "fielding-review-overturned",
+     dict(DECISION, trigger="review:fielding:overturned", cues=dict(notOut=2.0, pause=3.1, decision=13.8))),
+    (r"umpires? reviews himself", "umpire-referral-out",
+     dict(DECISION, trigger="referral:out", cues=dict(upstairs=2.7, decision=15.9))),
+    (r"batting side didn.?t choose to review", "review-declined-batting", dict(DECISION, trigger="review:declined:batting")),
+    (r"fielding side didn.?t choose to review", "review-declined-fielding", dict(DECISION, trigger="review:declined:fielding")),
+    # breaks
+    (r"^drinks break$", "drinks", dict(BREAK, trigger="drinks")),
+    (r"^end of first innings$", "innings-end", dict(BREAK, trigger="inningsEnd")),
     # intro by time of day ("match intro" is the fallback)
     (r"^match intro$", "match-intro", dict(INTRO, trigger="intro")),
     (r"^match intro - morning$", "match-intro-morning", dict(INTRO, trigger="intro:morning")),
@@ -118,6 +151,59 @@ CLIPS = [
     (r"staff accidentally interrupt", "rare-staff", dict(RARE, trigger="rare")),
 ]
 VARIANT_BASE = {"zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "six": "6"}
+CALL_RULES = {
+    "0": dict(BALL, trigger="dot"), "1": dict(BALL, trigger="runs:1"), "2": dict(BALL, trigger="runs:2"),
+    "3": dict(BALL, trigger="runs:3"), "4": dict(BALL, priority=55, trigger="boundary:4"),
+    "6": dict(BALL, priority=55, trigger="boundary:6"),
+}
+# Richard's one-liner -> Daniel's replies that answer it (checked against the
+# recordings: "Oh, lovely timing" gets "no need to over-hit it when the timing
+# is that good"; "Two more added to the total" gets none). Not listed = none.
+FOLLOW_UPS = {
+    "0-2": ["0-f1", "0-f2"],           # Good delivery, keeps the batter quiet
+    "0-3": ["0-f1", "0-f2", "0-f3"],   # Excellent discipline from the bowler
+    "0-4": ["0-f3"],                   # Couldn't find a gap there
+    "0-5": ["0-f3"],                   # One way to keep the scoreboard still
+    "0-6": ["0-f1"],                   # Building the pressure, one ball at a time
+    "0-7": ["0-f1", "0-f2"],           # A valuable dot ball at this stage
+    "0-8": ["0-f3"],                   # Not much happening for the batter
+    "1-1": ["1-f1", "1-f2"],           # They'll take the single
+    "1-2": ["1-f3", "1-f4"],           # Good cricket, keep things moving
+    "1-4": ["1-f1", "1-f4"],           # Nicely judged, no need to take a risk
+    "1-5": ["1-f2"],                   # Nothing spectacular, but it'll do
+    "1-6": ["1-f3", "1-f4"],           # Rotating the strike, always important
+    "1-7": ["1-f1", "1-f4"],           # Sensible running between the wickets
+    "1-8": ["1-f2", "1-f3"],           # One run closer to the total
+    "2-1": ["2-f1", "2-f2"],           # They'll come back for two, nicely done
+    "2-2": ["2-f2", "2-f3"],           # Excellent running between the wickets
+    "2-3": ["2-f1"],                   # They make it back comfortably
+    "2-5": ["2-f3"],                   # Terrific awareness from the pair
+    "2-6": ["2-f1"],                   # Knew there were two there
+    "2-7": ["2-f2"],                   # Making the fielders work for their money
+    "3-1": ["3-f2", "3-f3"],           # Excellent running, three of them
+    "3-2": ["3-f3"],                   # The fielders have had to chase that one
+    "3-3": ["3-f2", "3-f4"],           # Racing back for the third, superb effort
+    "3-4": ["3-f2"],                   # Wonderful running between the wickets
+    "3-5": ["3-f1", "3-f4"],           # Clever cricket, every run counts
+    "3-6": ["3-f1", "3-f4"],           # Found the gap and made the most of it
+    "3-7": ["3-f2", "3-f3"],           # Three runs, very well run
+    "4-1": ["4-f2", "4-f3", "4-f4"],   # Superb execution, couldn't have placed it better
+    "4-2": ["4-f1"],                   # A long walk to retrieve that one
+    "4-3": ["4-f2"],                   # A rather expensive delivery
+    "4-4": ["4-f1", "4-f2"],           # Cracking shot, finds the fence with ease
+    "4-5": ["4-f3"],                   # Exactly where he wanted to hit it
+    "4-6": ["4-f4"],                   # Lovely timing, the field had no chance
+    "4-7": ["4-f1"],                   # Raced away to the boundary
+    "4-8": ["4-f3", "4-f4"],           # Beautifully placed, four runs
+    "6-1": ["6-f1", "6-f4"],           # Gone all the way, what a hit
+    "6-2": ["6-f1", "6-f2"],           # Goodness me, that's enormous
+    "6-3": ["6-f2", "6-f4"],           # Up and over, a magnificent six
+    "6-4": ["6-f2", "6-f4"],           # Clean as a whistle, into the stands
+    "6-5": ["6-f1", "6-f3"],           # Disappeared into the crowd
+    "6-6": ["6-f3"],                   # The fielders needn't bother chasing
+    "6-7": ["6-f3"],                   # Into the night sky and out of the ground
+}
+NIGHT_ONLY = {"6-7"}                   # "into the night sky"
 
 
 def slugify(text):
@@ -132,9 +218,18 @@ def classify(stem):
     m = re.match(r"^(zero|one|two|three|four|six)-(\d+)$", key)
     if m:
         base = VARIANT_BASE[m.group(1)]
-        rules = next(dict(r) for _, s, r in CLIPS if s == base)
-        rules["variantOf"] = base
-        return f"{base}-{m.group(2)}", rules
+        slug = f"{base}-{m.group(2)}"
+        rules = dict(CALL_RULES[base], variantOf=base, speaker="richard")
+        if slug in FOLLOW_UPS:
+            rules["followUps"] = FOLLOW_UPS[slug]
+        if slug in NIGHT_ONLY:
+            rules["nightOnly"] = True
+        return slug, rules
+    m = re.match(r"^(zero|one|two|three|four|six) follow ?up ?-?(\d+)$", key)
+    if m:
+        base = VARIANT_BASE[m.group(1)]
+        return f"{base}-f{m.group(2)}", dict(category="followup", interruptible=True, priority=48,
+                                             trigger=CALL_RULES[base]["trigger"], followUpOf=base, speaker="daniel")
     return slugify(stem), dict(category="unknown", interruptible=True, priority=40, trigger=None)
 
 
@@ -156,6 +251,8 @@ def main():
     clips, seen = {}, {}
     for path in sorted(sources):
         stem = os.path.splitext(os.path.basename(path))[0]
+        if os.path.basename(os.path.dirname(path)).lower() == "others" and stem.lower() == "catch":
+            stem = "catch-others"          # not the old one-line commentary/catch.wav
         slug, rules = classify(stem)
         if slug in seen:
             sys.exit(f"two recordings map to '{slug}': {seen[slug]} and {path}")
@@ -172,7 +269,11 @@ def main():
         base = clip.get("variantOf")
         if base in clips:
             clips[base].setdefault("variants", []).append(clip["slug"])
-    order = ["intro", "ball", "pace", "player", "lengthy", "rare", "matchOver", "unknown"]
+    for slug, ups in FOLLOW_UPS.items():
+        for f in ups:
+            if f not in clips:
+                sys.exit(f"follow-up '{f}' for '{slug}' has no recording")
+    order = ["intro", "ball", "followup", "event", "decision", "break", "pace", "player", "lengthy", "rare", "matchOver", "unknown"]
     listed = sorted(clips.values(), key=lambda c: (order.index(c["category"]), c["slug"]))
     with open(os.path.join(OUT, "catalog.json"), "w", encoding="utf-8") as f:
         json.dump({"version": 1, "clips": listed}, f, indent=1)

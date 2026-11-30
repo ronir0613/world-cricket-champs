@@ -111,6 +111,12 @@ export function fieldPositions(spin, preset = spin ? "spin" : "balanced") {
 function reachTime(f, p) {
   return REACT + Math.hypot(p.x - f.x, p.z - f.z) / FIELDER_SPEED;
 }
+/* running to take a catch is slower: the fielder has to read the ball off the bat
+   and keep his eyes on it; he has his hands to it about a metre from his body */
+const CATCH_REACT = 0.5, CATCH_SPEED = 5.4, HANDS = 1.0;
+function catchTime(f, p) {
+  return CATCH_REACT + Math.max(0, Math.hypot(p.x - f.x, p.z - f.z) - HANDS) / CATCH_SPEED;
+}
 
 /* Play a hit ball out against the field.
    skill: 0 (club) .. 1 (international) fielding side.
@@ -123,6 +129,7 @@ export function playOut(flight, field, rng, skill = 0.5) {
   const landT = flight.firstLanding ? flight.firstLanding.t : 0;
   const ropeT = flight.overRope ? flight.overRope.t : Infinity;
   let lastT = -1, dropped = null;
+  const shortOf = new Set();      /* fielders who ran and didn't get there */
   for (const s of samples) {
     if (s.t - lastT < 1 / 60 && s !== samples[samples.length - 1]) continue;
     lastT = s.t;
@@ -132,16 +139,21 @@ export function playOut(flight, field, rng, skill = 0.5) {
     for (let i = 0; i < field.length; i++) {
       const f = field[i];
       if (dropped && dropped.fielder === i && s.t < dropped.t + 0.9) continue;
+      if (inAir && shortOf.has(i)) continue;
       const need = reachTime(f, s);
       const slack = s.t - need;
       if (inAir) {
-        /* catchable between the knees and an outstretched hand; a late dive helps */
-        if (s.y > 0.15 && s.y < 2.7 && slack > -0.18 && !dropped) {
-          const dive = slack < 0.1;
-          const run = Math.hypot(s.x - f.x, s.z - f.z);
-          let p = 0.9 + skill * 0.06 - run * 0.01 - (dive ? 0.3 : 0) - (s.y < 0.4 || s.y > 2.3 ? 0.12 : 0);
+        /* catchable between the knees and an outstretched hand, only by a fielder
+           who can get there; the further he runs (or dives) the harder it is */
+        const slackC = s.t - catchTime(f, s);
+        if (s.y > 0.2 && s.y < 2.4 && slackC > -0.12 && !dropped) {
+          const dive = slackC < 0.08;
+          const run = Math.max(0, Math.hypot(s.x - f.x, s.z - f.z) - HANDS);
+          let p = 0.9 + skill * 0.05 - run * 0.03 - (dive ? 0.3 : 0) - (s.y < 0.45 || s.y > 2.2 ? 0.1 : 0);
           if (f.role === "keeper") p += 0.04;
-          if (rng() < Math.max(0.15, p)) return { kind: "caught", t: s.t, fielder: i, at: { x: s.x, y: s.y, z: s.z }, dive };
+          if (rng() < Math.max(0.04, p)) return { kind: "caught", t: s.t, fielder: i, at: { x: s.x, y: s.y, z: s.z }, dive };
+          /* a long chase or a dive that comes up short is not a drop: it lands safe */
+          if (dive || run > 6) { shortOf.add(i); continue; }
           dropped = { fielder: i, t: s.t };
           continue;
         }
@@ -152,7 +164,7 @@ export function playOut(flight, field, rng, skill = 0.5) {
         if (speed > 15 && Math.hypot(s.x - f.x, s.z - f.z) > 2.4 + slack * 3) continue;
         const fumble = rng() < Math.max(0.02, 0.1 - skill * 0.06) + (speed > 24 ? 0.12 : 0);
         if (fumble && dist < PITCH.boundary - 6 && speed > 24) continue;    /* misfield: through him */
-        return fielded(i, s, need, fumble ? 0.8 : 0, !!dropped);
+        return fielded(i, s, need, fumble ? 0.8 : 0, dropped);
       }
     }
   }
@@ -160,12 +172,13 @@ export function playOut(flight, field, rng, skill = 0.5) {
   const end = samples[samples.length - 1];
   let best = 0, bestT = Infinity;
   field.forEach((f, i) => { const t = reachTime(f, end); if (t < bestT) { bestT = t; best = i; } });
-  return fielded(best, end, bestT, 0, !!dropped, Math.max(end.t, bestT));
+  return fielded(best, end, bestT, 0, dropped, Math.max(end.t, bestT));
 
   function fielded(i, s, need, fumble, wasDropped, at = s.t) {
     const arrive = need;
     const collect = Math.max(at, arrive) + fumble;
-    return { kind: "fielded", t: s.t, fielder: i, at: { x: s.x, y: Math.min(s.y, 0.6), z: s.z }, arrive, collect, release: collect + PICKUP, fumble: fumble > 0, dropped: wasDropped };
+    return { kind: "fielded", t: s.t, fielder: i, at: { x: s.x, y: Math.min(s.y, 0.6), z: s.z }, arrive, collect, release: collect + PICKUP, fumble: fumble > 0,
+      dropped: !!wasDropped, dropT: wasDropped ? wasDropped.t : null, dropper: wasDropped ? wasDropped.fielder : null };
   }
 }
 
