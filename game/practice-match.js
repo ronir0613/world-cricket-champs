@@ -435,10 +435,19 @@ function createSession(options) {
   /* ---------- Camera ---------- */
   const camera = new THREE.PerspectiveCamera(6.2, 16 / 9, 0.5, 1600);
   const BROADCAST = { pos: new THREE.Vector3(0.35, 9, 60), look: new THREE.Vector3(0.12, 0.43, 4) };
-  const cam = { snap: false, mode: "broadcast", pos: BROADCAST.pos.clone(), look: BROADCAST.look.clone(), fov: 6.2 };
+  const cam = { snap: false, mode: "broadcast", pos: new THREE.Vector3(0.6, 9.5, 47), look: new THREE.Vector3(0.1, 1.1, 12), fov: 28 };
+  /* the bowler cam: wide behind the mark between balls, then in over the
+     umpire's head by the release (see updateCamera) */
+  const BOWLER_CAM = { start: new THREE.Vector3(0.6, 9.5, 47), end: new THREE.Vector3(0.3, 7.2, 31.5) };
   function baseFov() {
     const aspect = camera.aspect || 16 / 9;
-    return Math.min(14, Math.max(5.5, 6.2 * Math.pow(1.78 / aspect, 0.75)));
+    return Math.min(40, Math.max(18, 22 * Math.pow(1.78 / aspect, 0.75)));
+  }
+  /* 0 at the start of the run-up, 1 at the release (and after) */
+  function runupProgress(now) {
+    if (!ballCtx || phase === "setup") return 0;
+    const run = ballCtx.bowl ? ballCtx.bowl.runTime : 2.3;
+    return THREE.MathUtils.smoothstep(now - (ballCtx.releaseAt - run), 0, run);
   }
   function resize() {
     const w = host.clientWidth, h = host.clientHeight;
@@ -706,7 +715,29 @@ function createSession(options) {
     let preset, spots;
     if (inn && inn.bowl === USER && fieldPlan.spots) { preset = fieldPlan.preset; spots = fieldPlan.spots; }
     else if (inn && inn.bowl === USER) { preset = spin ? "spin" : "balanced"; spots = FIELD_PRESETS[preset].spots; }
-    else { preset = inn ? cpuPreset(spin) : "balanced"; spots = inn ? cpuField(preset, spin, inn) : FIELD_PRESETS[preset].spots; }
+    else if (!inn) { preset = "balanced"; spots = FIELD_PRESETS[preset].spots; }
+    else {
+      /* the captain thinks again only at a natural moment: a new over, a wicket,
+         a new batter on strike for the first time, or a change of bowler type;
+         otherwise the field stays where it is (no shuffling every ball) */
+      const b = inn.batters[inn.striker];
+      const key = `${match.innings.length}:${inn.overs.length}:${inn.wkts}:${spin}:${b ? b.name : ""}`;
+      if (!cpuPlan.spots || cpuPlan.key !== key) {
+        const sameBatterThisOver = cpuPlan.byBatter && cpuPlan.byBatter.over === `${match.innings.length}:${inn.overs.length}:${inn.wkts}:${spin}` && cpuPlan.byBatter.plans[b && b.name];
+        if (sameBatterThisOver) Object.assign(cpuPlan, sameBatterThisOver);
+        else {
+          preset = cpuPreset(spin);
+          cpuPlan.preset = preset;
+          cpuPlan.spots = cpuField(preset, spin, inn);
+        }
+        cpuPlan.key = key;
+        /* remember each batter's field for the over, so a single back and forth doesn't redraw it */
+        const over = `${match.innings.length}:${inn.overs.length}:${inn.wkts}:${spin}`;
+        if (!cpuPlan.byBatter || cpuPlan.byBatter.over !== over) cpuPlan.byBatter = { over, plans: {} };
+        if (b) cpuPlan.byBatter.plans[b.name] = { preset: cpuPlan.preset, spots: cpuPlan.spots };
+      }
+      preset = cpuPlan.preset; spots = cpuPlan.spots;
+    }
     return { preset, limit, spots: enforceCircle(spots, limit) };
   }
   /* ---------- the CPU captain ----------
@@ -716,6 +747,7 @@ function createSession(options) {
      he keeps scoring gets a fielder in the deep. Spots stay as a right-hander
      sees them (placeField mirrors for a left-hander). */
   const zones = new Map();          /* batter name -> [{ angle (batter space), runs }] */
+  const cpuPlan = { key: null, preset: null, spots: null, byBatter: null };
   function noteZone(c, event) {
     const r = c.result, inn = match && match.current;
     if (!r || r.angle == null || !inn || r.kind === "leave") return;
@@ -800,7 +832,10 @@ function createSession(options) {
     /* fields are set for a right-hander; a left-hander gets the mirror image */
     const spots = withKeeperAndBowler(f.spots, spin).map((s) => (H < 0 && s.role !== "bowler" ? { ...s, x: -s.x } : s));
     const names = fielderNames(spots);
-    const jog = match && match.current && match.current.legal > 0 && phase === "setup";
+    /* a left/right swap is the whole field going round: done at once, as on TV
+       between deliveries; a captain's change has the fielder jog across */
+    const jog = match && match.current && match.current.legal > 0 && phase === "setup" && fieldPlan.hand === H;
+    fieldPlan.hand = H;
     fielders.forEach((e, i) => {
       const s = spots[i];
       const old = e.base;
@@ -980,6 +1015,8 @@ function createSession(options) {
   /* ---------- a delivery ---------- */
   function startRunup() {
     const spin = bowlKind() === "spin";
+    /* anyone still walking to a new spot hurries there before the ball */
+    for (const e of fielders) if (e.move && e.move.t1 > clock.game + 0.5) { e.move.t0 = clock.game - 0.01; e.move.from = e.pos.clone(); e.move.t1 = clock.game + 0.5; }
     applyHands();
     bowlerW.prepare({ spin, round: bowlerRound() });
     bowlerW.update(0);
@@ -1938,6 +1975,7 @@ function createSession(options) {
   }
   function showReplay(now) {
     const v = replayView;
+    if (!v) return;                                         /* stopped by a skip this frame */
     const len = (v.to - v.from) / v.speed + 1.2;           /* play, then hold the last frame */
     tape.show(Math.min(v.to, v.from + ((now - v.t0) % len) * v.speed));
     ball.trail.visible = false;
@@ -2545,7 +2583,7 @@ function createSession(options) {
       loopClip(e, "run", Math.min(2.2, Math.max(0.8, speed / 3.2)));
     } else {
       if (e.move && now >= e.move.t1) e.pos.copy(e.move.to);
-      const look = e.face ? e.face() : (ballLive ? ball.ball.position : { x: BATTER_SPOT.x, z: BATTER_SPOT.z });
+      const look = e.face ? e.face() : (ballLive ? ball.ball.position : { x: BATTER_SPOT.x * strikerHand(), z: BATTER_SPOT.z });
       faceTo(e, look, Math.min(1, dt * 4));
       if (e.role === "keeper" && (!e.move || phase === "setup" || phase === "runup" || phase === "live")) {
         const take = c && c.delivery && !c.fielding ? c.releaseAt + keeperTakeTime(c) - 0.4 : null;
@@ -2665,15 +2703,27 @@ function createSession(options) {
       const reach = targetPos.distanceTo(targetLook);
       targetFov = THREE.MathUtils.radToDeg(2 * Math.atan((11 + Math.max(0, b.y) * 0.5) / reach));
     } else {
-      targetPos = BROADCAST.pos; targetLook = BROADCAST.look; targetFov = baseFov();
-      if (phase === "setup" && !userBatting() && match) { targetLook = new THREE.Vector3(0.1, 0.3, 5.5); targetFov = baseFov() * 1.25; }
-      if (ballCtx && (phase === "runup" || phase === "live")) {
-        const tau = now - ballCtx.releaseAt;
-        const k = Math.max(0, Math.min(1, (tau + 1.2) / 1.2));
-        targetFov = baseFov() * (1 - 0.07 * k);
+      /* console-style bowler cam: between balls it sits back behind the
+         bowler's mark, wide; as he runs in it travels with him, dropping and
+         closing in, and settles just over the umpire's head as he lets go */
+      const wide = baseFov();
+      const k = runupProgress(now);
+      const bz = bowlerW ? bowlerW.root.position.z : PITCH.length + 9;
+      const follow = THREE.MathUtils.clamp(bz + 9, BOWLER_CAM.end.z, BOWLER_CAM.start.z);
+      const z = phase === "setup" || !ballCtx ? BOWLER_CAM.start.z : THREE.MathUtils.lerp(follow, BOWLER_CAM.end.z, k * k);
+      const t = (BOWLER_CAM.start.z - z) / (BOWLER_CAM.start.z - BOWLER_CAM.end.z);
+      targetPos = V3(THREE.MathUtils.lerp(BOWLER_CAM.start.x, BOWLER_CAM.end.x, t), THREE.MathUtils.lerp(BOWLER_CAM.start.y, BOWLER_CAM.end.y, t), z);
+      /* the aim drops a little towards the end so the bowler's back stays in the bottom of the frame */
+      targetLook = V3(0.1, THREE.MathUtils.lerp(1.1, 0.35, t), THREE.MathUtils.lerp(12, 4.6, Math.max(t, k)));
+      targetFov = wide * THREE.MathUtils.lerp(1.3, 0.95, Math.max(t, k));
+      if (phase === "setup" && !userBatting() && match) {
+        /* bowling: stand over the umpire's shoulder looking down at the target */
+        targetPos = BOWLER_CAM.end.clone().add(V3(0, 0.6, 1.5)); targetLook = V3(0.1, 0.3, 5.5); targetFov = wide * 1.2;
       }
     }
-    let rate = settings.reduceMotion ? 1 : Math.min(1, dt * (cam.mode === "follow" ? 2.6 : 5));
+    /* the bowler cam glides (slower), the others keep up with the play */
+    const glide = cam.mode === "broadcast" ? 2.2 : cam.mode === "follow" ? 2.6 : 5;
+    let rate = settings.reduceMotion ? 1 : Math.min(1, dt * glide);
     let lookRate = settings.reduceMotion ? 1 : Math.min(1, dt * (cam.mode === "follow" ? 7 : 5));
     if (cam.snap) { rate = lookRate = 1; cam.snap = false; }
     cam.pos.lerp(targetPos, rate);

@@ -80,6 +80,7 @@ export function createDirector({
   let lastLongBall = -Infinity, longCount = 0, longPending = null;
   let lastPaceBall = -Infinity;
   let lastKohliBall = -Infinity;
+  let kohliIntro = null;               /* his walk-in line, waiting for him to face */
   let pending = new Set();             /* gap triggers raised mid-ball */
   let ball = null;                     /* this delivery: { shot, said, contact } */
   let innStats = null;                 /* per innings: recent balls, partnership */
@@ -279,6 +280,11 @@ export function createDirector({
   const on = {
     ballStart(p) {
       const s = snap(p);
+      if (kohliIntro) {
+        const k = s.striker && !s.striker.out && KOHLI.test(s.striker.name);
+        if (k) { line(kohliIntro, "Kohli on strike for the first time", { ttl: 6, valid: onStrike(KOHLI) }); kohliIntro = null; }
+        else if (!atCrease(s, KOHLI)) kohliIntro = null;
+      }
       if (!innStats) innStats = newStats(s);
       ball = { said: null, shot: null, contact: false };
       /* an innings' first ball: a strike bowler opening gets his line */
@@ -366,7 +372,7 @@ export function createDirector({
       overGap(s);
       if (s.rrr != null) prevRequired = s.rrr;
     },
-    inningsEnd() { innStats = null; pending.clear(); prevRequired = null; },
+    inningsEnd() { innStats = null; pending.clear(); prevRequired = null; kohliIntro = null; },
     fieldChanged(p) {
       const s = snap(p);
       if (p.legGap) tryLengthy("lengthy-07-leadership", s, 0.6, "leg-side gap");
@@ -378,7 +384,12 @@ export function createDirector({
       if (innStats) innStats.partnershipFrom = { legal: s.legal, runs: s.runs };
       if (!KOHLI.test(nameOf(p.batter ?? p.name))) return;
       const chasing = p.chasing ?? (typeof p.innings === "number" ? p.innings >= 1 && s.chasing : s.chasing);
-      line(chasing ? "kohli-in-chase" : "kohli-in-first", chasing ? "Kohli in to chase" : "Kohli in, first innings", { ttl: 15 });
+      const slug = chasing ? "kohli-in-chase" : "kohli-in-first";
+      /* "here's Virat Kohli" is said as he takes guard: at the non-striker's end
+         it waits until he first faces (the next ballStart with him on strike) */
+      const striker = s.striker && KOHLI.test(s.striker.name);
+      if (s.inn && s.striker && !striker) { kohliIntro = slug; return; }
+      line(slug, chasing ? "Kohli in to chase" : "Kohli in, first innings", { ttl: 15, valid: s.inn ? onStrike(KOHLI) : undefined });
     },
     matchEnd(p) {
       const slug = endClip(p);

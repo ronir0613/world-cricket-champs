@@ -430,3 +430,21 @@ if (process.env.COMMENTARY_TIMELINE) {
     console.log("  " + r.match.result.text);
   });
 }
+
+test("director: Kohli walking in at the non-striker's end waits until he faces", () => {
+  const { world, events } = setup({ matchInfo: { overs: 20 } });
+  const match = createMatch({ overs: 20, wickets: 10, teams: TEAMS, first: 0 });
+  const inn = match.current;
+  inn.legal = 30; inn.striker = 0; inn.nonStriker = 2;
+  world.advance(30);
+  const before = world.plays.length;
+  events.emit("batterIn", { match, innings: inn, batter: "Virat Kohli", chasing: false });
+  world.advance(20);
+  assert.ok(!world.plays.slice(before).some((p) => p.slug.startsWith("kohli-") || p.slug === "virat"), "nothing about Kohli while his partner faces");
+  events.emit("ballStart", { match, innings: inn });
+  world.advance(5);
+  assert.ok(!world.plays.slice(before).some((p) => p.slug === "kohli-in-first"));
+  inn.striker = 2; inn.nonStriker = 0;
+  events.emit("ballStart", { match, innings: inn });
+  assert.equal(world.plays.at(-1).slug, "kohli-in-first");
+});
