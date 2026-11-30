@@ -31,14 +31,22 @@ export function rigKit(kit, skin) {
 const STROKES = {
   defendFront: { clip: "forward_defence", dir: 0 },
   defendBack: { clip: "back_defence", dir: 0 },
-  cover: { clip: "cover_drive", dir: -0.47 },
+  cover: { clip: "cover_drive", dir: -0.95 },
   straight: { clip: "straight_drive", dir: 0 },
-  flick: { clip: "straight_drive", dir: 0 },
-  pull: { clip: "pull", dir: 0.9 },
+  flick: { clip: "flick", dir: 1.1 },
+  pull: { clip: "pull", dir: 1.2 },
   cut: { clip: "cut", dir: -1.4 },
-  punch: { clip: "back_defence", dir: 0 }
+  punch: { clip: "back_punch", dir: -0.2 }
 };
+/* every clip the shot table (game/shots.js) can ask for, with its natural direction */
+const CLIP_DIR = {
+  forward_defence: 0, back_defence: 0, straight_drive: 0, cover_drive: -0.95, on_drive: 0.45, lofted_drive: 0,
+  slog: 0.85, flick: 1.1, leg_glance: 2.3, back_punch: -0.2, cut: -1.4, late_cut: -2.2, upper_cut: -1.8,
+  pull: 1.2, hook: 1.6, sweep: 1.4, reverse_sweep: -1.4, scoop: 3.1
+};
+for (const [clip, dir] of Object.entries(CLIP_DIR)) if (!Object.values(STROKES).some((s) => s.clip === clip)) STROKES[clip] = { clip, dir };
 function pickStroke(bat) {
+  if (bat.clip && CLIP_DIR[bat.clip] != null) return { clip: bat.clip, dir: CLIP_DIR[bat.clip] };
   if (bat.shot === "defend" || bat.stroke === "defend") return bat.front ? STROKES.defendFront : STROKES.defendBack;
   if (bat.stroke === "drive") return bat.aim < -0.25 ? STROKES.cover : STROKES.straight;
   return STROKES[bat.stroke] || STROKES.straight;
@@ -59,7 +67,8 @@ function sampleClip(player, name, time, fn) {
   return out;
 }
 
-export async function createSquadBatter({ kit, skin, lod = 0, home }) {
+export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
+  let home = { x: homeIn.x, z: homeIn.z };
   const rig = await loadRig(GROUPS);
   const player = await rig.createPlayer("batter", { kit: rigKit(kit, skin), lod });
   const batNode = player.bat.getObjectByProperty("isMesh", true) || player.bat;
@@ -68,19 +77,33 @@ export async function createSquadBatter({ kit, skin, lod = 0, home }) {
   /* where the sweet spot is at contact, for each shot clip, with the root at the origin */
   const sweetAt = {};
   for (const s of Object.values(STROKES)) {
-    if (sweetAt[s.clip]) continue;
+    if (sweetAt[s.clip] || !rig.clips[s.clip]) continue;
     sweetAt[s.clip] = sampleClip(player, s.clip, info(s.clip).events.contact, () => batNode.localToWorld(SWEET.clone()));
   }
   player.root.position.set(home.x, 0, home.z);
   player.play("stance", { fade: 0 });
 
+  /* left-handers: the model is mirrored (root scale x -1) and everything the
+     clips measure (guard, sweet spot, turn) is worked out for a right-hander,
+     then mirrored into the world */
+  let hand = 1;
+  const homeR = { x: home.x, z: home.z };
+  function setHand(h) {
+    h = h === -1 || h === "L" ? -1 : 1;
+    if (h === hand) return;
+    hand = h;
+    player.root.scale.x = hand;
+    home = { x: homeR.x * hand, z: homeR.z };
+    if (!manual) { player.root.position.set(home.x, 0, home.z); target.set(home.x, 0, home.z); }
+  }
   let lastBat = null, current = "stance";
   let swing = null;                       /* { action, contactAt, from, to, yaw, startAt } */
   const target = new THREE.Vector3(home.x, 0, home.z);
   let targetYaw = 0;
 
   function startSwing(bat, plan, now) {
-    const s = pickStroke(bat);
+    let s = pickStroke(bat);
+    if (!rig.clips[s.clip]) s = bat.front ? STROKES.straight : STROKES.cut;     /* an older clip pack */
     const contactT = info(s.clip).events.contact;
     const remaining = Math.max(0.05, bat.contactAt - now);
     /* start late enough to finish the backlift in time, at most 2.4x speed */
@@ -93,12 +116,16 @@ export async function createSquadBatter({ kit, skin, lod = 0, home }) {
     action.time = start;
     const delay = remaining > contactT ? remaining - contactT : 0;
     /* turn towards the aimed direction (a little), then shift so the sweet spot meets the ball */
-    const yaw = bat.shot === "defend" ? 0 : THREE.MathUtils.clamp((bat.aim || 0) - s.dir, -0.3, 0.3);
-    const sweet = sweetAt[s.clip].clone().applyAxisAngle(UP, yaw);
-    const at = plan ? plan.at : { x: home.x + sweet.x, z: home.z + sweet.z };
+    /* worked out as for a right-hander (mirrored back below) */
+    const aimR = (bat.aim || 0) * hand;
+    const yawR = bat.shot === "defend" ? 0 : THREE.MathUtils.clamp(aimR - s.dir, -0.3, 0.3);
+    const sweet = sweetAt[s.clip].clone().applyAxisAngle(UP, yawR);
+    const homeX = homeR.x;
+    const at = plan ? { x: plan.at.x * hand, z: plan.at.z } : { x: homeX + sweet.x, z: home.z + sweet.z };
     const want = new THREE.Vector3(at.x - sweet.x, 0, at.z - sweet.z);
-    want.x = THREE.MathUtils.clamp(want.x, home.x - 0.45, home.x + 0.45);
+    want.x = THREE.MathUtils.clamp(want.x, homeX - 0.45, homeX + 0.45) * hand;
     want.z = THREE.MathUtils.clamp(want.z, home.z - 0.6, home.z + 0.6);
+    const yaw = yawR * hand;
     swing = { action, contactAt: bat.contactAt, contactT, start, speed, from: player.root.position.clone(), to: want, yaw, startAt: now, delay, remaining };
     current = s.clip;
   }
@@ -153,7 +180,7 @@ export async function createSquadBatter({ kit, skin, lod = 0, home }) {
     player.update(dt);
   }
 
-  return { root: player.root, player, update, setManual, get manual() { return manual; }, get clip() { return current; } };
+  return { root: player.root, player, update, setManual, setHand, get hand() { return hand; }, get manual() { return manual; }, get clip() { return current; } };
 }
 
 export async function createSquadBowler({ kit, skin, lod = 0 }) {
@@ -183,6 +210,12 @@ export async function createSquadBowler({ kit, skin, lod = 0 }) {
   const RUN_TIME = { bowl_fast: 2.3 - CLIPS.bowl_fast.release, bowl_spin: 1.4 - CLIPS.bowl_spin.release };
   const pivot = v();
   let info = null, mode = null, walkFrom = null;
+  /* a left-arm bowler is the same action mirrored (root scale x -1) */
+  let arm = 1;
+  function setArm(a) {
+    arm = a === -1 || a === "L" ? -1 : 1;
+    player.root.scale.x = arm;
+  }
 
   /* the nets set every clip's time themselves, so no cross-fades here */
   function setMode(name) {
@@ -198,8 +231,8 @@ export async function createSquadBowler({ kit, skin, lod = 0 }) {
   function place(name, round = false) {
     info = CLIPS[name];
     /* round the wicket: the release hand mirrors to the other side of the stumps */
-    const hx = round ? -RELEASE_X[info.name] : RELEASE_X[info.name];
-    pivot.set(hx - info.hand.x, 0, POPPING_Z + 0.1 - info.toe.z);
+    const hx = (round ? -RELEASE_X[info.name] : RELEASE_X[info.name]) * arm;
+    pivot.set(hx - info.hand.x * arm, 0, POPPING_Z + 0.1 - info.toe.z);
   }
   function prepare(delivery) {
     place(delivery.spin ? "bowl_spin" : "bowl_fast", !!delivery.round);
@@ -209,23 +242,29 @@ export async function createSquadBowler({ kit, skin, lod = 0 }) {
     return info;
   }
 
-  /* tau: seconds relative to release (negative before) */
-  function update(tau) {
+  /* tau: seconds relative to release (negative before). settle: tau at which
+     the ball went dead; until then he stays in his follow-through spot
+     watching the batter, then turns round and walks back to his mark. */
+  let lastTau = null, turnFrom = Math.PI;
+  function update(tau, settle = null) {
     if (!info) place("bowl_fast");
     const start = -info.release, end = info.duration - info.release;
     const speed = RUN_SPEED[info.name];
+    const dt = lastTau == null ? 0 : THREE.MathUtils.clamp(tau - lastTau, 0, 0.1);
+    lastTau = tau;
+    const wait = settle == null ? end + 1.0 : Math.max(end + 0.35, settle);
     if (tau < start - RUN_TIME[info.name]) {
       /* waiting at the top of his mark, facing the batter */
       const a = setMode("field_idle");
       a.time = ((tau % 2) + 2) % 2;
-      player.root.position.set(pivot.x + info.hipsStart.x, 0, pivot.z + info.hipsStart.z + RUN_TIME[info.name] * speed);
+      player.root.position.set(pivot.x + info.hipsStart.x * arm, 0, pivot.z + info.hipsStart.z + RUN_TIME[info.name] * speed);
       player.root.rotation.y = Math.PI;
     } else if (tau < start) {
       /* run-up: in place on the loop, the root carried towards the crease;
          the loop's left foot lands as the delivery clip begins */
       const a = setMode("bowler_run");
       a.time = ((((tau - start) * speed / 3.6) % RUN) + RUN) % RUN;
-      player.root.position.set(pivot.x + info.hipsStart.x, 0, pivot.z + info.hipsStart.z + (start - tau) * speed);
+      player.root.position.set(pivot.x + info.hipsStart.x * arm, 0, pivot.z + info.hipsStart.z + (start - tau) * speed);
       player.root.rotation.y = 0;
     } else if (tau <= end) {
       const a = setMode(info.name);
@@ -234,16 +273,37 @@ export async function createSquadBowler({ kit, skin, lod = 0 }) {
       player.root.rotation.y = 0;
       walkFrom = null;
     } else {
-      /* turn and walk back towards the mark (the walk faces +z, away from the batter) */
-      if (!walkFrom) walkFrom = { x: pivot.x + info.hipsEnd.x, z: pivot.z + info.hipsEnd.z };
-      const a = setMode("walk");
-      const cycle = rig.manifest.clips.walk.duration;
-      a.time = (((tau - end) % cycle) + cycle) % cycle;
-      player.root.position.set(walkFrom.x - Math.min(0.6, (tau - end) * 0.4), 0, walkFrom.z + (tau - end) * 1.2);
-      player.root.rotation.y = 0;
+      if (!walkFrom) walkFrom = { x: pivot.x + info.hipsEnd.x * arm, z: pivot.z + info.hipsEnd.z };
+      if (tau < wait) {
+        /* follow-through done: he eases out of it and stands watching the batter
+           (the fielding clips face +z, so turn him round) */
+        if (mode !== "follow") {
+          mode = "follow";
+          const a = player.play("field_ready", { fade: 0.35, loop: true });
+          a.timeScale = 1;
+        }
+        player.root.position.set(walkFrom.x, 0, walkFrom.z);
+        player.root.rotation.y = Math.PI;
+        turnFrom = Math.PI;
+        player.mixer.update(dt);
+        return;
+      }
+      /* ball dead: turn round over his shoulder, then walk back towards the mark */
+      if (mode !== "walkback") {
+        mode = "walkback";
+        const a = player.play("walk", { fade: 0.3, loop: true });
+        a.timeScale = 1;
+      }
+      const k = tau - wait;
+      const turn = THREE.MathUtils.smoothstep(k, 0, 0.7);
+      player.root.rotation.y = turnFrom * (1 - turn);
+      const go = Math.max(0, k - 0.35);
+      player.root.position.set(walkFrom.x - Math.min(0.6, go * 0.4) * arm, 0, walkFrom.z + go * 1.2);
+      player.mixer.update(dt);
+      return;
     }
     player.mixer.update(0);
   }
 
-  return { root: player.root, ballHold, prepare, update, player };
+  return { root: player.root, ballHold, prepare, update, player, setArm, get arm() { return arm; } };
 }

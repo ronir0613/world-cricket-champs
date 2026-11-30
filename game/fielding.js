@@ -7,7 +7,7 @@
    z = 20.12, off side -x for the right-handed batter. Times are seconds from
    the moment the bat meets the ball.
    ========================================================================== */
-import { PITCH, sampleAt } from "./ball.js?v=5";
+import { PITCH, sampleAt } from "./ball.js?v=8";
 
 /* The two ends. "ground" is where a batter stands when he is home. */
 export const ENDS = {
@@ -149,7 +149,9 @@ export function playOut(flight, field, rng, skill = 0.5) {
         if (s.y > 0.2 && s.y < 2.4 && slackC > -0.12 && !dropped) {
           const dive = slackC < 0.08;
           const run = Math.max(0, Math.hypot(s.x - f.x, s.z - f.z) - HANDS);
-          let p = 0.9 + skill * 0.05 - run * 0.03 - (dive ? 0.3 : 0) - (s.y < 0.45 || s.y > 2.2 ? 0.1 : 0);
+          /* a hard-hit ball at a fielder is a sharp chance, not a sitter */
+          const pace = speedAt(samples, s.t);
+          let p = 0.8 + skill * 0.1 - run * 0.035 - (dive ? 0.38 : 0) - (s.y < 0.45 || s.y > 2.2 ? 0.12 : 0) - Math.max(0, pace - 18) * 0.018;
           if (f.role === "keeper") p += 0.04;
           if (rng() < Math.max(0.04, p)) return { kind: "caught", t: s.t, fielder: i, at: { x: s.x, y: s.y, z: s.z }, dive };
           /* a long chase or a dive that comes up short is not a drop: it lands safe */

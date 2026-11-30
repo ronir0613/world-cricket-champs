@@ -1,11 +1,13 @@
 /* ==========================================================================
    Squads: a playing XI (in batting order) plus 4 bench players per team.
 
-   Every player: { name, role, bat, bowl, bowling, keeper, skin }
+   Every player: { name, role, bat, bowl, bowling, keeper, skin, hand, arm }
      role:    "batter" | "keeper" | "allrounder" | "bowler"
      bat:     batting rating 0–100; bowl: bowling rating 0–100
      bowling: "pace" | "spin" | "none"
      skin:    one of SKIN_TONES
+     hand:    "R" | "L", the hand he bats with; arm: "R" | "L", the arm he bowls with
+              (checked against player profiles, November 2026)
    Each team: { code, name, players (XI names), bench (names), squad (all 15
    player objects), captain, keeper, bowl, rating, placeholder? }
      bowl: [[name, "pace" | "spin"], ...], the bowlers in the order they take
@@ -16,6 +18,34 @@
    ========================================================================== */
 
 export const SKIN_TONES = ["#e0b48f", "#d9a882", "#c99a76", "#a8774f", "#8a5a3c", "#6f4a33"];
+
+/* left-handed batters and left-arm bowlers; everyone else is right-handed */
+const LEFT_BAT = new Set([
+  "Ravindra Jadeja", "Axar Patel", "Kuldeep Yadav", "Rishabh Pant", "Yashasvi Jaiswal", "Arshdeep Singh", "Washington Sundar",
+  "Travis Head", "Mitchell Starc", "Josh Hazlewood", "Alex Carey", "Cooper Connolly",
+  "Saim Ayub", "Fakhar Zaman", "Hussain Talat", "Mohammad Nawaz", "Shaheen Shah Afridi", "Faheem Ashraf", "Sufyan Muqeem",
+  "Sediqullah Atal", "Hashmatullah Shahidi", "Ikram Alikhil",
+  "Ben Curran", "Craig Ervine", "Sean Williams", "Wellington Masakadza", "Richard Ngarava",
+  "Rachin Ravindra", "Tom Latham", "Michael Bracewell", "Mitchell Santner", "Kyle Jamieson", "Devon Conway", "Mark Chapman",
+  "Quinton de Kock", "Marco Jansen", "Kagiso Rabada", "Nandre Burger", "Ryan Rickelton", "Senuran Muthusamy",
+  "Ben Duckett", "Jacob Bethell",
+  "Charith Asalanka", "Kamindu Mendis", "Dunith Wellalage",
+  "Tanzid Hasan", "Najmul Hossain Shanto", "Mustafizur Rahman", "Soumya Sarkar", "Nasum Ahmed", "Shoriful Islam", "Taskin Ahmed"
+]);
+const LEFT_ARM = new Set([
+  "Ravindra Jadeja", "Axar Patel", "Kuldeep Yadav", "Arshdeep Singh",
+  "Mitchell Starc", "Cooper Connolly",
+  "Fakhar Zaman", "Mohammad Nawaz", "Shaheen Shah Afridi", "Sufyan Muqeem",
+  "Noor Ahmad", "Fazalhaq Farooqi",
+  "Sean Williams", "Wellington Masakadza", "Richard Ngarava",
+  "Rachin Ravindra", "Mitchell Santner", "Mark Chapman",
+  "Marco Jansen", "Keshav Maharaj", "Nandre Burger", "Senuran Muthusamy",
+  "Jacob Bethell",
+  "Dunith Wellalage", "Dilshan Madushanka",
+  "Mustafizur Rahman", "Nasum Ahmed", "Shoriful Islam"
+]);
+export const batHand = (name) => (LEFT_BAT.has(name) ? "L" : "R");
+export const bowlArm = (name) => (LEFT_ARM.has(name) ? "L" : "R");
 
 const ROLE = { bat: "batter", wk: "keeper", ar: "allrounder", bowl: "bowler" };
 const TYPE = { p: "pace", s: "spin", n: "none" };
@@ -171,6 +201,9 @@ QUALIFIER_SLOTS.forEach((code, t) => {
   const rows = Q_TEMPLATE.map(([role, bat, bowl, type], i) => {
     const name = `${FIRST[(i * 7 + t * 3) % FIRST.length]} ${LAST[(i * 11 + t * 5) % LAST.length]}`;
     const adj = (r) => (r ? Math.max(5, r + Q_STRENGTH[code]) : 0);
+    /* about one in four of a side bats left-handed, as in most teams */
+    if ((i * 3 + t) % 4 === 1) LEFT_BAT.add(name);
+    if (type !== "n" && (i + t) % 4 === 2) LEFT_ARM.add(name);
     return [name, role, adj(bat), adj(bowl), type, (i * 5 + t * 2) % SKIN_TONES.length];
   });
   DATA[code] = { name: Q_NAMES[code], captain: rows[2][0], keeper: rows[0][0], rows, placeholder: true };
@@ -192,7 +225,8 @@ export function bowlingOrder(players) {
 
 function expand(code, d) {
   const squad = d.rows.map(([name, role, bat, bowl, type, skin]) => ({
-    name, role: ROLE[role], bat, bowl, bowling: TYPE[type], keeper: name === d.keeper, skin: SKIN_TONES[skin]
+    name, role: ROLE[role], bat, bowl, bowling: TYPE[type], keeper: name === d.keeper, skin: SKIN_TONES[skin],
+    hand: batHand(name), arm: bowlArm(name)
   }));
   return team(code, d.name, squad, squad.slice(0, 11).map((p) => p.name), d);
 }
@@ -236,7 +270,7 @@ export function makeTeam(code, { xi, keeper, captain } = {}) {
 export function nameQualifier(slot, { name, players, captain, keeper } = {}) {
   const base = SQUADS[slot];
   if (!base || !QUALIFIER_SLOTS.includes(slot)) throw new Error(`${slot} is not a Qualifier slot`);
-  const squad = players ? players.map((p) => ({ bat: 40, bowl: 0, bowling: "none", role: "batter", skin: SKIN_TONES[2], ...p })) : base.squad;
+  const squad = players ? players.map((p) => ({ bat: 40, bowl: 0, bowling: "none", role: "batter", skin: SKIN_TONES[2], hand: "R", arm: "R", ...p })) : base.squad;
   const k = keeper || (squad.find((p) => p.role === "keeper") || squad[0]).name;
   squad.forEach((p) => { p.keeper = p.name === k; });
   SQUADS[slot] = team(slot, name || base.name, squad, squad.slice(0, 11).map((p) => p.name),
