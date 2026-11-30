@@ -171,6 +171,150 @@
       "events": {},
       "notes": ""
     },
+    "on_drive": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 49,
+      "duration": 1.633,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.9
+      },
+      "notes": ""
+    },
+    "lofted_drive": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 49,
+      "duration": 1.633,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.9
+      },
+      "notes": ""
+    },
+    "slog": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 49,
+      "duration": 1.633,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.9
+      },
+      "notes": ""
+    },
+    "flick": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 49,
+      "duration": 1.633,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.9
+      },
+      "notes": ""
+    },
+    "leg_glance": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 48,
+      "duration": 1.6,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.633
+      },
+      "notes": ""
+    },
+    "back_punch": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 50,
+      "duration": 1.667,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.633
+      },
+      "notes": ""
+    },
+    "late_cut": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 46,
+      "duration": 1.533,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.767
+      },
+      "notes": ""
+    },
+    "upper_cut": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 46,
+      "duration": 1.533,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.767
+      },
+      "notes": ""
+    },
+    "hook": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 48,
+      "duration": 1.6,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.833
+      },
+      "notes": ""
+    },
+    "sweep": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 50,
+      "duration": 1.667,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.733
+      },
+      "notes": ""
+    },
+    "reverse_sweep": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 50,
+      "duration": 1.667,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.733
+      },
+      "notes": ""
+    },
+    "scoop": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 50,
+      "duration": 1.667,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "contact": 0.733
+      },
+      "notes": ""
+    },
     "bat_idle": {
       "group": "batting",
       "file": "anim_batting.glb",

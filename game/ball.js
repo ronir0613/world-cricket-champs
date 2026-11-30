@@ -267,12 +267,22 @@ export function timeAtZ(samples, z) {
 
 /* Where the bat meets the ball for this delivery: front foot for fuller
    balls, back foot for short ones. */
-export function contactPlan(delivery) {
-  const front = !delivery.bounce || delivery.bounce.z < (delivery.spin ? 4.6 : 6.6);
+export function contactPlan(delivery, frontOverride = null) {
+  const front = frontOverride != null ? !!frontOverride : !delivery.bounce || delivery.bounce.z < (delivery.spin ? 4.6 : 6.6);
   const z = front ? 1.45 : 0.62;
   const t = timeAtZ(delivery.samples, z);
   const at = sampleAt(delivery.samples, t);
   return { front, z, t, at };
+}
+
+/* A CPU delivery planned for a right-hander, turned round for a left-hander:
+   the line and the swing (both judged from the batter) mirror. Turn stays
+   with the bowler's action, so it is left alone. Re-solve with releaseFrom. */
+export function mirrorPlan(delivery, hand = 1) {
+  if (hand !== -1 || !delivery.aim) return delivery;
+  const a = delivery.aim;
+  /* a seamer's swing is in or out to the batter; a spinner's drift goes with his arm */
+  return { ...delivery, aim: { ...a, targetX: -a.targetX, swing: delivery.spin ? a.swing : -a.swing } };
 }
 
 /* How long the swing takes from button press to the bat meeting the ball. */
@@ -348,8 +358,12 @@ export function flyHit(start, speed, launch, angle) {
    the ball was hitting anyway is "played on" (kind bowled). */
 export function resolveShot(delivery, input, levelName, rng, { field = false } = {}) {
   const level = LEVELS[levelName] || LEVELS.Club;
-  const plan = contactPlan(delivery);
+  const plan = contactPlan(delivery, input.front ?? null);
   const base = { plan, delivery };
+  /* everything below is worked out for the batter's own hand (off side -x),
+     then the direction is turned back to the world for a left-hander */
+  const H = input.hand === -1 ? -1 : 1;
+  const bp = H === 1 ? plan : { ...plan, at: { ...plan.at, x: -plan.at.x } };
 
   if (input.pressTime == null) {
     const strandedLeave = !!input.advanced;
@@ -371,9 +385,9 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
       gap: Math.min(1, Math.max(0, (size - ok) / ok)) };
   }
 
-  let angle = aimAngle(input.aim, plan.at.x);
+  let angle = input.angle != null ? input.angle : aimAngle(input.aim, bp.at.x);
   const timingQ = grade === "perfect" ? 1 : grade === "good" ? 0.82 : 0.55;
-  const suit = suitability(input.shot, angle, plan.at, plan.front);
+  const suit = suitability(input.shot, angle, bp.at, plan.front) * (input.suit ?? 1);
   const quality = Math.max(0.1, Math.min(1, timingQ * suit + rng.range(-0.05, 0.05) + (input.advanced && delivery.spin && input.shot === "loft" ? 0.12 : 0)));
 
   /* Timing pulls the ball round: early goes to leg, late goes to off. */
@@ -381,9 +395,9 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
   angle += rng.range(-0.25, 0.25) * (1 - quality);
 
   /* Edges: poor quality off the face, worse for balls outside off. */
-  const edgeChance = input.shot === "defend" ? 0.06 : Math.max(0, 0.55 - quality) * (plan.at.x < -0.2 ? 1.4 : 0.9);
+  const edgeChance = input.shot === "defend" ? 0.06 : Math.max(0, 0.55 - quality) * (bp.at.x < -0.2 ? 1.4 : 0.9);
   if (rng() < edgeChance) {
-    const edgeAngle = -Math.PI + rng.range(0.25, 0.9);
+    const edgeAngle = H * (-Math.PI + rng.range(0.25, 0.9));
     const flight = flyHit(plan.at, rng.range(14, 24), rng.range(0.03, 0.22), edgeAngle);
     /* in a match the real fielders decide catches (field: true) */
     const caught = !field && flight.firstLanding && flight.firstLanding.dist < 26 && rng() < 0.55;
@@ -391,19 +405,32 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
     return { ...base, kind: caught ? "caught" : "edge", edge: "outside", grade, error, quality, angle: edgeAngle, flight, runs, out: caught, label: caught ? "Caught at slip" : runs >= 4 ? "Four" : "Edged", detail: caught ? "Thick edge, straight to slip" : "Outside edge" };
   }
   /* Inside edges: a mistimed shot at a straight ball squirts past the stumps to fine leg */
-  const insideChance = input.shot === "defend" ? 0.03 : Math.max(0, 0.5 - quality) * (Math.abs(plan.at.x) < 0.2 ? 0.7 : 0.2);
+  const insideChance = input.shot === "defend" ? 0.03 : Math.max(0, 0.5 - quality) * (Math.abs(bp.at.x) < 0.2 ? 0.7 : 0.2);
   if (rng() < insideChance) {
     if (delivery.stumps && rng() < 0.22) {
       return { ...base, kind: "bowled", edge: "inside", grade, error, quality, runs: 0, out: true, label: "Bowled", detail: "Dragged on" };
     }
-    const insideAngle = Math.PI - rng.range(0.15, 0.75);
+    const insideAngle = H * (Math.PI - rng.range(0.15, 0.75));
     const flight = flyHit(plan.at, rng.range(6, 15), rng.range(-0.05, 0.08), insideAngle);
     const runs = runsFor(flight);
     return { ...base, kind: "edge", edge: "inside", grade, error, quality, angle: insideAngle, flight, runs, out: false, label: runs >= 4 ? "Four" : "Inside edge", detail: "Just past the stumps" };
   }
 
   let speed, launch;
-  if (input.shot === "defend") {
+  const family = input.family || null;
+  const pace = (delivery.speedKmh || 120) / 3.6;
+  if (family === "scoop") {
+    /* the ball's own pace does the work: up and over the keeper */
+    speed = pace * (0.45 + 0.35 * quality) + rng.range(-1, 1);
+    launch = input.shot === "loft" ? 0.62 + (1 - quality) * 0.25 : 0.42 + (1 - quality) * 0.3;
+  } else if (family === "upper") {
+    speed = 14 + 20 * quality + pace * 0.15;
+    launch = quality < 0.5 ? rng.range(0.8, 1.0) : 0.38 + (1 - quality) * 0.3;
+  } else if ((family === "glance" || family === "sweep" || family === "reverse") && input.shot !== "loft") {
+    /* deflections and sweeps: kept down, quick off the bat on a good contact */
+    speed = 8 + 18 * quality + pace * 0.12 + rng.range(-1.5, 1.5);
+    launch = quality > 0.55 ? rng.range(-0.1, 0.02) : rng.range(0.06, 0.24);
+  } else if (input.shot === "defend") {
     speed = rng.range(2.5, 5.5);
     launch = -0.15;
   } else if (input.shot === "loft") {
@@ -413,9 +440,11 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
     launch = quality < 0.58 ? rng.range(0.95, 1.1) : 0.44 + (1 - quality) * 0.35 + rng.range(-0.03, 0.03);
   } else {
     speed = 10 + 25 * quality + rng.range(-3, 2.5);
-    launch = quality > 0.65 ? rng.range(0.02, 0.1) : rng.range(0.12, 0.3);
+    /* a ground shot is hit down: it bounces within a few metres. Only a
+       mistimed one (or the odd one off the splice) pops up for a catch */
+    launch = quality > 0.6 ? rng.range(-0.12, 0.0) : quality > 0.4 ? rng.range(-0.04, 0.1) : rng.range(0.1, 0.26);
   }
-  const flight = flyHit(plan.at, speed, launch, angle);
+  const flight = flyHit(plan.at, speed, launch, H * angle);
 
   /* In the nets there are no fielders, so judge the chance the shot would
      have been caught in a match. */
@@ -435,7 +464,7 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
   else if (input.shot === "defend") { label = "Defended"; detail = gradeText(grade); }
   else { label = runs === 0 ? "Dot ball" : runs === 1 ? "1 run" : `${runs} runs`; detail = gradeText(grade); }
   if (!out && suit < 0.65 && runs < 4 && input.shot !== "defend") detail = "Wrong shot for that ball";
-  return { ...base, kind: "hit", shot: input.shot, grade, error, quality, suit, angle, flight, runs, out, label, detail };
+  return { ...base, kind: "hit", shot: input.shot, grade, error, quality, suit, angle: H * angle, flight, runs, out, label, detail };
 }
 
 function gradeText(grade) {

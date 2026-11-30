@@ -28,7 +28,7 @@ export function createCutscenes(root, { onShot = null, onEnd = null, reduceMotio
       <div class="cs-caption"><p class="cs-kicker"></p><h2 class="cs-title"></h2><p class="cs-sub"></p></div>
       <div class="cs-panel"></div>
     </div>
-    <button type="button" class="g-btn cs-skip">Skip</button>`;
+    <button type="button" class="g-btn cs-skip">Skip <kbd class="cs-key">Space</kbd></button>`;
   root.appendChild(box);
   const q = (s) => box.querySelector(s);
   let finish = null;

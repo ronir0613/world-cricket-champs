@@ -5,11 +5,12 @@
    Loaded on demand from features.js, so the menus never pay for Three.js.
    ========================================================================== */
 import * as THREE from "three";
-import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js?v=5";
+import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js?v=8";
+import { pickShot, shotSuit } from "./shots.js?v=1";
 import { buildWorld, buildBall } from "./world.js?v=17";
 import { createBatter } from "./batter.js?v=12";
 import { createBowler } from "./bowler.js?v=7";
-import { createSquadBatter, createSquadBowler } from "./squad-nets.js?v=2";
+import { createSquadBatter, createSquadBowler } from "./squad-nets.js?v=5";
 import { buildFigure, applyPose, batterPose, strokeFor, batterStride, batterFeet, blendFeet, bowlerPose, bowlerZ, bowlerWalk, BATTER_SPOT, KITS } from "./figure.js?v=5";
 
 const BALLS = 12;
@@ -389,12 +390,16 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     const key = event.key.length === 1 ? event.key : event.key.toLowerCase();
     if (event.key === "Escape" || key === "p" || key === "P") { event.preventDefault(); pause(); return; }
     if (AIM_KEYS[key.toLowerCase()]) { event.preventDefault(); input.keys.add(key.toLowerCase()); return; }
-    if (SHOT_KEYS[event.key] && !event.repeat) { event.preventDefault(); playShot(SHOT_KEYS[event.key], pressTimeNow()); }
+    if (event.key === "Shift") { input.shift = true; return; }
+    if (key.toLowerCase() === "q" || key.toLowerCase() === "e") { input.keys.add(key.toLowerCase()); return; }    /* footwork, held */
+    const shotKey = SHOT_KEYS[event.key] || SHOT_KEYS[event.key.toLowerCase()];
+    if (shotKey && !event.repeat) { event.preventDefault(); input.shift = event.shiftKey; playShot(shotKey, pressTimeNow()); }
   }
   function onKeyUp(event) {
     if (host.hidden) return;
     event.stopImmediatePropagation();
     input.keys.delete(event.key.toLowerCase());
+    if (event.key === "Shift") input.shift = false;
   }
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("keyup", onKeyUp, true);
@@ -556,16 +561,23 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     if (!ballCtx || ballCtx.press) return;
     const tau = at - ballCtx.releaseAt;
     if (tau < -0.15) return;                  /* too early to count: ignore */
-    const aim = currentAim();
-    ballCtx.press = { shot, tau, aim };
-    resolveNow({ pressTime: tau, shot, aim });
+    /* S / down is straight back past the bowler, W / up behind the batter */
+    const raw = currentAim();
+    const aim = { x: raw.x, y: -raw.y };
+    const special = !!(input.shift || (input.keys.has("q") && input.keys.has("e")));
+    const foot = special ? "front" : input.keys.has("q") ? "front" : input.keys.has("e") ? "back" : null;
+    const planB = contactPlan(ballCtx.delivery, foot ? foot === "front" : null);
+    const info = pickShot({ aim, shot, foot, special, plan: planB });
+    ballCtx.press = { shot, tau, aim, stroke: info };
+    resolveNow({ pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, suit: shotSuit(info, planB, ballCtx.delivery) });
+    ballCtx.plan = ballCtx.result.plan;
     const result = ballCtx.result;
     const contactAt = result.grade === "miss" || result.kind === "beaten" || result.kind === "bowled"
       ? at + SWING_LEAD[shot]
       : ballCtx.releaseAt + ballCtx.plan.t;
     const angle = result.angle != null ? Math.max(-1.3, Math.min(1.3, result.angle)) : 0;
     const stroke = strokeFor(shot, ballCtx.plan.front, angle, ballCtx.plan.at.y);
-    ballCtx.bat = { phase: "swing", t0: at, contactAt, front: ballCtx.plan.front, aim: angle, shot, stroke };
+    ballCtx.bat = { phase: "swing", t0: at, contactAt, front: ballCtx.plan.front, aim: angle, shot, stroke, clip: info.clip };
   }
 
   function resolveNow(inputData) {

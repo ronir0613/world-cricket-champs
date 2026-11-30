@@ -278,7 +278,7 @@ def stance_post(k, e):
     e["bat"] = nb
 
 
-def drive(name, s_dir, front, P, follow_G, follow_phi, contact_hips, follow_yaw, frames=49):
+def drive(name, s_dir, front, P, follow_G, follow_phi, contact_hips, follow_yaw, frames=49, contact_phi=8):
     """Front-foot drive: backlift, stride, contact at frame 27 (0.9 s), high finish."""
     mix = lambda w: (STRAIGHT[0] * (1 - w) + s_dir[0] * w, STRAIGHT[1] * (1 - w) + s_dir[1] * w)
     keys = [
@@ -293,7 +293,7 @@ def drive(name, s_dir, front, P, follow_G, follow_phi, contact_hips, follow_yaw,
         (21, dict(hips=(contact_hips[0] + 0.04, contact_hips[1] + 0.08, 0.81), yaw=-82, pitch=10,
                   footL=((front[0], front[1], 0.0), front[2], 0.0))),
         (24, dict(bat=B((-0.50, -0.48, 1.00), 100, s_dir))),
-        (27, dict(bat=BC(P, 8, s_dir), hips=contact_hips, yaw=-78, pitch=12, spine=(22, 0, 0), chest=(16, 5, 0), look=P,
+        (27, dict(bat=BC(P, contact_phi, s_dir), hips=contact_hips, yaw=-78, pitch=12, spine=(22, 0, 0), chest=(16, 5, 0), look=P,
                   poleL=(-0.35, -0.85, 0.55), poleR=(-0.20, 0.50, -0.25))),
         (31, dict(bat=B((-0.55, -1.05, 1.04), -60, s_dir))),
         (33, dict(hips=(contact_hips[0] - 0.02, contact_hips[1] - 0.03, 0.775), yaw=(follow_yaw - 78) / 2 - 10,
@@ -388,6 +388,145 @@ def leave():
     return Clip("leave", "batting", 60, Table(STANCE_KEY, keys), BAT_FLAGS)
 
 
+# ---------------------------------------------------------------- more strokes
+# Each has one contact event; the game shifts and turns the batter a little so the
+# sweet spot meets the ball, so contact points only need to be roughly right.
+ON = (0.42, -0.91)          # mid-on
+MIDWICKET = (0.85, -0.53)
+COW = (0.75, -0.66)
+
+
+def back_drive(name, s_dir, P, follow_G, follow_phi, frames=50):
+    """Back-foot punch: back and across, bat comes down straight, short high finish."""
+    keys = [(5, dict(bat=B((-0.10, 0.0, 1.00), 45))),
+            (8, dict(footR=((-0.08, 0.28, 0.06), -95, 0))), (11, dict(footR=((-0.08, 0.30, 0.0), -95, 0), bat=B((-0.22, 0.10, 1.12), 120))),
+            (12, dict(footL=((-0.04, 0.0, 0.05), -85, 0))), (15, dict(footL=((-0.03, 0.03, 0.0), -85, 0))),
+            (15, dict(hips=(0.02, 0.14, 0.92), yaw=-90, pitch=3, spine=(6, 0, 0), chest=(6, -4, 0))),
+            (19, dict(bat=BC(P, 6, s_dir), hips=(0.0, 0.12, 0.91), yaw=-84, pitch=8, spine=(10, 0, 0), chest=(10, 4, 0), look=P,
+                      poleL=(-0.20, -0.60, 0.70), poleR=(-0.15, 0.45, -0.20), footR=((-0.08, 0.30, 0.0), -95, 0), footL=((-0.03, 0.03, 0.0), -85, 0))),
+            (23, dict(bat=B(tuple(Vector(P) + Vector((s_dir[0] * 0.2, s_dir[1] * 0.25, 0.45))), -70, s_dir))),
+            (28, dict(bat=B(follow_G, follow_phi, s_dir), yaw=-78, chest=(8, 14, 0), look=(s_dir[0] * 10, s_dir[1] * 10, 0.6), _hold=True)),
+            (frames, dict(bat=B(tuple(Vector(follow_G) + Vector((0.0, 0.01, -0.01))), follow_phi + 2, s_dir), yaw=-77))]
+    return Clip(name, "batting", frames, Table(STANCE_KEY, keys), BAT_FLAGS, events={"contact": 19})
+
+
+def glance(name, back, P, s_face, finish_dir, frames=48):
+    """Glance / tuck off the pads: bat comes down, the wrists turn the face to leg."""
+    move = ([(8, dict(footR=((-0.06, 0.26, 0.06), -95, 0))), (11, dict(footR=((-0.06, 0.28, 0.0), -95, 0))),
+             (13, dict(footL=((0.02, -0.02, 0.05), -80, 0))), (16, dict(footL=((0.03, 0.0, 0.0), -80, 0))),
+             (16, dict(hips=(0.04, 0.12, 0.91), yaw=-86, pitch=4))] if back else
+            [(10, dict(footL=((0.0, -0.40, 0.08), -72, 0))), (15, dict(footL=((0.02, -0.60, 0.0), -70, 0))),
+             (15, dict(hips=(0.03, -0.30, 0.81), yaw=-84, pitch=11))])
+    stay = (dict(hips=(0.04, 0.10, 0.90), pitch=6, spine=(8, 0, 0), chest=(8, 10, 0)) if back else
+            dict(hips=(0.03, -0.30, 0.82), pitch=9, spine=(12, 0, 0), chest=(8, 10, 0)))
+    keys = [(6, dict(bat=B((-0.10, -0.02, 1.00), 45))), (11, dict(bat=B((-0.18, 0.06, 1.08), 95)))] + move + [
+        (19, dict(stay, bat=BC(P, 4, s_face), look=P, poleL=(-0.10, -0.70, 0.50), poleR=(-0.05, 0.45, -0.20))),
+        (24, dict(bat=BC(tuple(Vector(P) + Vector((0.10, 0.04, 0.04))), 2, finish_dir), chest=(8, 18, 0),
+                  look=(finish_dir[0] * 8, finish_dir[1] * 8, 0.3))),
+        (30, dict(bat=BC(tuple(Vector(P) + Vector((0.14, 0.06, 0.06))), 0, finish_dir), _hold=True)),
+        (frames, dict(bat=BC(tuple(Vector(P) + Vector((0.14, 0.07, 0.06))), -1, finish_dir)))]
+    return Clip(name, "batting", frames, Table(STANCE_KEY, keys), BAT_FLAGS, events={"contact": 19})
+
+
+def pull_like(name, contact_G, contact_ang, contact_tilt, finish_G, finish_ang, finish_tilt, hips_up=0.0, look_up=0.0):
+    """Pull (waist high) or hook (head high): back foot, open the hips, bat swings flat round."""
+    keys = [
+        (6, dict(bat=B((-0.10, -0.02, 0.96), 35))),
+        (10, dict(footR=((-0.10, 0.30, 0.06), -85, 0), hips=(0.04, 0.10, 0.88 + hips_up * 0.5), yaw=-75)),
+        (12, dict(bat=B((-0.20, 0.12, 1.22), 145), footR=((-0.10, 0.30, 0.0), -85, 0))),
+        (14, dict(footL=((0.08, -0.10, 0.05), -45, 0))),
+        (17, dict(footL=((0.14, -0.06, 0.0), -30, 0), hips=(0.02, 0.14, 0.89 + hips_up), yaw=-45, pitch=4, chest=(2, -12, 0),
+                  bat=BV((-0.05, 0.10, 1.38 + look_up * 0.2), (-0.2, 0.7, 0.68), (-0.9, 0.0, 0.2)), look=(-0.2, -4, 1.2 + look_up))),
+        (21, dict(bat=BH((0.15, 0.02, contact_G[2] + 0.12), 130, contact_tilt + 0.25))),
+        (23, dict(bat=BH(tuple(Vector(contact_G) + Vector((-0.08, 0.12, 0.04))), contact_ang - 30, contact_tilt + 0.08))),
+        (25, dict(bat=BH(contact_G, contact_ang, contact_tilt), hips=(0.02, 0.12, 0.84 + hips_up), yaw=-20, pitch=6 - look_up * 8,
+                  chest=(6 - look_up * 10, 10, 0), look=(-0.27, -0.61, 0.80 + look_up),
+                  poleL=(0.10, -0.70, 0.30), poleR=(-0.20, 0.30, -0.30))),
+        (28, dict(bat=BH(tuple(Vector(contact_G) + Vector((0.03, -0.05, 0.06))), contact_ang + 50, contact_tilt + 0.1))),
+        (32, dict(bat=BH(tuple((Vector(contact_G) + Vector(finish_G)) / 2), (contact_ang + finish_ang) / 2 + 40, (contact_tilt + finish_tilt) / 2),
+                  yaw=0, chest=(4, 25, 0), footR=((-0.10, 0.30, 0.0), -70, 30), look=(6, -6, 1.0 + look_up))),
+        (38, dict(bat=BH(finish_G, finish_ang, finish_tilt), yaw=10, chest=(2, 35, 0),
+                  poleL=(0.30, -0.30, 0.60), poleR=(-0.30, -0.30, -0.20), _hold=True)),
+        (48, dict(bat=BH(tuple(Vector(finish_G) + Vector((-0.01, 0.01, 0))), finish_ang + 2, finish_tilt), yaw=11)),
+    ]
+    return Clip(name, "batting", 48, Table(STANCE_KEY, keys), BAT_FLAGS, events={"contact": 25})
+
+
+def cut_like(name, contact, after, finish, hips_c=(-0.12, 0.04, 0.84), frames=46):
+    """Cut family (late cut, upper cut): back and across, bat comes from high over the off side."""
+    keys = [
+        (6, dict(bat=B((-0.12, 0.0, 0.98), 45))),
+        (8, dict(footR=((-0.12, 0.22, 0.06), -100, 0))),
+        (12, dict(footR=((-0.22, 0.26, 0.0), -100, 0), hips=(-0.04, 0.08, 0.87), yaw=-95,
+                  bat=BV((-0.15, 0.12, 1.25), (0, 0.4, 0.92), (-1, 0, 0)))),
+        (14, dict(footL=((-0.15, -0.12, 0.05), -95, 0))),
+        (17, dict(footL=((-0.18, -0.08, 0.0), -95, 0))),
+        (18, dict(bat=BV((-0.32, 0.15, 1.30), (-0.15, -0.25, 0.95), (-0.95, 0, 0.2)))),
+        (21, dict(bat=BV(*after))),
+        (23, dict(bat=BV(*contact), hips=hips_c, yaw=-100, pitch=12, chest=(14, -5, 0), look=tuple(Vector(contact[0]) + Vector((-0.1, -0.2, -0.2))),
+                  poleL=(-0.40, -0.60, 0.40), poleR=(-0.30, 0.40, -0.20))),
+        (29, dict(bat=BV(*finish), chest=(10, -12, 0), look=(-6, 4, 0.6), _hold=True)),
+        (frames, dict(bat=BV(tuple(Vector(finish[0]) + Vector((0, 0.01, 0))), finish[1], finish[2]))),
+    ]
+    return Clip(name, "batting", frames, Table(STANCE_KEY, keys), BAT_FLAGS, events={"contact": 23})
+
+
+# kneeling strokes: front knee bent over the pad, back knee down near the turf
+KNEEL = dict(hips=(0.04, -0.20, 0.50), yaw=-80, pitch=24, spine=(20, 0, 0), chest=(14, 0, 0),
+             footL=((-0.04, -0.74, 0.0), -40, 0), footR=((0.06, 0.26, 0.0), -12, 72),
+             poleL=(-0.05, -1.0, 0.35), poleR=(0.0, -1.0, -0.6))
+
+
+def kneel_stroke(name, before, contact, after, finish, look, frames=50):
+    keys = [
+        (6, dict(bat=B((-0.10, -0.02, 1.00), 45))),
+        (9, dict(footL=((-0.02, -0.45, 0.08), -66, 0), hips=(0.06, -0.12, 0.78), pitch=12)),
+        (11, dict(bat=B((-0.22, 0.08, 1.10), 115))),
+        (14, dict(footL=((-0.04, -0.72, 0.0), -62, 0))),
+        (16, dict(KNEEL, bat=BV(*before))),
+        (22, dict(KNEEL, bat=BV(*contact), look=look)),
+        (27, dict(bat=BV(*after), chest=(12, 14, 0))),
+        (33, dict(bat=BV(*finish), chest=(8, 22, 0), _hold=True)),
+        (frames, dict(KNEEL, bat=BV(tuple(Vector(finish[0]) + Vector((0, 0.01, 0))), finish[1], finish[2]), chest=(8, 22, 0))),
+    ]
+    return Clip(name, "batting", frames, Table(STANCE_KEY, keys), BAT_FLAGS, events={"contact": 22})
+
+
+MORE_STROKES = [
+    drive("on_drive", ON, (0.02, -0.72, -75), (-0.04, -0.88, 0.14), (0.00, -0.74, 1.62), -205, (0.02, -0.44, 0.78), -45),
+    drive("lofted_drive", STRAIGHT, (-0.05, -0.84, -65), (-0.18, -0.98, 0.22), (-0.06, -0.72, 1.74), -228, (-0.02, -0.50, 0.77), -60,
+          contact_phi=-14),
+    drive("slog", COW, (0.10, -0.62, -40), (-0.02, -0.82, 0.26), (0.10, -0.55, 1.62), -222, (0.04, -0.40, 0.79), -18, contact_phi=-10),
+    drive("flick", MIDWICKET, (0.0, -0.66, -70), (0.0, -0.80, 0.15), (0.14, -0.58, 1.30), -150, (0.0, -0.42, 0.79), -40),
+    glance("leg_glance", False, (0.04, -0.62, 0.18), (0.85, 0.30), (0.90, 0.44)),
+    back_drive("back_punch", (-0.20, -0.98), (-0.28, -0.20, 0.62), (-0.30, -0.55, 1.36), -125),
+    cut_like("late_cut",
+             contact=((-0.42, 0.32, 0.98), (-0.40, 0.10, -0.91), (-0.55, 0.83, 0.0)),
+             after=((-0.40, 0.20, 1.12), (-0.30, -0.45, 0.84), (-0.70, 0.70, 0.0)),
+             finish=((-0.30, 0.34, 0.92), (-0.05, 0.40, -0.92), (-0.80, 0.55, 0.15)), hips_c=(-0.10, 0.10, 0.85)),
+    cut_like("upper_cut",
+             contact=((-0.48, 0.02, 1.42), (-0.30, -0.93, 0.20), (-0.55, 0.0, 0.84)),
+             after=((-0.40, 0.15, 1.15), (-0.25, -0.75, -0.62), (-0.85, 0.2, -0.3)),
+             finish=((-0.24, 0.18, 1.70), (-0.15, 0.45, 0.88), (-0.95, 0.2, 0.0)), hips_c=(-0.10, 0.06, 0.90)),
+    pull_like("hook", (0.38, -0.22, 1.38), 200, 0.05, (0.30, 0.10, 1.55), 425, 0.8, hips_up=0.03, look_up=0.45),
+    kneel_stroke("sweep",
+                 before=((-0.28, -0.45, 0.92), (-0.55, -0.45, -0.70), (0.30, -0.95, 0.0)),
+                 contact=((0.10, -0.74, 0.48), (-0.82, -0.40, -0.40), (0.35, -0.94, 0.0)),
+                 after=((0.38, -0.50, 0.60), (-0.15, 0.95, -0.25), (0.98, 0.15, 0.0)),
+                 finish=((0.36, -0.15, 1.00), (-0.40, 0.70, 0.60), (0.90, 0.35, 0.25)), look=(-0.25, -0.95, 0.30)),
+    kneel_stroke("reverse_sweep",
+                 before=((0.20, -0.40, 0.95), (0.55, -0.45, -0.70), (-0.40, -0.92, 0.0)),
+                 contact=((-0.08, -0.74, 0.48), (0.65, -0.70, -0.30), (-0.73, -0.68, 0.0)),
+                 after=((-0.34, -0.50, 0.62), (0.30, 0.90, -0.30), (-0.95, 0.30, 0.0)),
+                 finish=((-0.34, -0.20, 1.00), (0.35, 0.70, 0.62), (-0.93, 0.36, 0.0)), look=(-0.20, -0.95, 0.30)),
+    kneel_stroke("scoop",
+                 before=((-0.10, -0.35, 1.00), (-0.10, -0.40, -0.91), (0.0, -0.92, 0.40)),
+                 contact=((-0.08, -0.56, 0.86), (0.0, -0.75, -0.66), (0.0, -0.66, 0.75)),
+                 after=((-0.06, -0.40, 1.15), (0.0, -0.30, 0.95), (0.0, -0.95, -0.30)),
+                 finish=((-0.04, -0.20, 1.45), (0.0, 0.35, 0.94), (0.0, -0.94, 0.35)), look=(-0.1, -0.9, 0.9)),
+]
+
+
 # batter with the bat in the right hand (running, resting between balls)
 def bat_hand_post(gait):
     def post(k, e):
@@ -418,7 +557,7 @@ BATTING = [
     drive("straight_drive", STRAIGHT, (-0.06, -0.76, -65), (-0.20, -0.86, 0.13), (-0.08, -0.80, 1.66), -212, (-0.02, -0.44, 0.77), -62),
     defence("forward_defence", False, (-0.28, -0.72, 0.12), 18, 56, 36),
     defence("back_defence", True, (-0.27, -0.10, 0.62), 4, 54, 34),
-    pull(), cut(), leave(),
+    pull(), cut(), leave(), *MORE_STROKES,
     Clip("bat_idle", "batting", 60,
          Table(dict(FREE_STAND, bat=((-0.24, 0.10, -0.015), (-0.12, 0.10, -1.0), (0, 1, 0))), [
              (60, dict(FREE_STAND, bat=((-0.24, 0.10, -0.015), (-0.12, 0.10, -1.0), (0, 1, 0))))]),

@@ -113,9 +113,11 @@ export function createDirector({
     if (cat === "pace") lastPaceBall = ballIndex;
   }
   /* play now if nothing is talking, else wait for the gap (never cuts a call) */
-  function line(slug, reason, { ttl = 10, now = false } = {}) {
+  function line(slug, reason, { ttl = 10, now = false, valid } = {}) {
     if (!slug || !commentary.has(slug)) return false;
-    const opts = { ttl, onStart: (s) => record(s, reason) };
+    /* every Kohli line (bar "Kohli out") is only true while he is in: checked again when it starts */
+    if (!valid && info(slug).tag === "kohli") valid = kohliNotOut;
+    const opts = { ttl, valid, onStart: (s) => record(s, reason) };
     if (now) return commentary.play(slug, opts);
     commentary.play(slug, { ...opts, wait: true });
     return true;
@@ -127,7 +129,13 @@ export function createDirector({
   }
 
   /* ---- match state from an event payload ---- */
+  let latest = null;                   /* the last state seen, for lines checked when they start */
   function snap(p = {}) {
+    const s = snapNow(p);
+    if (s.inn) latest = s;
+    return s;
+  }
+  function snapNow(p = {}) {
     const m = p.match || null;
     const inn = (p.innings && typeof p.innings === "object" ? p.innings : null) || (m && m.current) || null;
     if (m && m.overs) oversPer = matchInfo.overs || m.overs;
@@ -147,6 +155,13 @@ export function createDirector({
       bowler: (inn && inn.bowler) || null
     };
   }
+  /* false once the latest state has Kohli out (a queued line of his is then dropped) */
+  function kohliNotOut() {
+    const list = latest && latest.inn && latest.inn.batters;
+    const k = list && list.find((b) => b && KOHLI.test(b.name));
+    return !(k && k.out);
+  }
+  const onStrike = (re) => () => !!(latest && latest.striker && !latest.striker.out && re.test(latest.striker.name));
   const atCrease = (s, re) => [s.striker, s.nonStriker].find((b) => b && !b.out && re.test(b.name));
 
   /* ---- long conversations ---- */
@@ -226,13 +241,14 @@ export function createDirector({
   /* ---- players ---- */
   function tryPlayer(s, reason) {
     if (commentary.busy || longQueued()) return false;
-    const kohli = atCrease(s, KOHLI);
+    /* Kohli lines are about the man on strike, so nobody mistakes them for his partner */
+    const kohli = s.striker && !s.striker.out && KOHLI.test(s.striker.name) ? s.striker : null;
     if (kohli && pending.has("kohli-rhythm") && !usedCount("kohli-rhythm")) {
       pending.delete("kohli-rhythm");
-      return line("kohli-rhythm", `${reason}: Kohli in rhythm`, { ttl: 8 });
+      return line("kohli-rhythm", `${reason}: Kohli in rhythm`, { ttl: 8, valid: onStrike(KOHLI) });
     }
     if (kohli && !usedCount("virat") && kohli.balls >= 4 && s.total - lastKohliBall >= 12 && chance(0.5))
-      return line("virat", `${reason}: Kohli at the crease`, { ttl: 8 });
+      return line("virat", `${reason}: Kohli at the crease`, { ttl: 8, valid: onStrike(KOHLI) });
     for (const pl of PLAYER_LINES) {
       if (usedCount(pl.slug)) continue;
       const on = pl.role === "bat" ? atCrease(s, pl.name) : s.bowler && pl.name.test(s.bowler.name) ? s.bowler : null;
@@ -303,7 +319,12 @@ export function createDirector({
       const kohli = KOHLI.test(name);
       if (kohli) commentary.cut("kohli");            /* the Kohli exception: his line stops for the wicket */
       call(WICKET_CUE[p.how] || "catch");
-      if (kohli) line("kohli-out", "Kohli out", { ttl: 25 });     /* after the wicket moment (up to ~22 s) */
+      /* the game plays "Kohli out" as the wicket call itself; only queue it if that did not happen */
+      const cur = commentary.current;
+      if (kohli && !(cur && cur.slug === "kohli-out") && !usedCount("kohli-out")) {
+        record("kohli-out", "Kohli out");
+        commentary.play("kohli-out", { priority: 95, queue: true, ttl: 25 });
+      }
       if (innStats) innStats.partnershipFrom = { legal: s.legal, runs: s.runs };
     },
     dropped(p) {

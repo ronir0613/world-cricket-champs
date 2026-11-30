@@ -4,13 +4,18 @@
    createInput({ host, ui, $, coarse, isBatting, panelOpen, actions, onDevice })
    actions: { pause, resume, pressTime, shot(type, t), run, back, advance,
               bowl, variation(step), kind, field, side, flight }
-   Returns { state, currentAim(), pollPad(), setDevice(kind), dispose() }.
+   Returns { state, currentAim(), mods(), pollPad(), setDevice(kind), dispose() }.
    state.padAim can be set from tests to aim a shot.
+
+   Batting: W A S D (or the arrows / stick) aim, screen-relative, and two keys
+   together give the diagonals. Space or J ground shot, K lofted, L defend.
+   Hold Q for the front foot, E for the back foot (neither: from the length),
+   Shift (or Q + E) for the sweep family; on a pad LT / RT / both.
    ========================================================================== */
 const AIM_KEYS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
 
 export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions, onDevice = () => {} }) {
-  const state = { keys: new Set(), touchAim: null, padAim: { x: 0, y: 0 }, device: coarse ? "touch" : "keyboard" };
+  const state = { keys: new Set(), held: new Set(), shift: false, touchAim: null, padAim: { x: 0, y: 0 }, padMods: { front: false, back: false }, touchMods: { foot: null, special: false }, device: coarse ? "touch" : "keyboard" };
   ui.dataset.device = state.device;
   const call = (name, ...args) => { if (actions[name]) actions[name](...args); };
 
@@ -41,11 +46,20 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
       return;
     }
     const key = event.key.toLowerCase();
+    if (event.key === "Shift") { state.shift = true; return; }
+    /* a cutscene or replay is up: Esc / Enter / Space skip it (never the pause menu) */
+    if (actions.scene && actions.scene() && (event.key === "Escape" || event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      if (!event.repeat) call("skipScene");
+      return;
+    }
     if (event.key === "Escape" || key === "p") { event.preventDefault(); call("pause"); return; }
     if (AIM_KEYS[key]) { event.preventDefault(); state.keys.add(key); return; }
     if (event.repeat) return;
     if (key === "f") { call("field"); return; }
     if (isBatting()) {
+      if (key === "q" || key === "e") { state.held.add(key); return; }      /* footwork, held */
+      state.shift = event.shiftKey;
       const t = actions.pressTime();
       if (key === " " || key === "j") { event.preventDefault(); call("shot", "ground", t); }
       else if (key === "k") call("shot", "loft", t);
@@ -66,7 +80,10 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     if (host.hidden) return;
     event.stopImmediatePropagation();
     state.keys.delete(event.key.toLowerCase());
+    state.held.delete(event.key.toLowerCase());
+    if (event.key === "Shift") state.shift = false;
   }
+  window.addEventListener("blur", () => { state.keys.clear(); state.held.clear(); state.shift = false; });
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("keyup", onKeyUp, true);
 
@@ -94,7 +111,18 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
   aimpad.addEventListener("pointerup", endTouchAim);
   aimpad.addEventListener("pointercancel", endTouchAim);
   const touchLayer = ui.querySelector(".g-touch");
-  const release = (event) => { const b = event.target.closest && event.target.closest("button"); if (b) b.classList.remove("is-down"); };
+  const touchHeld = new Set();
+  const syncTouchMods = () => {
+    const f = touchHeld.has("front"), k = touchHeld.has("back");
+    state.touchMods.special = f && k;
+    state.touchMods.foot = f && !k ? "front" : k && !f ? "back" : null;
+  };
+  const release = (event) => {
+    const b = event.target.closest && event.target.closest("button");
+    if (!b) return;
+    b.classList.remove("is-down");
+    if (b.dataset.mod && event.type !== "pointerout") { touchHeld.delete(b.dataset.mod); syncTouchMods(); }
+  };
   ["pointerup", "pointercancel", "pointerleave", "pointerout"].forEach((t) => touchLayer.addEventListener(t, release));
   touchLayer.addEventListener("contextmenu", (event) => event.preventDefault());
   touchLayer.addEventListener("pointerdown", (event) => {
@@ -104,6 +132,7 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     b.classList.add("is-down");
     if (navigator.vibrate && event.pointerType === "touch") navigator.vibrate(8);
     setDevice(event.pointerType === "mouse" ? "keyboard" : "touch");
+    if (b.dataset.mod) { touchHeld.add(b.dataset.mod); syncTouchMods(); return; }
     if (b.dataset.shot) call("shot", b.dataset.shot, actions.pressTime());
     else if (b.dataset.run === "run") call("run");
     else if (b.dataset.run === "back") call("back");
@@ -139,9 +168,16 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
       [2, 3, 4, 5, 8].forEach(edge);
       return;
     }
+    if (actions.scene && actions.scene()) {
+      if (edge(0) || edge(1) || edge(9)) call("skipScene");
+      [2, 3, 4, 5, 8, 12, 13, 14, 15].forEach(edge);
+      return;
+    }
     if (edge(9)) { call("pause"); return; }
     if (edge(8)) call("field");                      /* View / Share: set the field */
     const t = actions.pressTime();
+    state.padMods.front = button(6) || (pad.buttons[6] && pad.buttons[6].value > 0.4);
+    state.padMods.back = button(7) || (pad.buttons[7] && pad.buttons[7].value > 0.4);
     if (isBatting()) {
       if (edge(0)) call("shot", "ground", t);
       if (edge(3)) call("shot", "loft", t);
@@ -160,6 +196,14 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     [12, 13, 14, 15].forEach(edge);
   }
 
+  /* footwork and the sweep family for the shot being played */
+  function mods() {
+    const front = state.held.has("q") || state.padMods.front;
+    const back = state.held.has("e") || state.padMods.back;
+    const special = state.shift || (front && back) || state.touchMods.special;
+    const foot = special ? "front" : front ? "front" : back ? "back" : state.touchMods.foot;
+    return { foot, special };
+  }
   function currentAim() {
     if (state.touchAim) return { x: state.touchAim.x || 0, y: state.touchAim.y || 0 };
     if (state.padAim.x || state.padAim.y) return { ...state.padAim };
@@ -173,5 +217,5 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("keyup", onKeyUp, true);
   }
-  return { state, currentAim, pollPad, setDevice, dispose, get device() { return state.device; } };
+  return { state, currentAim, mods, pollPad, setDevice, dispose, get device() { return state.device; } };
 }

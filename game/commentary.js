@@ -196,7 +196,8 @@ export function createCommentary({
   function drain() {
     if (current || paused || !enabled) return;
     const t = now();
-    queue = queue.filter((q) => q.expires >= t);
+    /* stale, or no longer true (valid: the line's own check, e.g. "Kohli still in") */
+    queue = queue.filter((q) => q.expires >= t && (!q.opts.valid || q.opts.valid()));
     const next = queue.shift();
     if (!next) return;
     if (next.opts.onStart) next.opts.onStart(next.slug);
@@ -205,6 +206,7 @@ export function createCommentary({
   function play(slug, opts = {}) {
     if (!enabled || paused || !slug) return false;
     const m = info(slug);
+    if (opts.valid && !opts.valid()) return false;
     if (current && opts.wait) { enqueue(slug, opts); return false; }
     if (!canCut(m, opts)) {
       if (opts.queue) enqueue(slug, opts);

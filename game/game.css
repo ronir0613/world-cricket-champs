@@ -298,6 +298,8 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 /* the shoulders sit above the diamond; the diamond starts below them */
 .g-pad .g-face { bottom: 0; }
 .g-pad .g-sh { top: -8px; }
+/* LT / RT triggers above the shoulders (held for footwork; both for a sweep) */
+.g-pad .g-sh.g-tr { top: -62px; height: 42px; background: rgba(12, 37, 88, .45); }
 .g-view {
   position: absolute;
   left: max(28px, env(safe-area-inset-left));
@@ -806,3 +808,16 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
   .m-pause-actions { flex-wrap: wrap; }
   .m-pause-actions .g-btn { flex: 1 1 calc(50% - 5px); }
 }
+
+/* Pause > Controls: every stroke by direction and footwork */
+.m-controls .m-shots { grid-column: 1 / -1; }
+.m-shot-scroll { overflow-x: auto; margin-top: 6px; }
+.m-shot-table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+.m-shot-table th, .m-shot-table td { padding: 5px 8px; text-align: left; border-bottom: 1px solid rgba(12, 37, 88, .12); white-space: nowrap; }
+.m-shot-table thead th { font-weight: 800; font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; color: rgba(12, 37, 88, .7); }
+.m-shot-table tbody th { font-weight: 700; }
+.m-shot-table kbd { display: inline-block; min-width: 30px; margin-right: 6px; padding: 2px 5px; border-radius: 5px; background: var(--g-navy); color: #fff; font: 700 .75rem/1.2 var(--g-display); text-align: center; }
+
+/* "Space" on Skip buttons, for keyboard players only */
+.cs-key { display: none; margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .18); font: 700 .6875rem/1.3 var(--g-display); letter-spacing: .04em; text-transform: uppercase; }
+[data-device="keyboard"] .cs-key { display: inline-block; }
