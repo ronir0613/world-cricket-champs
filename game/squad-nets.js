@@ -195,12 +195,14 @@ export async function createSquadBowler({ kit, skin, lod = 0 }) {
 
   /* Place the delivery so the hand is wide of the stumps at release and the
      front foot lands just behind the popping crease. */
-  function place(name) {
+  function place(name, round = false) {
     info = CLIPS[name];
-    pivot.set(RELEASE_X[info.name] - info.hand.x, 0, POPPING_Z + 0.1 - info.toe.z);
+    /* round the wicket: the release hand mirrors to the other side of the stumps */
+    const hx = round ? -RELEASE_X[info.name] : RELEASE_X[info.name];
+    pivot.set(hx - info.hand.x, 0, POPPING_Z + 0.1 - info.toe.z);
   }
   function prepare(delivery) {
-    place(delivery.spin ? "bowl_spin" : "bowl_fast");
+    place(delivery.spin ? "bowl_spin" : "bowl_fast", !!delivery.round);
     mode = null;
     walkFrom = null;
     update(-info.release);

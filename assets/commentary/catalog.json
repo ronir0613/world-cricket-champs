@@ -1,0 +1,1794 @@
+{
+ "version": 1,
+ "clips": [
+  {
+   "slug": "match-intro",
+   "file": "match-intro.mp3",
+   "source": "match intro.wav",
+   "duration": 20.27,
+   "category": "intro",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "intro"
+  },
+  {
+   "slug": "match-intro-afternoon",
+   "file": "match-intro-afternoon.mp3",
+   "source": "match intro - afternoon.wav",
+   "duration": 23.02,
+   "category": "intro",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "intro:afternoon"
+  },
+  {
+   "slug": "match-intro-evening",
+   "file": "match-intro-evening.mp3",
+   "source": "match intro - evening.wav",
+   "duration": 20.95,
+   "category": "intro",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "intro:evening"
+  },
+  {
+   "slug": "match-intro-morning",
+   "file": "match-intro-morning.mp3",
+   "source": "match intro - morning.wav",
+   "duration": 25.34,
+   "category": "intro",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "intro:morning"
+  },
+  {
+   "slug": "match-intro-night",
+   "file": "match-intro-night.mp3",
+   "source": "match intro - night.wav",
+   "duration": 25.96,
+   "category": "intro",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "intro:night"
+  },
+  {
+   "slug": "0-1",
+   "file": "0-1.mp3",
+   "source": "New folder/richard/zero-1.wav",
+   "duration": 1.82,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "dot",
+   "variantOf": "0",
+   "speaker": "richard"
+  },
+  {
+   "slug": "0-2",
+   "file": "0-2.mp3",
+   "source": "New folder/richard/zero-2.wav",
+   "duration": 2.88,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "dot",
+   "variantOf": "0",
+   "speaker": "richard",
+   "followUps": [
+    "0-f1",
+    "0-f2"
+   ]
+  },
+  {
+   "slug": "0-3",
+   "file": "0-3.mp3",
+   "source": "New folder/richard/zero-3.wav",
+   "duration": 2.39,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "dot",
+   "variantOf": "0",
+   "speaker": "richard",
+   "followUps": [
+    "0-f1",
+    "0-f2",
+    "0-f3"
+   ]
+  },
+  {
+   "slug": "0-4",
+   "file": "0-4.mp3",
+   "source": "New folder/richard/zero-4.wav",
+   "duration": 1.64,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "dot",
+   "variantOf": "0",
+   "speaker": "richard",
+   "followUps": [
+    "0-f3"
+   ]
+  },
+  {
+   "slug": "0-5",
+   "file": "0-5.mp3",
+   "source": "New folder/richard/zero-5.wav",
+   "duration": 2.54,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "dot",
+   "variantOf": "0",
+   "speaker": "richard",
+   "followUps": [
+    "0-f3"
+   ]
+  },
+  {
+   "slug": "0-6",
+   "file": "0-6.mp3",
+   "source": "New folder/richard/zero-6.wav",
+   "duration": 3.22,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "dot",
+   "variantOf": "0",
+   "speaker": "richard",
+   "followUps": [
+    "0-f1"
+   ]
+  },
+  {
+   "slug": "0-7",
+   "file": "0-7.mp3",
+   "source": "New folder/richard/zero-7.wav",
+   "duration": 2.47,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "dot",
+   "variantOf": "0",
+   "speaker": "richard",
+   "followUps": [
+    "0-f1",
+    "0-f2"
+   ]
+  },
+  {
+   "slug": "0-8",
+   "file": "0-8.mp3",
+   "source": "New folder/richard/zero-8.wav",
+   "duration": 2.13,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "dot",
+   "variantOf": "0",
+   "speaker": "richard",
+   "followUps": [
+    "0-f3"
+   ]
+  },
+  {
+   "slug": "1-1",
+   "file": "1-1.mp3",
+   "source": "New folder/richard/one-1.wav",
+   "duration": 1.58,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:1",
+   "variantOf": "1",
+   "speaker": "richard",
+   "followUps": [
+    "1-f1",
+    "1-f2"
+   ]
+  },
+  {
+   "slug": "1-2",
+   "file": "1-2.mp3",
+   "source": "New folder/richard/one-2.wav",
+   "duration": 2.25,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:1",
+   "variantOf": "1",
+   "speaker": "richard",
+   "followUps": [
+    "1-f3",
+    "1-f4"
+   ]
+  },
+  {
+   "slug": "1-3",
+   "file": "1-3.mp3",
+   "source": "New folder/richard/one-3.wav",
+   "duration": 2.17,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:1",
+   "variantOf": "1",
+   "speaker": "richard"
+  },
+  {
+   "slug": "1-4",
+   "file": "1-4.mp3",
+   "source": "New folder/richard/one-4.wav",
+   "duration": 2.86,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:1",
+   "variantOf": "1",
+   "speaker": "richard",
+   "followUps": [
+    "1-f1",
+    "1-f4"
+   ]
+  },
+  {
+   "slug": "1-5",
+   "file": "1-5.mp3",
+   "source": "New folder/richard/one-5.wav",
+   "duration": 2.54,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:1",
+   "variantOf": "1",
+   "speaker": "richard",
+   "followUps": [
+    "1-f2"
+   ]
+  },
+  {
+   "slug": "1-6",
+   "file": "1-6.mp3",
+   "source": "New folder/richard/one-6.wav",
+   "duration": 3.08,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:1",
+   "variantOf": "1",
+   "speaker": "richard",
+   "followUps": [
+    "1-f3",
+    "1-f4"
+   ]
+  },
+  {
+   "slug": "1-7",
+   "file": "1-7.mp3",
+   "source": "New folder/richard/one-7.wav",
+   "duration": 2.42,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:1",
+   "variantOf": "1",
+   "speaker": "richard",
+   "followUps": [
+    "1-f1",
+    "1-f4"
+   ]
+  },
+  {
+   "slug": "1-8",
+   "file": "1-8.mp3",
+   "source": "New folder/richard/one-8.wav",
+   "duration": 3.59,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:1",
+   "variantOf": "1",
+   "speaker": "richard",
+   "followUps": [
+    "1-f2",
+    "1-f3"
+   ]
+  },
+  {
+   "slug": "2-1",
+   "file": "2-1.mp3",
+   "source": "New folder/richard/two-1.wav",
+   "duration": 2.79,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:2",
+   "variantOf": "2",
+   "speaker": "richard",
+   "followUps": [
+    "2-f1",
+    "2-f2"
+   ]
+  },
+  {
+   "slug": "2-2",
+   "file": "2-2.mp3",
+   "source": "New folder/richard/two-2.wav",
+   "duration": 1.99,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:2",
+   "variantOf": "2",
+   "speaker": "richard",
+   "followUps": [
+    "2-f2",
+    "2-f3"
+   ]
+  },
+  {
+   "slug": "2-3",
+   "file": "2-3.mp3",
+   "source": "New folder/richard/two-3.wav",
+   "duration": 2.61,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:2",
+   "variantOf": "2",
+   "speaker": "richard",
+   "followUps": [
+    "2-f1"
+   ]
+  },
+  {
+   "slug": "2-4",
+   "file": "2-4.mp3",
+   "source": "New folder/richard/two-4.wav",
+   "duration": 1.76,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:2",
+   "variantOf": "2",
+   "speaker": "richard"
+  },
+  {
+   "slug": "2-5",
+   "file": "2-5.mp3",
+   "source": "New folder/richard/two-5.wav",
+   "duration": 2.18,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:2",
+   "variantOf": "2",
+   "speaker": "richard",
+   "followUps": [
+    "2-f3"
+   ]
+  },
+  {
+   "slug": "2-6",
+   "file": "2-6.mp3",
+   "source": "New folder/richard/two-6.wav",
+   "duration": 3.49,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:2",
+   "variantOf": "2",
+   "speaker": "richard",
+   "followUps": [
+    "2-f1"
+   ]
+  },
+  {
+   "slug": "2-7",
+   "file": "2-7.mp3",
+   "source": "New folder/richard/two-7.wav",
+   "duration": 2.33,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:2",
+   "variantOf": "2",
+   "speaker": "richard",
+   "followUps": [
+    "2-f2"
+   ]
+  },
+  {
+   "slug": "2-8",
+   "file": "2-8.mp3",
+   "source": "New folder/richard/two-8.wav",
+   "duration": 1.16,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:2",
+   "variantOf": "2",
+   "speaker": "richard"
+  },
+  {
+   "slug": "3-1",
+   "file": "3-1.mp3",
+   "source": "New folder/richard/three-1.wav",
+   "duration": 2.19,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:3",
+   "variantOf": "3",
+   "speaker": "richard",
+   "followUps": [
+    "3-f2",
+    "3-f3"
+   ]
+  },
+  {
+   "slug": "3-2",
+   "file": "3-2.mp3",
+   "source": "New folder/richard/three-2.wav",
+   "duration": 2.37,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:3",
+   "variantOf": "3",
+   "speaker": "richard",
+   "followUps": [
+    "3-f3"
+   ]
+  },
+  {
+   "slug": "3-3",
+   "file": "3-3.mp3",
+   "source": "New folder/richard/three-3.wav",
+   "duration": 3.24,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:3",
+   "variantOf": "3",
+   "speaker": "richard",
+   "followUps": [
+    "3-f2",
+    "3-f4"
+   ]
+  },
+  {
+   "slug": "3-4",
+   "file": "3-4.mp3",
+   "source": "New folder/richard/three-4.wav",
+   "duration": 2.08,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:3",
+   "variantOf": "3",
+   "speaker": "richard",
+   "followUps": [
+    "3-f2"
+   ]
+  },
+  {
+   "slug": "3-5",
+   "file": "3-5.mp3",
+   "source": "New folder/richard/three-5.wav",
+   "duration": 3.14,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:3",
+   "variantOf": "3",
+   "speaker": "richard",
+   "followUps": [
+    "3-f1",
+    "3-f4"
+   ]
+  },
+  {
+   "slug": "3-6",
+   "file": "3-6.mp3",
+   "source": "New folder/richard/three-6.wav",
+   "duration": 3.23,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:3",
+   "variantOf": "3",
+   "speaker": "richard",
+   "followUps": [
+    "3-f1",
+    "3-f4"
+   ]
+  },
+  {
+   "slug": "3-7",
+   "file": "3-7.mp3",
+   "source": "New folder/richard/three-7.wav",
+   "duration": 2.21,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "runs:3",
+   "variantOf": "3",
+   "speaker": "richard",
+   "followUps": [
+    "3-f2",
+    "3-f3"
+   ]
+  },
+  {
+   "slug": "4-1",
+   "file": "4-1.mp3",
+   "source": "New folder/richard/four-1.wav",
+   "duration": 3.01,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:4",
+   "variantOf": "4",
+   "speaker": "richard",
+   "followUps": [
+    "4-f2",
+    "4-f3",
+    "4-f4"
+   ]
+  },
+  {
+   "slug": "4-2",
+   "file": "4-2.mp3",
+   "source": "New folder/richard/four-2.wav",
+   "duration": 2.85,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:4",
+   "variantOf": "4",
+   "speaker": "richard",
+   "followUps": [
+    "4-f1"
+   ]
+  },
+  {
+   "slug": "4-3",
+   "file": "4-3.mp3",
+   "source": "New folder/richard/four-3.wav",
+   "duration": 2.1,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:4",
+   "variantOf": "4",
+   "speaker": "richard",
+   "followUps": [
+    "4-f2"
+   ]
+  },
+  {
+   "slug": "4-4",
+   "file": "4-4.mp3",
+   "source": "New folder/richard/four-4.wav",
+   "duration": 2.98,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:4",
+   "variantOf": "4",
+   "speaker": "richard",
+   "followUps": [
+    "4-f1",
+    "4-f2"
+   ]
+  },
+  {
+   "slug": "4-5",
+   "file": "4-5.mp3",
+   "source": "New folder/richard/four-5.wav",
+   "duration": 2.32,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:4",
+   "variantOf": "4",
+   "speaker": "richard",
+   "followUps": [
+    "4-f3"
+   ]
+  },
+  {
+   "slug": "4-6",
+   "file": "4-6.mp3",
+   "source": "New folder/richard/four-6.wav",
+   "duration": 3.91,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:4",
+   "variantOf": "4",
+   "speaker": "richard",
+   "followUps": [
+    "4-f4"
+   ]
+  },
+  {
+   "slug": "4-7",
+   "file": "4-7.mp3",
+   "source": "New folder/richard/four-7.wav",
+   "duration": 1.83,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:4",
+   "variantOf": "4",
+   "speaker": "richard",
+   "followUps": [
+    "4-f1"
+   ]
+  },
+  {
+   "slug": "4-8",
+   "file": "4-8.mp3",
+   "source": "New folder/richard/four-8.wav",
+   "duration": 2.44,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:4",
+   "variantOf": "4",
+   "speaker": "richard",
+   "followUps": [
+    "4-f3",
+    "4-f4"
+   ]
+  },
+  {
+   "slug": "6-1",
+   "file": "6-1.mp3",
+   "source": "New folder/richard/six-1.wav",
+   "duration": 2.6,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:6",
+   "variantOf": "6",
+   "speaker": "richard",
+   "followUps": [
+    "6-f1",
+    "6-f4"
+   ]
+  },
+  {
+   "slug": "6-2",
+   "file": "6-2.mp3",
+   "source": "New folder/richard/six-2.wav",
+   "duration": 2.51,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:6",
+   "variantOf": "6",
+   "speaker": "richard",
+   "followUps": [
+    "6-f1",
+    "6-f2"
+   ]
+  },
+  {
+   "slug": "6-3",
+   "file": "6-3.mp3",
+   "source": "New folder/richard/six-3.wav",
+   "duration": 3.18,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:6",
+   "variantOf": "6",
+   "speaker": "richard",
+   "followUps": [
+    "6-f2",
+    "6-f4"
+   ]
+  },
+  {
+   "slug": "6-4",
+   "file": "6-4.mp3",
+   "source": "New folder/richard/six-4.wav",
+   "duration": 3.42,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:6",
+   "variantOf": "6",
+   "speaker": "richard",
+   "followUps": [
+    "6-f2",
+    "6-f4"
+   ]
+  },
+  {
+   "slug": "6-5",
+   "file": "6-5.mp3",
+   "source": "New folder/richard/six-5.wav",
+   "duration": 1.85,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:6",
+   "variantOf": "6",
+   "speaker": "richard",
+   "followUps": [
+    "6-f1",
+    "6-f3"
+   ]
+  },
+  {
+   "slug": "6-6",
+   "file": "6-6.mp3",
+   "source": "New folder/richard/six-6.wav",
+   "duration": 3.36,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:6",
+   "variantOf": "6",
+   "speaker": "richard",
+   "followUps": [
+    "6-f3"
+   ]
+  },
+  {
+   "slug": "6-7",
+   "file": "6-7.mp3",
+   "source": "New folder/richard/six-7.wav",
+   "duration": 4.99,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 55,
+   "trigger": "boundary:6",
+   "variantOf": "6",
+   "speaker": "richard",
+   "followUps": [
+    "6-f3"
+   ],
+   "nightOnly": true
+  },
+  {
+   "slug": "byes",
+   "file": "byes.mp3",
+   "source": "byes.wav",
+   "duration": 3.15,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 45,
+   "trigger": "extra:byes"
+  },
+  {
+   "slug": "catch",
+   "file": "catch.mp3",
+   "source": "catch.wav",
+   "duration": 6.43,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 70,
+   "trigger": "wicket:caught"
+  },
+  {
+   "slug": "miss-and-leave",
+   "file": "miss-and-leave.mp3",
+   "source": "miss and leave.wav",
+   "duration": 6.22,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 50,
+   "trigger": "dot:leave"
+  },
+  {
+   "slug": "noball",
+   "file": "noball.mp3",
+   "source": "noball1.wav",
+   "duration": 2.85,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 45,
+   "trigger": "extra:noball",
+   "variants": [
+    "noball-2",
+    "noball-3"
+   ]
+  },
+  {
+   "slug": "noball-2",
+   "file": "noball-2.mp3",
+   "source": "no ball2.wav",
+   "duration": 2.48,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 45,
+   "trigger": "extra:noball",
+   "variantOf": "noball"
+  },
+  {
+   "slug": "noball-3",
+   "file": "noball-3.mp3",
+   "source": "noball3.wav",
+   "duration": 2.43,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 45,
+   "trigger": "extra:noball",
+   "variantOf": "noball"
+  },
+  {
+   "slug": "wide",
+   "file": "wide.mp3",
+   "source": "wide ball.wav",
+   "duration": 3.0,
+   "category": "ball",
+   "interruptible": true,
+   "priority": 45,
+   "trigger": "extra:wide"
+  },
+  {
+   "slug": "0-f1",
+   "file": "0-f1.mp3",
+   "source": "New folder/daniel/zero follow up -1.wav",
+   "duration": 4.61,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "dot",
+   "followUpOf": "0",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "0-f2",
+   "file": "0-f2.mp3",
+   "source": "New folder/daniel/zero follow up -2.wav",
+   "duration": 4.11,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "dot",
+   "followUpOf": "0",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "0-f3",
+   "file": "0-f3.mp3",
+   "source": "New folder/daniel/zero follow up-3.wav",
+   "duration": 3.55,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "dot",
+   "followUpOf": "0",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "1-f1",
+   "file": "1-f1.mp3",
+   "source": "New folder/daniel/one follow up-1.wav",
+   "duration": 3.83,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:1",
+   "followUpOf": "1",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "1-f2",
+   "file": "1-f2.mp3",
+   "source": "New folder/daniel/one follow up-2.wav",
+   "duration": 4.11,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:1",
+   "followUpOf": "1",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "1-f3",
+   "file": "1-f3.mp3",
+   "source": "New folder/daniel/one follow up-3.wav",
+   "duration": 4.21,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:1",
+   "followUpOf": "1",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "1-f4",
+   "file": "1-f4.mp3",
+   "source": "New folder/daniel/one follow up-4.wav",
+   "duration": 5.25,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:1",
+   "followUpOf": "1",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "2-f1",
+   "file": "2-f1.mp3",
+   "source": "New folder/daniel/two follow up-1.wav",
+   "duration": 4.05,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:2",
+   "followUpOf": "2",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "2-f2",
+   "file": "2-f2.mp3",
+   "source": "New folder/daniel/two follow up-2.wav",
+   "duration": 4.86,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:2",
+   "followUpOf": "2",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "2-f3",
+   "file": "2-f3.mp3",
+   "source": "New folder/daniel/two follow up-3.wav",
+   "duration": 4.77,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:2",
+   "followUpOf": "2",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "3-f1",
+   "file": "3-f1.mp3",
+   "source": "New folder/daniel/three follow up-1.wav",
+   "duration": 3.83,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:3",
+   "followUpOf": "3",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "3-f2",
+   "file": "3-f2.mp3",
+   "source": "New folder/daniel/three follow up-2.wav",
+   "duration": 4.85,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:3",
+   "followUpOf": "3",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "3-f3",
+   "file": "3-f3.mp3",
+   "source": "New folder/daniel/three follow up-3.wav",
+   "duration": 3.46,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:3",
+   "followUpOf": "3",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "3-f4",
+   "file": "3-f4.mp3",
+   "source": "New folder/daniel/three follow up-4.wav",
+   "duration": 5.66,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "runs:3",
+   "followUpOf": "3",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "4-f1",
+   "file": "4-f1.mp3",
+   "source": "New folder/daniel/four follow up -1.wav",
+   "duration": 3.71,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "boundary:4",
+   "followUpOf": "4",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "4-f2",
+   "file": "4-f2.mp3",
+   "source": "New folder/daniel/four follow up -2.wav",
+   "duration": 5.6,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "boundary:4",
+   "followUpOf": "4",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "4-f3",
+   "file": "4-f3.mp3",
+   "source": "New folder/daniel/four follow up -3.wav",
+   "duration": 4.02,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "boundary:4",
+   "followUpOf": "4",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "4-f4",
+   "file": "4-f4.mp3",
+   "source": "New folder/daniel/four follow up -4.wav",
+   "duration": 3.9,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "boundary:4",
+   "followUpOf": "4",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "6-f1",
+   "file": "6-f1.mp3",
+   "source": "New folder/daniel/six follow up-1.wav",
+   "duration": 4.69,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "boundary:6",
+   "followUpOf": "6",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "6-f2",
+   "file": "6-f2.mp3",
+   "source": "New folder/daniel/six follow up-2.wav",
+   "duration": 4.23,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "boundary:6",
+   "followUpOf": "6",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "6-f3",
+   "file": "6-f3.mp3",
+   "source": "New folder/daniel/six follow up-3.wav",
+   "duration": 3.38,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "boundary:6",
+   "followUpOf": "6",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "6-f4",
+   "file": "6-f4.mp3",
+   "source": "New folder/daniel/six follow up-4.wav",
+   "duration": 4.76,
+   "category": "followup",
+   "interruptible": true,
+   "priority": 48,
+   "trigger": "boundary:6",
+   "followUpOf": "6",
+   "speaker": "daniel"
+  },
+  {
+   "slug": "bowled",
+   "file": "bowled.mp3",
+   "source": "others/bowled.wav",
+   "duration": 16.24,
+   "category": "event",
+   "interruptible": false,
+   "priority": 85,
+   "trigger": "wicket:bowled"
+  },
+  {
+   "slug": "catch-high",
+   "file": "catch-high.mp3",
+   "source": "others/up in the air.wav",
+   "duration": 17.55,
+   "category": "event",
+   "interruptible": false,
+   "priority": 85,
+   "trigger": "wicket:caught:skier"
+  },
+  {
+   "slug": "catch-keeper",
+   "file": "catch-keeper.mp3",
+   "source": "others/catch.wav",
+   "duration": 16.29,
+   "category": "event",
+   "interruptible": false,
+   "priority": 85,
+   "trigger": "wicket:caught:keeper"
+  },
+  {
+   "slug": "dropped",
+   "file": "dropped.mp3",
+   "source": "others/catch drop.wav",
+   "duration": 20.84,
+   "category": "event",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "dropped"
+  },
+  {
+   "slug": "inside-edge",
+   "file": "inside-edge.mp3",
+   "source": "others/inside edge.wav",
+   "duration": 15.88,
+   "category": "event",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "edge:inside"
+  },
+  {
+   "slug": "outside-edge",
+   "file": "outside-edge.mp3",
+   "source": "others/outside side.wav",
+   "duration": 12.54,
+   "category": "event",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "edge:outside"
+  },
+  {
+   "slug": "overthrow",
+   "file": "overthrow.mp3",
+   "source": "others/overthrow.wav",
+   "duration": 15.81,
+   "category": "event",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "overthrow"
+  },
+  {
+   "slug": "runout",
+   "file": "runout.mp3",
+   "source": "others/runout 1.wav",
+   "duration": 22.34,
+   "category": "event",
+   "interruptible": false,
+   "priority": 85,
+   "trigger": "wicket:run out"
+  },
+  {
+   "slug": "stumped",
+   "file": "stumped.mp3",
+   "source": "others/stumped.wav",
+   "duration": 15.45,
+   "category": "event",
+   "interruptible": false,
+   "priority": 85,
+   "trigger": "wicket:stumped"
+  },
+  {
+   "slug": "appeal-review",
+   "file": "appeal-review.mp3",
+   "source": "others/appeal leads to third umpire for review.wav",
+   "duration": 16.56,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 88,
+   "trigger": "review:start"
+  },
+  {
+   "slug": "appeal-turned-down",
+   "file": "appeal-turned-down.mp3",
+   "source": "others/appeal leads to nowhere simply not out by empire.wav",
+   "duration": 30.85,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 88,
+   "trigger": "appeal:notOut:noReview"
+  },
+  {
+   "slug": "batter-review-out",
+   "file": "batter-review-out.mp3",
+   "source": "others 2/Batter reviews \u2014 original decision OUT, remains OUT.wav",
+   "duration": 26.56,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 88,
+   "trigger": "review:batting:upheld",
+   "cues": {
+    "pause": 1.3,
+    "decision": 14.3
+   }
+  },
+  {
+   "slug": "batter-review-overturned",
+   "file": "batter-review-overturned.mp3",
+   "source": "others 2/Batter reviews \u2014 original decision OUT, overturned to NOT OUT.wav",
+   "duration": 27.79,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 88,
+   "trigger": "review:batting:overturned",
+   "cues": {
+    "pause": 2.2,
+    "decision": 14.0
+   }
+  },
+  {
+   "slug": "decision-not-out",
+   "file": "decision-not-out.mp3",
+   "source": "others/umpire gives not out.wav",
+   "duration": 32.97,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 89,
+   "trigger": "decision:notOut"
+  },
+  {
+   "slug": "decision-out",
+   "file": "decision-out.mp3",
+   "source": "others/umpire gives out.wav",
+   "duration": 14.57,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 89,
+   "trigger": "decision:out"
+  },
+  {
+   "slug": "fielding-review-overturned",
+   "file": "fielding-review-overturned.mp3",
+   "source": "others 2/fielding team reviews and decision is overturned.wav",
+   "duration": 29.82,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 88,
+   "trigger": "review:fielding:overturned",
+   "cues": {
+    "notOut": 2.0,
+    "pause": 3.1,
+    "decision": 13.8
+   }
+  },
+  {
+   "slug": "review-declined-batting",
+   "file": "review-declined-batting.mp3",
+   "source": "others 2/batting side didnt choose to review.wav",
+   "duration": 4.6,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 88,
+   "trigger": "review:declined:batting"
+  },
+  {
+   "slug": "review-declined-fielding",
+   "file": "review-declined-fielding.mp3",
+   "source": "others 2/fielding side didnt choose to review.wav",
+   "duration": 4.88,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 88,
+   "trigger": "review:declined:fielding"
+  },
+  {
+   "slug": "review-long",
+   "file": "review-long.mp3",
+   "source": "others/third umpire taking too long.wav",
+   "duration": 20.56,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 88,
+   "trigger": "review:wait:long"
+  },
+  {
+   "slug": "review-quick",
+   "file": "review-quick.mp3",
+   "source": "others/third umpire too quick with decision.wav",
+   "duration": 13.4,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 88,
+   "trigger": "review:wait:quick"
+  },
+  {
+   "slug": "umpire-referral-out",
+   "file": "umpire-referral-out.mp3",
+   "source": "others 2/umpires reviews himself after a very huge appeal.wav",
+   "duration": 24.21,
+   "category": "decision",
+   "interruptible": false,
+   "priority": 88,
+   "trigger": "referral:out",
+   "cues": {
+    "upstairs": 2.7,
+    "decision": 15.9
+   }
+  },
+  {
+   "slug": "drinks",
+   "file": "drinks.mp3",
+   "source": "others/drinks break.wav",
+   "duration": 20.39,
+   "category": "break",
+   "interruptible": false,
+   "priority": 86,
+   "trigger": "drinks"
+  },
+  {
+   "slug": "innings-end",
+   "file": "innings-end.mp3",
+   "source": "others/end of first innings.wav",
+   "duration": 24.17,
+   "category": "break",
+   "interruptible": false,
+   "priority": 86,
+   "trigger": "inningsEnd"
+  },
+  {
+   "slug": "first-strike",
+   "file": "first-strike.mp3",
+   "source": "when he takes strike for the first time.wav",
+   "duration": 10.78,
+   "category": "pace",
+   "interruptible": true,
+   "priority": 60,
+   "trigger": "firstStrike"
+  },
+  {
+   "slug": "pace-collapse",
+   "file": "pace-collapse.mp3",
+   "source": "too many wickets falling with low score.wav",
+   "duration": 16.18,
+   "category": "pace",
+   "interruptible": true,
+   "priority": 60,
+   "trigger": "wickets:lowScore"
+  },
+  {
+   "slug": "pace-comeback",
+   "file": "pace-comeback.mp3",
+   "source": "when a team is making a comeback.wav",
+   "duration": 15.18,
+   "category": "pace",
+   "interruptible": true,
+   "priority": 60,
+   "trigger": "comeback"
+  },
+  {
+   "slug": "pace-dominates",
+   "file": "pace-dominates.mp3",
+   "source": "when a batter dominates.wav",
+   "duration": 18.54,
+   "category": "pace",
+   "interruptible": true,
+   "priority": 60,
+   "trigger": "batter:dominates"
+  },
+  {
+   "slug": "pace-fielding",
+   "file": "pace-fielding.mp3",
+   "source": "fielding is under pressure.wav",
+   "duration": 14.7,
+   "category": "pace",
+   "interruptible": true,
+   "priority": 60,
+   "trigger": "fielding:pressure"
+  },
+  {
+   "slug": "pace-high-rate",
+   "file": "pace-high-rate.mp3",
+   "source": "very high runrate.wav",
+   "duration": 18.45,
+   "category": "pace",
+   "interruptible": true,
+   "priority": 60,
+   "trigger": "rate:high"
+  },
+  {
+   "slug": "pace-partnership",
+   "file": "pace-partnership.mp3",
+   "source": "when a partnership is frustrating bowlers.wav",
+   "duration": 17.04,
+   "category": "pace",
+   "interruptible": true,
+   "priority": 60,
+   "trigger": "partnership"
+  },
+  {
+   "slug": "pace-rrr-rising",
+   "file": "pace-rrr-rising.mp3",
+   "source": "when required runrate is going up.wav",
+   "duration": 14.03,
+   "category": "pace",
+   "interruptible": true,
+   "priority": 60,
+   "trigger": "rate:requiredRising"
+  },
+  {
+   "slug": "pace-slow-rate",
+   "file": "pace-slow-rate.mp3",
+   "source": "very slow runrate.wav",
+   "duration": 17.62,
+   "category": "pace",
+   "interruptible": true,
+   "priority": 60,
+   "trigger": "rate:slow"
+  },
+  {
+   "slug": "bumrah",
+   "file": "bumrah.mp3",
+   "source": "bumrah.wav",
+   "duration": 21.74,
+   "category": "player",
+   "interruptible": false,
+   "priority": 65,
+   "trigger": "player:bowl",
+   "player": "Jasprit Bumrah"
+  },
+  {
+   "slug": "kohli-century",
+   "file": "kohli-century.mp3",
+   "source": "when kohli hits century.wav",
+   "duration": 12.4,
+   "category": "player",
+   "interruptible": false,
+   "priority": 65,
+   "trigger": "kohli:100",
+   "player": "Virat Kohli",
+   "tag": "kohli"
+  },
+  {
+   "slug": "kohli-fifty",
+   "file": "kohli-fifty.mp3",
+   "source": "when kohli scores fifty.wav",
+   "duration": 11.26,
+   "category": "player",
+   "interruptible": false,
+   "priority": 65,
+   "trigger": "kohli:50",
+   "player": "Virat Kohli",
+   "tag": "kohli"
+  },
+  {
+   "slug": "kohli-in-chase",
+   "file": "kohli-in-chase.mp3",
+   "source": "when virat comes to chase the target.wav",
+   "duration": 16.03,
+   "category": "player",
+   "interruptible": false,
+   "priority": 65,
+   "trigger": "kohli:inChase",
+   "player": "Virat Kohli",
+   "tag": "kohli"
+  },
+  {
+   "slug": "kohli-in-first",
+   "file": "kohli-in-first.mp3",
+   "source": "when virat comes to bat in first innings.wav",
+   "duration": 18.52,
+   "category": "player",
+   "interruptible": false,
+   "priority": 65,
+   "trigger": "kohli:inFirst",
+   "player": "Virat Kohli",
+   "tag": "kohli"
+  },
+  {
+   "slug": "kohli-out",
+   "file": "kohli-out.mp3",
+   "source": "when kohli goes out.wav",
+   "duration": 11.52,
+   "category": "player",
+   "interruptible": false,
+   "priority": 65,
+   "trigger": "kohli:out",
+   "player": "Virat Kohli"
+  },
+  {
+   "slug": "kohli-rhythm",
+   "file": "kohli-rhythm.mp3",
+   "source": "when kohli finds ryhthm.wav",
+   "duration": 13.64,
+   "category": "player",
+   "interruptible": false,
+   "priority": 65,
+   "trigger": "kohli:rhythm",
+   "player": "Virat Kohli",
+   "tag": "kohli"
+  },
+  {
+   "slug": "smith",
+   "file": "smith.mp3",
+   "source": "smith.wav",
+   "duration": 20.6,
+   "category": "player",
+   "interruptible": false,
+   "priority": 65,
+   "trigger": "player:bat",
+   "player": "Steve Smith"
+  },
+  {
+   "slug": "starc",
+   "file": "starc.mp3",
+   "source": "starc.wav",
+   "duration": 24.92,
+   "category": "player",
+   "interruptible": false,
+   "priority": 65,
+   "trigger": "player:bowl",
+   "player": "Mitchell Starc"
+  },
+  {
+   "slug": "virat",
+   "file": "virat.mp3",
+   "source": "virat.wav",
+   "duration": 15.15,
+   "category": "player",
+   "interruptible": false,
+   "priority": 65,
+   "trigger": "player:bat",
+   "player": "Virat Kohli",
+   "tag": "kohli"
+  },
+  {
+   "slug": "lengthy-01",
+   "file": "lengthy-01.mp3",
+   "source": "Lengthy conversation1.wav",
+   "duration": 62.7,
+   "category": "lengthy",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "quiet",
+   "moment": "a quiet spell in the middle overs"
+  },
+  {
+   "slug": "lengthy-02-chase",
+   "file": "lengthy-02-chase.mp3",
+   "source": "lengthy conversation2 - when a team a is chsaing.wav",
+   "duration": 40.41,
+   "category": "lengthy",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "chase",
+   "moment": "a team is chasing"
+  },
+  {
+   "slug": "lengthy-03-fast-bowlers",
+   "file": "lengthy-03-fast-bowlers.mp3",
+   "source": "lenghty conversation3- evolutoin of fast bowlers.wav",
+   "duration": 44.35,
+   "category": "lengthy",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "paceBowler",
+   "moment": "a fast bowler is on"
+  },
+  {
+   "slug": "lengthy-04-pressure",
+   "file": "lengthy-04-pressure.mp3",
+   "source": "lengthy conversation 4- pressure of international cricket use when fielding is changed.wav",
+   "duration": 38.7,
+   "category": "lengthy",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "fieldChanged",
+   "moment": "the field is changed"
+  },
+  {
+   "slug": "lengthy-05-modern-t20",
+   "file": "lengthy-05-modern-t20.mp3",
+   "source": "lengthy conversation5- about modern t20 when bowler channges the side to bowl.wav",
+   "duration": 40.79,
+   "category": "lengthy",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "bowlerSideChanged",
+   "moment": "the bowler changes sides"
+  },
+  {
+   "slug": "lengthy-06-cover-drive",
+   "file": "lengthy-06-cover-drive.mp3",
+   "source": "lengthy conversation6 - beautiful cover drive to childhood story.wav",
+   "duration": 49.04,
+   "category": "lengthy",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "coverDrive",
+   "moment": "a beautiful cover drive"
+  },
+  {
+   "slug": "lengthy-07-leadership",
+   "file": "lengthy-07-leadership.mp3",
+   "source": "lengthy conversation7 - when a gap left on the leg side with field change to leadership.wav",
+   "duration": 48.23,
+   "category": "lengthy",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "legGap",
+   "moment": "a field change leaves a gap on the leg side"
+  },
+  {
+   "slug": "lengthy-08-dropped",
+   "file": "lengthy-08-dropped.mp3",
+   "source": "lengthy conversation8 - From a dropped catch to the worst holiday story.wav",
+   "duration": 55.41,
+   "category": "lengthy",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "dropped",
+   "moment": "a dropped catch"
+  },
+  {
+   "slug": "lengthy-09-big-six",
+   "file": "lengthy-09-big-six.mp3",
+   "source": "lenghty conversation9 - From a big six to the changing lifestyle of cricketers.wav",
+   "duration": 52.12,
+   "category": "lengthy",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "six",
+   "moment": "a big six"
+  },
+  {
+   "slug": "lengthy-10-difficult",
+   "file": "lengthy-10-difficult.mp3",
+   "source": "lengthy conversation10-From a difficult batting situation to a disagreement about cricket.wav",
+   "duration": 48.67,
+   "category": "lengthy",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "struggle",
+   "moment": "a difficult batting situation"
+  },
+  {
+   "slug": "rare-microphone",
+   "file": "rare-microphone.mp3",
+   "source": "rare conversations -The microphone problem.wav",
+   "duration": 31.0,
+   "category": "rare",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "rare"
+  },
+  {
+   "slug": "rare-producer",
+   "file": "rare-producer.mp3",
+   "source": "rare conversations - The producer has had enough.wav",
+   "duration": 28.07,
+   "category": "rare",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "rare"
+  },
+  {
+   "slug": "rare-staff",
+   "file": "rare-staff.mp3",
+   "source": "rare conversations-Staff accidentally interrupt.wav",
+   "duration": 27.94,
+   "category": "rare",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "rare"
+  },
+  {
+   "slug": "rare-time",
+   "file": "rare-time.mp3",
+   "source": "rare conversations - A conversation about the time.wav",
+   "duration": 28.44,
+   "category": "rare",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "rare"
+  },
+  {
+   "slug": "rare-weather",
+   "file": "rare-weather.mp3",
+   "source": "rare conversations - A conversation interrupted by the weather during day matches.wav",
+   "duration": 32.34,
+   "category": "rare",
+   "interruptible": false,
+   "priority": 80,
+   "trigger": "rare",
+   "dayOnly": true
+  },
+  {
+   "slug": "over-close",
+   "file": "over-close.mp3",
+   "source": "match is over - A close, hard-fought contest.wav",
+   "duration": 23.38,
+   "category": "matchOver",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "end:close"
+  },
+  {
+   "slug": "over-defeat",
+   "file": "over-defeat.mp3",
+   "source": "match is over - A disappointing defeat.wav",
+   "duration": 29.22,
+   "category": "matchOver",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "end:defeat"
+  },
+  {
+   "slug": "over-dominant",
+   "file": "over-dominant.mp3",
+   "source": "match is over - A dominant performance.wav",
+   "duration": 22.7,
+   "category": "matchOver",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "end:dominant"
+  },
+  {
+   "slug": "over-entertaining",
+   "file": "over-entertaining.mp3",
+   "source": "match is over - An entertaining game.wav",
+   "duration": 26.98,
+   "category": "matchOver",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "end:entertaining"
+  },
+  {
+   "slug": "over-fortunes",
+   "file": "over-fortunes.mp3",
+   "source": "match is over - A game of changing fortunes.wav",
+   "duration": 32.28,
+   "category": "matchOver",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "end:fortunes"
+  },
+  {
+   "slug": "over-memorable",
+   "file": "over-memorable.mp3",
+   "source": "match is over-A memorable occasion.wav",
+   "duration": 26.01,
+   "category": "matchOver",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "end:memorable"
+  },
+  {
+   "slug": "over-team-effort",
+   "file": "over-team-effort.mp3",
+   "source": "match is over - A brilliant team effort.wav",
+   "duration": 25.06,
+   "category": "matchOver",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "end:teamEffort"
+  },
+  {
+   "slug": "over-upset",
+   "file": "over-upset.mp3",
+   "source": "match is over - An unexpected result.wav",
+   "duration": 24.99,
+   "category": "matchOver",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "end:upset"
+  }
+ ]
+}

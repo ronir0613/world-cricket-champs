@@ -44,25 +44,78 @@ export function bestGap(field, lo, hi) {
   return best;
 }
 
-export function fieldPositions(spin) {
+/* ---------- field settings ----------
+   Nine fielders besides the keeper and the bowler. Spots are named the way a
+   captain would; x: off side negative (right-handed batter), z: towards the
+   bowler's end. The 30-yard circle is a capsule round the pitch. */
+const SPOT = (id, name, x, z) => ({ id, name, x, z });
+export const FIELD_PRESETS = {
+  balanced: { label: "Balanced", spots: [SPOT("slip", "Slip", -1.9, -6.6), SPOT("point", "Point", -21, 2), SPOT("cover", "Cover", -23, 13), SPOT("midoff", "Mid-off", -9, 31), SPOT("midon", "Mid-on", 9, 31), SPOT("midwicket", "Midwicket", 22, 13), SPOT("square", "Square leg", 24, -1), SPOT("fine", "Fine leg", 15, -42), SPOT("deepmw", "Deep midwicket", 42, 40)] },
+  attacking: { label: "Attacking", spots: [SPOT("slip", "First slip", -1.9, -6.6), SPOT("slip2", "Second slip", -3.3, -6.2), SPOT("gully", "Gully", -7.5, -3.5), SPOT("point", "Point", -18, 2), SPOT("cover", "Cover", -19, 13), SPOT("midoff", "Mid-off", -8, 26), SPOT("midon", "Mid-on", 8, 26), SPOT("square", "Square leg", 18, 0), SPOT("fine", "Fine leg", 14, -40)] },
+  defensive: { label: "Defensive", spots: [SPOT("point", "Point", -22, 2), SPOT("cover", "Cover", -24, 13), SPOT("deepcover", "Deep cover", -48, 32), SPOT("longoff", "Long-off", -20, 60), SPOT("longon", "Long-on", 20, 60), SPOT("deepmw", "Deep midwicket", 47, 36), SPOT("square", "Square leg", 25, 0), SPOT("deepsq", "Deep square leg", 55, -6), SPOT("fine", "Fine leg", 17, -52)] },
+  offside: { label: "Off-side", spots: [SPOT("slip", "Slip", -1.9, -6.6), SPOT("point", "Point", -21, 2), SPOT("cover", "Cover", -23, 13), SPOT("extracover", "Extra cover", -15, 22), SPOT("midoff", "Mid-off", -9, 31), SPOT("deepcover", "Deep cover", -48, 32), SPOT("thirdman", "Third man", -30, -50), SPOT("midon", "Mid-on", 9, 31), SPOT("square", "Square leg", 22, 0)] },
+  legside: { label: "Leg-side", spots: [SPOT("slip", "Slip", -1.9, -6.6), SPOT("point", "Point", -21, 2), SPOT("midoff", "Mid-off", -9, 31), SPOT("midon", "Mid-on", 9, 31), SPOT("midwicket", "Midwicket", 20, 15), SPOT("square", "Square leg", 23, 0), SPOT("shortfine", "Short fine leg", 8, -12), SPOT("deepmw", "Deep midwicket", 45, 40), SPOT("deepsq", "Deep square leg", 55, -5)] },
+  spin: { label: "Spin", spots: [SPOT("slip", "Slip", -1.3, -1.6), SPOT("shortleg", "Short leg", 3, 2.2), SPOT("point", "Point", -18, 2), SPOT("cover", "Cover", -20, 14), SPOT("midoff", "Mid-off", -9, 28), SPOT("midon", "Mid-on", 9, 28), SPOT("midwicket", "Midwicket", 20, 13), SPOT("deepmw", "Deep midwicket", 44, 38), SPOT("fine", "Fine leg", 15, -40)] },
+  death: { label: "Death", spots: [SPOT("thirdman", "Third man", -30, -52), SPOT("deeppoint", "Deep point", -55, 5), SPOT("deepcover", "Deep cover", -48, 35), SPOT("longoff", "Long-off", -20, 62), SPOT("longon", "Long-on", 20, 62), SPOT("deepmw", "Deep midwicket", 48, 38), SPOT("deepsq", "Deep square leg", 56, -8), SPOT("fine", "Fine leg", 18, -55), SPOT("point", "Point", -21, 2)] }
+};
+export const CIRCLE_R = 27.43;
+
+/* inside the 30-yard circle (a capsule round the pitch) */
+export function insideCircle(p) {
+  const z = Math.max(0, Math.min(PITCH.length, p.z));
+  return Math.hypot(p.x, p.z - z) <= CIRCLE_R;
+}
+
+/* how many fielders may stand outside the circle in this over
+   (T20 powerplay: first 30% of overs 2, then 5; ODI: first 20% 2, to 80% 4, then 5) */
+export function circleLimit(format, overIndex, fullOvers) {
+  const k = overIndex / Math.max(1, fullOvers);
+  if (format === "ODI") return k < 0.2 ? 2 : k < 0.8 ? 4 : 5;
+  return overIndex < Math.max(1, Math.round(fullOvers * 0.3)) ? 2 : 5;
+}
+
+/* pull the deepest fielders in until the field is legal */
+export function enforceCircle(spots, limit) {
+  const out = spots.map((s) => ({ ...s }));
+  const mid = PITCH.length / 2;
+  for (;;) {
+    const outside = out.filter((s) => !insideCircle(s)).sort((a, b) => Math.hypot(b.x, b.z - mid) - Math.hypot(a.x, a.z - mid));
+    if (outside.length <= limit) return out;
+    const s = outside[0];
+    const z = Math.max(0, Math.min(PITCH.length, s.z));
+    const len = Math.hypot(s.x, s.z - z) || 1;
+    s.x = s.x / len * (CIRCLE_R - 3);
+    s.z = z + (s.z - z) / len * (CIRCLE_R - 3);
+  }
+}
+
+/* a gap on the leg side: one fielder or none deep on the leg side */
+export function legGap(spots) {
+  return spots.filter((s) => s.x > 6 && Math.hypot(s.x, s.z - PITCH.length / 2) > 30).length <= 1;
+}
+
+/* keeper and bowler round any nine spots */
+export function withKeeperAndBowler(spots, spin) {
   return [
     { id: "keeper", name: "Wicketkeeper", role: "keeper", x: 0.15, z: spin ? -1.1 : -6.2 },
-    { id: "slip", name: "Slip", role: "fielder", x: spin ? -1.3 : -1.9, z: spin ? -1.6 : -6.6 },
-    { id: "point", name: "Point", role: "fielder", x: -21, z: 2 },
-    { id: "cover", name: "Cover", role: "fielder", x: -23, z: 13 },
-    { id: "midoff", name: "Mid-off", role: "fielder", x: -9, z: 31 },
-    { id: "midon", name: "Mid-on", role: "fielder", x: 9, z: 31 },
-    { id: "midwicket", name: "Midwicket", role: "fielder", x: 22, z: 13 },
-    { id: "square", name: "Square leg", role: "fielder", x: 24, z: -1 },
-    { id: "fine", name: "Fine leg", role: "fielder", x: 15, z: -42 },
-    { id: "deep", name: "Deep midwicket", role: "fielder", x: 42, z: 40 },
+    ...spots.map((s) => ({ ...s, role: "fielder" })),
     { id: "bowler", name: "Bowler", role: "bowler", x: -0.8, z: PITCH.length - 1.6 }
   ];
+}
+
+export function fieldPositions(spin, preset = spin ? "spin" : "balanced") {
+  return withKeeperAndBowler((FIELD_PRESETS[preset] || FIELD_PRESETS.balanced).spots, spin);
 }
 
 /* When a fielder starting at f could stand at p. */
 function reachTime(f, p) {
   return REACT + Math.hypot(p.x - f.x, p.z - f.z) / FIELDER_SPEED;
+}
+/* running to take a catch is slower: the fielder has to read the ball off the bat
+   and keep his eyes on it; he has his hands to it about a metre from his body */
+const CATCH_REACT = 0.5, CATCH_SPEED = 5.4, HANDS = 1.0;
+function catchTime(f, p) {
+  return CATCH_REACT + Math.max(0, Math.hypot(p.x - f.x, p.z - f.z) - HANDS) / CATCH_SPEED;
 }
 
 /* Play a hit ball out against the field.
@@ -76,6 +129,7 @@ export function playOut(flight, field, rng, skill = 0.5) {
   const landT = flight.firstLanding ? flight.firstLanding.t : 0;
   const ropeT = flight.overRope ? flight.overRope.t : Infinity;
   let lastT = -1, dropped = null;
+  const shortOf = new Set();      /* fielders who ran and didn't get there */
   for (const s of samples) {
     if (s.t - lastT < 1 / 60 && s !== samples[samples.length - 1]) continue;
     lastT = s.t;
@@ -85,16 +139,21 @@ export function playOut(flight, field, rng, skill = 0.5) {
     for (let i = 0; i < field.length; i++) {
       const f = field[i];
       if (dropped && dropped.fielder === i && s.t < dropped.t + 0.9) continue;
+      if (inAir && shortOf.has(i)) continue;
       const need = reachTime(f, s);
       const slack = s.t - need;
       if (inAir) {
-        /* catchable between the knees and an outstretched hand; a late dive helps */
-        if (s.y > 0.15 && s.y < 2.7 && slack > -0.18 && !dropped) {
-          const dive = slack < 0.1;
-          const run = Math.hypot(s.x - f.x, s.z - f.z);
-          let p = 0.9 + skill * 0.06 - run * 0.01 - (dive ? 0.3 : 0) - (s.y < 0.4 || s.y > 2.3 ? 0.12 : 0);
+        /* catchable between the knees and an outstretched hand, only by a fielder
+           who can get there; the further he runs (or dives) the harder it is */
+        const slackC = s.t - catchTime(f, s);
+        if (s.y > 0.2 && s.y < 2.4 && slackC > -0.12 && !dropped) {
+          const dive = slackC < 0.08;
+          const run = Math.max(0, Math.hypot(s.x - f.x, s.z - f.z) - HANDS);
+          let p = 0.9 + skill * 0.05 - run * 0.03 - (dive ? 0.3 : 0) - (s.y < 0.45 || s.y > 2.2 ? 0.1 : 0);
           if (f.role === "keeper") p += 0.04;
-          if (rng() < Math.max(0.15, p)) return { kind: "caught", t: s.t, fielder: i, at: { x: s.x, y: s.y, z: s.z }, dive };
+          if (rng() < Math.max(0.04, p)) return { kind: "caught", t: s.t, fielder: i, at: { x: s.x, y: s.y, z: s.z }, dive };
+          /* a long chase or a dive that comes up short is not a drop: it lands safe */
+          if (dive || run > 6) { shortOf.add(i); continue; }
           dropped = { fielder: i, t: s.t };
           continue;
         }
@@ -105,7 +164,7 @@ export function playOut(flight, field, rng, skill = 0.5) {
         if (speed > 15 && Math.hypot(s.x - f.x, s.z - f.z) > 2.4 + slack * 3) continue;
         const fumble = rng() < Math.max(0.02, 0.1 - skill * 0.06) + (speed > 24 ? 0.12 : 0);
         if (fumble && dist < PITCH.boundary - 6 && speed > 24) continue;    /* misfield: through him */
-        return fielded(i, s, need, fumble ? 0.8 : 0, !!dropped);
+        return fielded(i, s, need, fumble ? 0.8 : 0, dropped);
       }
     }
   }
@@ -113,12 +172,13 @@ export function playOut(flight, field, rng, skill = 0.5) {
   const end = samples[samples.length - 1];
   let best = 0, bestT = Infinity;
   field.forEach((f, i) => { const t = reachTime(f, end); if (t < bestT) { bestT = t; best = i; } });
-  return fielded(best, end, bestT, 0, !!dropped, Math.max(end.t, bestT));
+  return fielded(best, end, bestT, 0, dropped, Math.max(end.t, bestT));
 
   function fielded(i, s, need, fumble, wasDropped, at = s.t) {
     const arrive = need;
     const collect = Math.max(at, arrive) + fumble;
-    return { kind: "fielded", t: s.t, fielder: i, at: { x: s.x, y: Math.min(s.y, 0.6), z: s.z }, arrive, collect, release: collect + PICKUP, fumble: fumble > 0, dropped: wasDropped };
+    return { kind: "fielded", t: s.t, fielder: i, at: { x: s.x, y: Math.min(s.y, 0.6), z: s.z }, arrive, collect, release: collect + PICKUP, fumble: fumble > 0,
+      dropped: !!wasDropped, dropT: wasDropped ? wasDropped.t : null, dropper: wasDropped ? wasDropped.fielder : null };
   }
 }
 

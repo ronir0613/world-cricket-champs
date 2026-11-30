@@ -1,6 +1,35 @@
 Sound effects
 
+Cut from the recordings in sounds-src/ by tools/sfx.py (Freesound HQ previews,
+mono, trimmed and normalised).
+
+assets/sfx/bat_willow.mp3
+  "CricketBall Hitting Bat.wav" by DanielRousseau - CC BY-NC 3.0
+  https://freesound.org/people/DanielRousseau/sounds/366780/
+  NON-COMMERCIAL: replace this sound before the game is sold or monetised.
+
+CC0 (public domain, no credit required; credited anyway):
+assets/sfx/crowd_bed.mp3 (a levelled, whistle-free minute, stereo)
+  "noise#01.aif" (Feyenoord stadium crowd, mixed for TV) by huubjeroen - https://freesound.org/people/huubjeroen/sounds/39733/
+assets/sfx/crowd_roar.mp3
+  "goalloop.wav" by huubjeroen - https://freesound.org/people/huubjeroen/sounds/113698/
+assets/sfx/crowd_cheer.mp3
+  "Crowd Cheer" by FoolBoyMedia - https://freesound.org/people/FoolBoyMedia/sounds/397434/
+assets/sfx/crowd_ooh.mp3
+  "Crowd yelling huuuuu (60k persons) during a soccer game in Brazil" by felix.blume - https://freesound.org/people/felix.blume/sounds/612131/
+assets/sfx/crowd_groan.mp3
+  "CRWDReac_Crowd Sigh In Disappointment" by ShangusBurger - https://freesound.org/people/ShangusBurger/sounds/764324/
+assets/sfx/step_1.mp3 - step_4.mp3
+  "Panicked Running Footsteps on Grass" by sillygrizzlies - https://freesound.org/people/sillygrizzlies/sounds/635052/
+assets/sfx/crowd_wicket.mp3
+  "19 Football Crowd - Reaction To Goal.flac" by D.jones - https://freesound.org/people/D.jones/sounds/528799/
+assets/sfx/bat_edge.mp3
+  "Cricket ball bouncing on a bat.wav" by GH0STY_XD - https://freesound.org/people/GH0STY_XD/sounds/594342/
+assets/sfx/wood_knock.mp3 (layered in the game for the stumps)
+  "found woodstick 2.wav" by apinasaundi - https://freesound.org/people/apinasaundi/sounds/405723/
+
+Older sounds, still used under the new ones:
 assets/sfx/bat_hit.mp3 (trimmed, normalised)
   "Willow Bat Knock" by BudgetPixel - CC BY 4.0 - https://budgetpixel.com/sfx/willow-bat-knock-3da2a28b
-assets/sfx/crowd_ambience.mp3, cheer_big.mp3, cheer_small.mp3 (excerpts, mono, normalised)
+assets/sfx/crowd_ambience.mp3, cheer_big.mp3, cheer_small.mp3 (excerpts, mono, normalised; fallbacks)
   "Free Crowd Cheering Sounds" by Gregor Quendel - CC BY 4.0 - https://gregor-quendel.itch.io/free-crowd-cheering-sounds

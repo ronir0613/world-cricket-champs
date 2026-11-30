@@ -25,8 +25,8 @@ import cricket_lib as L
 import clips as C
 
 PROJECT = os.path.normpath(os.path.join(HERE, "..", ".."))
-OUT = os.path.join(PROJECT, "assets", "players", "rig")
-PROPS = os.path.join(PROJECT, "assets", "props")
+OUT = os.environ.get("OUT", os.path.join(PROJECT, "assets", "players", "rig"))
+PROPS = os.environ.get("PROPS", os.path.join(PROJECT, "assets", "props"))
 WORK = os.environ.get("WORK", r"E:\blender")
 PREV = os.path.join(WORK, "previews")
 for d in (OUT, PROPS, WORK, PREV, os.path.join(PREV, "_tmp")):
