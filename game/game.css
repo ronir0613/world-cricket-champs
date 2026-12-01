@@ -527,9 +527,30 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 .m-cine h2 small, .m-toss h2 small { color: #c9d6ef; font-size: .55em; }
 .m-toss h2 small { color: var(--g-muted); }
 .m-cine .g-btn { min-height: 40px; color: #fff; border-color: rgba(255, 255, 255, .6); background: transparent; }
-.m-coin-row { display: flex; justify-content: center; margin: 14px 0 4px; }
-.m-toss-status { min-height: 2.6em; text-align: center; }
-.m-toss .g-actions { justify-content: center; }
+/* the toss: a lower bar under the 3D toss in the middle */
+.m-toss {
+  position: absolute;
+  left: 50%;
+  bottom: max(40px, calc(env(safe-area-inset-bottom) + 24px));
+  z-index: 20;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(620px, calc(100vw - 32px));
+  padding: 14px 24px 16px;
+  color: #fff;
+  background: rgba(12, 37, 88, .9);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .35);
+  text-align: center;
+  transform: translateX(-50%);
+  animation: g-fade .5s ease both;
+}
+.m-toss[hidden] { display: none; }
+.m-toss .g-kicker { margin: 0; color: #7fe0b0; }
+.m-toss-status { margin: 0; font-family: var(--g-display); font-size: 1.375rem; font-weight: 800; line-height: 1.2; text-transform: uppercase; }
+.m-toss .m-pitch { margin: 0; color: #c9d6ef; font-size: .875rem; }
+.m-toss .g-actions { justify-content: center; margin-top: 4px; }
+.m-toss .g-actions[hidden] { display: none; }
 .m-root[data-stage="pre"] .g-scorebug, .m-root[data-stage="pre"] .g-hints, .m-root[data-stage="pre"] .g-pause-btn, .m-root[data-stage="pre"] .g-touch { display: none; }
 /* striker and bowler under the scorebug */
 .m-players {

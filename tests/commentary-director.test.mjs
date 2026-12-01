@@ -72,7 +72,8 @@ function setup({ seed = 1, matchInfo = {}, memory = memoryStore(), events = crea
 
 /* ---- the catalogue ---- */
 test("catalogue: every recording, categorised, with its MP3", () => {
-  assert.equal(catalog.clips.length, 145);
+  assert.equal(catalog.clips.length, 155);
+  assert.equal(catalog.clips.filter((c) => c.category === "toss").length, 10);
   const count = (cat) => catalog.clips.filter((c) => c.category === cat).length;
   assert.deepEqual([count("intro"), count("matchOver"), count("pace"), count("player"), count("lengthy"), count("rare")], [5, 8, 9, 10, 10, 5]);
   assert.deepEqual([count("ball"), count("followup"), count("event"), count("decision"), count("break")], [53, 22, 9, 12, 2]);

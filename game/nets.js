@@ -129,7 +129,7 @@ export function makeAudio(settings) {
     /* the bed swells with the reaction, then settles */
     if (ambience) {
       const lift = { six: 1.9, four: 1.45, wicket: 1.25, milestone: 1.4 }[kind] || 1.1;
-      const g = ambience.gain.gain, t = a.currentTime, base = ambience.level;
+      const g = ambience.gain.gain, t = a.currentTime, base = ambience.level * (ambience.mult || 1);
       g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
       g.linearRampToValueAtTime(base * lift, t + 0.4); g.linearRampToValueAtTime(base, t + 5);
     }
@@ -172,6 +172,14 @@ export function makeAudio(settings) {
       play(steps[strides % steps.length], spin ? 0.25 : 0.32, 0.85, seconds - 0.02, lp);
     },
     cheer(big) { crowd(big ? "six" : "four"); },
+    /* hold the crowd bed at mult x its level (the teams walking out), ramping over seconds */
+    swell(mult = 1, seconds = 2) {
+      const a = ensure(); if (!a || !ambience) return;
+      const g = ambience.gain.gain, t = a.currentTime;
+      ambience.mult = mult;
+      g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(ambience.level * mult, t + seconds);
+    },
     crowd,
     tick() { tone(880, 0.05, 0.08); },
     startAmbience() {

@@ -52,6 +52,7 @@ OVER = dict(category="matchOver", interruptible=False, priority=90)
 EVENT = dict(category="event", interruptible=False, priority=85)
 DECISION = dict(category="decision", interruptible=False, priority=88)
 BREAK = dict(category="break", interruptible=False, priority=86)
+TOSS = dict(category="toss", interruptible=False, priority=90)
 CLIPS = [
     # ball calls
     (r"^miss and leave$", "miss-and-leave", dict(BALL, trigger="dot:leave")),
@@ -101,6 +102,18 @@ CLIPS = [
     (r"^match intro - afternoon$", "match-intro-afternoon", dict(INTRO, trigger="intro:afternoon")),
     (r"^match intro - evening$", "match-intro-evening", dict(INTRO, trigger="intro:evening")),
     (r"^match intro - night$", "match-intro-night", dict(INTRO, trigger="intro:night")),
+    # the toss (commentary/others 2), from the user's side: the lead-in by time of
+    # day, the call as the coin goes up, then who won and what they chose
+    (r"^toss ?- ?morning$", "toss-morning", dict(TOSS, trigger="toss:morning")),
+    (r"^toss ?- ?afternoon$", "toss-afternoon", dict(TOSS, trigger="toss:afternoon")),
+    (r"^toss ?- ?evening$", "toss-evening", dict(TOSS, trigger="toss:evening")),
+    (r"^toss ?- ?night$", "toss-night", dict(TOSS, trigger="toss:night")),
+    (r"^heads is the call$", "toss-call-heads", dict(TOSS, trigger="toss:call:heads")),
+    (r"^tails is the call$", "toss-call-tails", dict(TOSS, trigger="toss:call:tails")),
+    (r"^won and choose to bat$", "toss-won-bat", dict(TOSS, trigger="toss:won:bat")),
+    (r"^won and choose to bowl$", "toss-won-bowl", dict(TOSS, trigger="toss:won:bowl")),
+    (r"^lost and opponent choose to bat$", "toss-lost-bat", dict(TOSS, trigger="toss:lost:bat")),
+    (r"^lost and opponent choose to bowl$", "toss-lost-bowl", dict(TOSS, trigger="toss:lost:bowl")),
     # match over
     (r"brilliant team effort", "over-team-effort", dict(OVER, trigger="end:teamEffort")),
     (r"close, hard-fought", "over-close", dict(OVER, trigger="end:close")),
@@ -273,7 +286,7 @@ def main():
         for f in ups:
             if f not in clips:
                 sys.exit(f"follow-up '{f}' for '{slug}' has no recording")
-    order = ["intro", "ball", "followup", "event", "decision", "break", "pace", "player", "lengthy", "rare", "matchOver", "unknown"]
+    order = ["intro", "toss", "ball", "followup", "event", "decision", "break", "pace", "player", "lengthy", "rare", "matchOver", "unknown"]
     listed = sorted(clips.values(), key=lambda c: (order.index(c["category"]), c["slug"]))
     with open(os.path.join(OUT, "catalog.json"), "w", encoding="utf-8") as f:
         json.dump({"version": 1, "clips": listed}, f, indent=1)
