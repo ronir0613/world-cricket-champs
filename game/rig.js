@@ -18,6 +18,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const RIG = new URL("../assets/players/rig/", import.meta.url).href;
 const PROPS = new URL("../assets/props/", import.meta.url).href;
 const loader = new GLTFLoader();
+/* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
+const ASSET_V = "?v=4";
 
 export const KITS = {
   blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#14213d", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },
@@ -34,13 +36,13 @@ export function loadRig(groups = ["batting", "bowling", "fielding", "umpire"]) {
   if (shared) return shared;
   shared = (async () => {
     const [manifest, charBuf, ...packs] = await Promise.all([
-      fetch(RIG + "clips.json").then((r) => r.json()),
-      fetch(RIG + "character.glb").then((r) => r.arrayBuffer()),
-      ...groups.map((g) => loader.loadAsync(RIG + `anim_${g}.glb`))
+      fetch(RIG + "clips.json" + ASSET_V).then((r) => r.json()),
+      fetch(RIG + "character.glb" + ASSET_V).then((r) => r.arrayBuffer()),
+      ...groups.map((g) => loader.loadAsync(RIG + `anim_${g}.glb` + ASSET_V))
     ]);
     const clips = {};
     for (const pack of packs) for (const clip of pack.animations) clips[clip.name] = clip;
-    const [bat, ball, stumps, bails] = await Promise.all(["bat", "ball", "stumps", "bails"].map((n) => loader.loadAsync(PROPS + n + ".glb")));
+    const [bat, ball, stumps, bails] = await Promise.all(["bat", "ball", "stumps", "bails"].map((n) => loader.loadAsync(PROPS + n + ".glb" + ASSET_V)));
     const props = { bat: bat.scene, ball: ball.scene, stumps: stumps.scene, bails: bails.scene };
     return { manifest, charBuf, clips, props, createPlayer, kitTexture: (kit) => paletteTexture(manifest, kit) };
   })();

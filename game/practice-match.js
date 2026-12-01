@@ -16,8 +16,8 @@ import * as THREE from "three";
 import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, mirrorPlan } from "./ball.js?v=8";
 import { pickShot, shotSuit, shotGuide } from "./shots.js?v=1";
 import { buildWorld, buildBall } from "./world.js?v=18";
-import { loadRig } from "./rig.js?v=2";
-import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js?v=7";
+import { loadRig } from "./rig.js?v=4";
+import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js?v=8";
 import { strokeFor, BATTER_SPOT, KITS } from "./figure.js?v=5";
 import { makeAudio, el, readSettings } from "./nets.js?v=30";
 import { ENDS, RUN_TIME, RUN_DELAY, fieldPositions, playOut, ballAtEnd, runnerZ, outOfGround, chooseRuns, throwEnd, bestGap,

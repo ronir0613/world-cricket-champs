@@ -837,7 +837,7 @@ def build_head(target_tris=2000):
     decimate(obj, target_tris)
     # even out the triangles the decimation leaves (they shaded as blotches)
     m = obj.modifiers.new("relax", 'LAPLACIANSMOOTH')
-    m.lambda_factor, m.iterations, m.use_volume_preserve = 0.5, 3, True
+    m.lambda_factor, m.iterations, m.use_volume_preserve = 0.5, 5, True
     apply_mod(obj, m)
     contour_cut(obj, lambda co: co.z - hairline(co))
     set_regions(obj, [R["hair"] if poly.center.z > hairline(poly.center) else R["skin"] for poly in obj.data.polygons])
@@ -925,6 +925,9 @@ def build_hair_pieces(head):
                                  lambda co, n, b: 0.001 if b else 0.0032)
     out["beard_full"] = _shell(head, "beard_full", lambda c, r: r == R["skin"] and _beard_zone(c, True),
                                lambda co, n, b: 0.001 if b else 0.0022 + 0.0045 * smooth(1.62 - co.z, 0.0, 0.03))
+    # every player wears one of these, so the scalp under it is skin: the hairline
+    # is the hair piece's smoothed edge, not the staircase of painted triangles
+    set_regions(head, [R["skin"]] * len(head.data.polygons))
     return out
 
 
@@ -1395,17 +1398,58 @@ def build_gloves(arm, style="bat"):
     return join(out, "keeper_gloves" if keeper else "bat_gloves")
 
 
+# share of its triangles the head keeps at each LOD (the body gives up the rest)
+HEAD_LOD = [1.0, 0.55, 0.2]
+
+
+def _decimate(o, ratio):
+    if ratio < 1.0 and len(o.data.polygons):
+        m = o.modifiers.new("dec", 'DECIMATE')
+        m.ratio = ratio
+        apply_mod(o, m)
+
+
+def _split_head(o):
+    """Two copies of o: the faces carried wholly by the head bone, and the rest."""
+    g = o.vertex_groups.get("head")
+    parts = []
+    for keep_head in (True, False):
+        c = o.copy()
+        c.data = o.data.copy()
+        coll().objects.link(c)
+        bm = bmesh.new()
+        bm.from_mesh(c.data)
+        dl = bm.verts.layers.deform.active
+        is_head = lambda f: all(v[dl].get(g.index, 0.0) >= 0.5 for v in f.verts)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if is_head(f) != keep_head], context='FACES')
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        bm.to_mesh(c.data)
+        bm.free()
+        parts.append(c)
+    return parts
+
+
 def make_lods(obj, ratios, keep_source=False):
     lods = []
     for i, ratio in enumerate(ratios):
-        o = obj.copy()
-        o.data = obj.data.copy()
-        o.name = o.data.name = "%s_LOD%d" % (obj.name, i)
-        coll().objects.link(o)
-        if ratio < 1.0:
-            m = o.modifiers.new("dec", 'DECIMATE')
-            m.ratio = ratio
-            apply_mod(o, m)
+        name = "%s_LOD%d" % (obj.name, i)
+        if ratio < 1.0 and obj.vertex_groups.get("head"):
+            # the face is what people look at: the head (eyes, brows, mouth) keeps
+            # far more of its triangles, the shirt and trousers give up the rest,
+            # and the LOD's total stays on budget
+            head, rest = _split_head(obj)
+            total = tris(obj) * ratio
+            hr = HEAD_LOD[min(i, len(HEAD_LOD) - 1)]
+            keep = tris(head) * hr
+            _decimate(head, hr)
+            _decimate(rest, max(0.04, (total - keep) / max(1, tris(rest))))
+            o = join([rest, head], name)
+        else:
+            o = obj.copy()
+            o.data = obj.data.copy()
+            o.name = o.data.name = name
+            coll().objects.link(o)
+            _decimate(o, ratio)
         lods.append(o)
     if not keep_source:
         bpy.data.objects.remove(obj)
