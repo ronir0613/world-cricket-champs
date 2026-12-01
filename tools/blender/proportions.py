@@ -18,8 +18,8 @@ Z = dict(
     head_top=1.800,
     eyes=1.690,                  # half way down the head
     chin=1.560,                  # 1 head
-    neck_base=1.470,             # top of the sternum, between the collarbones
-    shoulder=1.450,              # shoulder joint centre
+    neck_base=1.485,             # top of the sternum, between the collarbones
+    shoulder=1.465,              # shoulder joint centre (an athlete's squared shoulders)
     chest=1.320,                 # nipple line, 2 heads
     elbow=1.120,                 # arms hanging
     waist=1.080,                 # navel, 3 heads; narrowest point of the torso
@@ -35,7 +35,7 @@ Z = dict(
 # ---------------------------------------------------------------- half widths (x)
 X = dict(
     shoulder=0.176,              # shoulder joint centre
-    deltoid=0.235,               # outside of the shoulders: 0.47 m, just under 2 heads
+    deltoid=0.242,               # outside of the shoulders: 0.48 m, 2 heads (athletic)
     chest=0.170,
     waist=0.140,
     hips=0.175,                  # outside of the hips: 1.45 heads, narrower than the shoulders
@@ -58,10 +58,10 @@ LEN = dict(
 
 # ---------------------------------------------------------------- girths (radii)
 # (side-to-side, front-to-back); limbs list them from the top joint down as (t, rx, ry)
-NECK_R = (0.056, 0.058)
-UPPER_ARM = [(0.0, 0.056, 0.058), (0.35, 0.050, 0.056), (0.75, 0.044, 0.046), (1.0, 0.041, 0.040)]
-FOREARM = [(0.0, 0.042, 0.040), (0.22, 0.046, 0.042), (0.65, 0.036, 0.030), (1.0, 0.031, 0.021)]
-THIGH = [(0.0, 0.092, 0.094), (0.30, 0.086, 0.090), (0.75, 0.066, 0.068), (1.0, 0.055, 0.056)]
+NECK_R = (0.064, 0.064)
+UPPER_ARM = [(0.0, 0.060, 0.062), (0.35, 0.054, 0.060), (0.75, 0.047, 0.049), (1.0, 0.043, 0.042)]
+FOREARM = [(0.0, 0.045, 0.043), (0.22, 0.049, 0.045), (0.65, 0.038, 0.032), (1.0, 0.032, 0.022)]
+THIGH = [(0.0, 0.094, 0.096), (0.30, 0.088, 0.092), (0.75, 0.066, 0.068), (1.0, 0.055, 0.056)]
 SHIN = [(0.0, 0.052, 0.052), (0.30, 0.054, 0.062), (0.65, 0.043, 0.046), (1.0, 0.035, 0.036)]
 
 # torso as superellipse sections, bottom to top: (z, half width, half depth, forward offset)
@@ -74,9 +74,9 @@ TORSO = [
     (1.150, 0.150, 0.099, -0.004),
     (1.230, 0.164, 0.108, -0.008),
     (1.320, X["chest"], 0.114, -0.010),
-    (1.390, 0.172, 0.106, -0.004),
-    (1.440, 0.150, 0.086, 0.006),
-    (1.475, 0.075, 0.062, 0.010),
+    (1.395, 0.174, 0.108, -0.004),
+    (1.452, 0.154, 0.088, 0.006),
+    (1.490, 0.078, 0.064, 0.010),
 ]
 
 # arms rest 45 degrees down (A-pose) so the shoulders deform evenly both ways
@@ -97,7 +97,7 @@ HAND_GAP = 0.092                 # top-hand grip to bottom-hand grip, gloves tou
 def joints():
     """Skeleton joint positions for the rest pose."""
     import math
-    J = {"pelvis": (0, 0, Z["hip"]), "spine": (0, 0, 1.05), "chest": (0, 0, 1.22), "chest_top": (0, 0, 1.44),
+    J = {"pelvis": (0, 0, Z["hip"]), "spine": (0, 0, 1.05), "chest": (0, 0, 1.22), "chest_top": (0, 0, 1.455),
          "neck": (0, 0.006, Z["neck_base"] - 0.01), "head": (0, 0.006, Z["chin"] + 0.015), "head_top": (0, 0, Z["head_top"])}
     c, s = math.cos(math.radians(ARM_DROP)), math.sin(math.radians(ARM_DROP))
     for S, sx in (("L", 1), ("R", -1)):
