@@ -1,6 +1,6 @@
 /* Offline support. Network first, so updates always show when online;
    the cache is only used when the network is unavailable. */
-const CACHE = "wcc-v39";
+const CACHE = "wcc-v40";
 const CORE = [
   "./",
   "index.html",
@@ -101,7 +101,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE && key !== "wcc-commentary").map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });

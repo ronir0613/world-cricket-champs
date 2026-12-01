@@ -24,7 +24,7 @@ import { ENDS, RUN_TIME, RUN_DELAY, fieldPositions, playOut, ballAtEnd, runnerZ,
   FIELD_PRESETS, enforceCircle, circleLimit, legGap, withKeeperAndBowler } from "./fielding.js?v=7";
 import { createFieldMap } from "./field-map.js?v=2";
 import { createMatch, dismissalText } from "./match-rules.js?v=3";
-import { createCommentary } from "./commentary.js?v=6";
+import { createCommentary } from "./commentary.js?v=7";
 import { SQUADS, shortName, batHand, bowlArm } from "./squads.js?v=3";
 import { createDirector } from "./match-director.js?v=4";
 import { matchClock, periodOf, formatClock } from "./match-clock.js?v=1";
