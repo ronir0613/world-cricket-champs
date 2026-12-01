@@ -32,8 +32,12 @@ PREV = os.path.join(WORK, "previews")
 for d in (OUT, PROPS, WORK, PREV, os.path.join(PREV, "_tmp")):
     os.makedirs(d, exist_ok=True)
 LOD_RATIOS = [1.0, 0.4, 0.14]
-OUTFITS = {"batter": ["body", "helmet", "bat_pads", "bat_gloves"], "bowler": ["body", "hands"], "fielder": ["body", "hands", "cap"],
+OUTFITS = {"batter": ["body", "helmet", "bat_pads", "bat_gloves"], "bowler": ["body", "hands"], "fielder": ["body", "hands"],
            "keeper": ["body", "helmet", "keeper_pads", "keeper_gloves"], "umpire": ["body", "hands", "umpire_hat"]}
+# worn or not per player (game/rig.js setLook): the cap, one hairstyle, a beard
+ACCESSORIES = ["cap", "hair_crop", "hair_quiff", "hair_swept", "hair_curly", "beard_goatee", "beard_full"]
+# what the previews show for each outfit on top of its pieces
+PREVIEW_EXTRA = {"fielder": ["cap", "hair_crop"], "bowler": ["hair_quiff"], "batter": ["hair_crop"], "keeper": ["hair_crop"], "umpire": ["hair_crop"]}
 summary = {}
 
 # ---------------------------------------------------------------- character
@@ -43,6 +47,7 @@ arm = L.build_armature()
 pieces = {"body": L.build_body(arm), "hands": L.build_hands(arm), "helmet": L.build_helmet(), "cap": L.build_cap(), "umpire_hat": L.build_umpire_hat(),
           "bat_pads": L.build_pads("bat"), "keeper_pads": L.build_pads("keeper"),
           "bat_gloves": L.build_gloves(arm, "bat"), "keeper_gloves": L.build_gloves(arm, "keeper")}
+pieces.update(L.HAIR_PIECES)
 lods = {}
 for name, obj in pieces.items():
     if name != "body":
@@ -101,7 +106,7 @@ if not os.environ.get("NO_RENDER"):
     for c in clips:
         for name, objs in lods.items():
             for i, o in enumerate(objs):
-                o.hide_render = not (i == 0 and name in OUTFITS[c.outfit])
+                o.hide_render = not (i == 0 and (name in OUTFITS[c.outfit] or name in PREVIEW_EXTRA.get(c.outfit, [])))
         bat_view.hide_render = c.group != "batting"
         arm.animation_data.action = actions[c.name]
         ev = list(c.events.values())
@@ -141,6 +146,7 @@ for g in sorted({c.group for c in clips}):
 manifest = {
     "fps": L.FPS,
     "outfits": OUTFITS,
+    "accessories": ACCESSORIES,
     "lods": "each piece is <piece>_LOD0/1/2; merge one outfit's meshes per LOD into one SkinnedMesh",
     "palette": {"size": [L.GX * L.CELL, L.GY * L.CELL], "cell": L.CELL, "columns": L.GX, "regions": L.REGIONS,
                 "note": "cell i sits at column i % 8, row floor(i / 8) counted from the bottom of the image"},

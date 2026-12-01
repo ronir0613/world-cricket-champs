@@ -26,15 +26,61 @@ function noise(ctx, w, h, amount, alpha) {
   }
 }
 
-/* Outfield: mown stripes, light grain. */
-function grassTexture() {
-  return canvasTexture(1024, 1024, (ctx, w, h) => {
-    const stripes = 16;
-    for (let i = 0; i < stripes; i++) {
-      ctx.fillStyle = i % 2 ? "#3f8a3a" : "#4a9a42";
-      ctx.fillRect(0, (i * h) / stripes, w, h / stripes + 1);
+/* The whole ground as one picture over the outfield disc (radius R, centred on
+   the origin; the strip runs along z from -1.5 to 21.62). A cricket ground, not
+   a football pitch: the mower runs end to end, so the bands run along the
+   pitch, soft-edged and close in tone; the square round the strip is cut finer
+   and a touch paler; the run-ups are worn; the fielding circle is a dashed
+   white line 30 yards from each set of stumps. */
+function groundTexture(R) {
+  const S = 2048;
+  return canvasTexture(S, S, (ctx, w, h) => {
+    const ppm = w / (2 * R);
+    const px = (x) => (x + R) * ppm, py = (z) => (z + R) * ppm;
+    ctx.fillStyle = "#46913d"; ctx.fillRect(0, 0, w, h);
+    /* mowing bands, 4.6 m wide, along the pitch; each band shades a little
+       across its width, as the grass lies one way then the other */
+    const band = 4.6 * ppm;
+    for (let i = 0, x0 = px(-1.525 - 4.6 * 30); x0 < w; i++, x0 += band) {
+      const g = ctx.createLinearGradient(x0, 0, x0 + band, 0);
+      const [a, b] = i % 2 ? ["#4f9c44", "#4a963f"] : ["#3f8538", "#43893a"];
+      g.addColorStop(0, a); g.addColorStop(0.5, b); g.addColorStop(1, a);
+      ctx.fillStyle = g; ctx.fillRect(x0, 0, band + 1, h);
     }
-    noise(ctx, w, h, 60000, 0.08);
+    /* the square: finer bands across it, a shade paler and drier */
+    const sq = { x0: -12, x1: 12, z0: -8, z1: 28 };
+    ctx.save();
+    ctx.beginPath(); ctx.rect(px(sq.x0), py(sq.z0), (sq.x1 - sq.x0) * ppm, (sq.z1 - sq.z0) * ppm); ctx.clip();
+    for (let i = 0, x = sq.x0; x < sq.x1; i++, x += 3.05) {
+      ctx.fillStyle = i % 2 ? "#5aa24c" : "#529a46";
+      ctx.fillRect(px(x), py(sq.z0), 3.05 * ppm + 1, (sq.z1 - sq.z0) * ppm);
+    }
+    ctx.restore();
+    /* worn patches: the bowlers' run-ups and the ends of the strip */
+    /* soft ovals, long and narrow, fading out on every side */
+    for (const [z, len] of [[-1.5, -6], [21.62, 18]]) {
+      const r = Math.abs(len) * 0.6 * ppm;
+      ctx.save();
+      ctx.translate(px(0), py(z + len / 2));
+      ctx.scale(0.22, 1);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, "rgba(150,140,80,0.4)"); g.addColorStop(1, "rgba(150,140,80,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    /* the fielding circle: two 30-yard arcs from the middle stumps, joined by straights */
+    const r30 = 27.43;
+    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = Math.max(2, 0.16 * ppm);
+    ctx.setLineDash([0.9 * ppm, 0.9 * ppm]);
+    ctx.beginPath();
+    ctx.arc(px(0), py(0), r30 * ppm, Math.PI, 0, false);
+    ctx.lineTo(px(r30), py(20.12));
+    ctx.arc(px(0), py(20.12), r30 * ppm, 0, Math.PI, false);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    noise(ctx, w, h, 220000, 0.07);
   });
 }
 
@@ -834,9 +880,7 @@ export function buildWorld(renderer, quality, labels = {}) {
   scene.add(sun, sun.target);
 
   /* Outfield */
-  const grass = grassTexture();
-  grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
-  grass.repeat.set(6, 6);
+  const grass = groundTexture(BOWL.inner + 0.5);
   const field = new THREE.Mesh(new THREE.CircleGeometry(BOWL.inner + 0.5, quality.segments), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 }));
   field.rotation.x = -Math.PI / 2;
   field.receiveShadow = true;

@@ -97,7 +97,36 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     mesh.visible = i === lod;
     lods.push(mesh);
   }
+  /* accessories: the cap, a hairstyle and a beard, each its own small mesh on the
+     same skeleton, shown or hidden per player (setLook). A fielder wears his cap
+     by default; anything under a helmet, cap or hat keeps to the close crop. */
+  const acc = {};
+  for (const name of rig.manifest.accessories || []) {
+    if (!byName[`${name}_LOD0`]) continue;
+    acc[name] = [0, 1, 2].map((i) => {
+      const src = byName[`${name}_LOD${i}`];
+      const m = new THREE.SkinnedMesh(src.geometry, material);
+      m.name = `${name}_LOD${i}`;
+      m.castShadow = true;
+      m.frustumCulled = false;
+      src.parent.add(m);
+      m.bind(src.skeleton, src.bindMatrix);
+      m.visible = false;
+      return m;
+    });
+  }
   for (const m of Object.values(byName)) m.parent.remove(m);
+  let lodNow = lod;
+  const look = { cap: role === "fielder", hair: "crop", beard: null, hairColor: null };
+  const headgear = () => role === "batter" || role === "keeper" || role === "umpire" || (role === "fielder" && look.cap);
+  function showLook() {
+    const hair = headgear() || !acc[`hair_${look.hair}`] ? "hair_crop" : `hair_${look.hair}`;
+    const on = new Set([hair, look.beard ? `beard_${look.beard}` : null, role === "fielder" && look.cap ? "cap" : null]);
+    for (const [name, meshes] of Object.entries(acc)) meshes.forEach((m, k) => { m.visible = on.has(name) && k === lodNow; });
+  }
+  showLook();
+  let kitNow = kit;
+  const applyPalette = () => { material.map = paletteTexture(rig.manifest, look.hairColor ? { ...kitNow, hair: look.hairColor } : kitNow); material.needsUpdate = true; };
 
   const bones = {};
   root.traverse((o) => { if (o.isBone) bones[o.name] = o; });
@@ -139,8 +168,16 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   return {
     role, root, bones, mixer, play, bat, ball, lods,
     get action() { return current; },
-    setLod(i) { lods.forEach((m, k) => { m.visible = k === i; }); },
-    setKit(k) { material.map = paletteTexture(rig.manifest, k); material.needsUpdate = true; },
+    setLod(i) { lodNow = i; lods.forEach((m, k) => { m.visible = k === i; }); showLook(); },
+    setKit(k) { kitNow = k; applyPalette(); },
+    /* { hair: crop|quiff|swept|curly, beard: null|goatee|full, cap: bool (fielders), hairColor } */
+    setLook(next = {}) {
+      const colour = look.hairColor;
+      Object.assign(look, next);
+      showLook();
+      if (look.hairColor !== colour) applyPalette();
+    },
+    get look() { return { ...look }; },
     update(dt) { mixer.update(dt); }
   };
 }

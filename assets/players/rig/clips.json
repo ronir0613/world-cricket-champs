@@ -13,8 +13,7 @@
     ],
     "fielder": [
       "body",
-      "hands",
-      "cap"
+      "hands"
     ],
     "keeper": [
       "body",
@@ -28,6 +27,15 @@
       "umpire_hat"
     ]
   },
+  "accessories": [
+    "cap",
+    "hair_crop",
+    "hair_quiff",
+    "hair_swept",
+    "hair_curly",
+    "beard_goatee",
+    "beard_full"
+  ],
   "lods": "each piece is <piece>_LOD0/1/2; merge one outfit's meshes per LOD into one SkinnedMesh",
   "palette": {
     "size": [

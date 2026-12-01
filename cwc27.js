@@ -63,6 +63,9 @@
   }).catch((error) => { console.error(error); return null; });
   const OVERS_KEY = "wcc.cwc27.overs";
   const chosenOvers = () => { try { return +localStorage.getItem(OVERS_KEY) || 10; } catch (_) { return 10; } };
+  const LEVEL_KEY = "wcc.cwc27.difficulty";
+  const LEVELS = ["Easy", "Medium", "Hard"];
+  const chosenLevel = () => { try { const v = localStorage.getItem(LEVEL_KEY); return LEVELS.includes(v) ? v : "Medium"; } catch (_) { return "Medium"; } };
   const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function when(f) {
@@ -526,6 +529,7 @@
 
   stageView.addEventListener("change", (event) => {
     if (event.target.name === "cwcOvers") { try { localStorage.setItem(OVERS_KEY, event.target.value); } catch (_) { /* private mode */ } }
+    if (event.target.name === "cwcDifficulty") { try { localStorage.setItem(LEVEL_KEY, event.target.value); } catch (_) { /* private mode */ } }
   });
 
   /* ---------- playing and simulating ---------- */
@@ -557,7 +561,7 @@
     const overs = chosenOvers();
     const opp = f.homeTeam === selectedTeam.code ? f.awayTeam : f.homeTeam;
     window.startCwcMatch({
-      teamCode: seasonMod.toSquad(selectedTeam.code), oppCode: seasonMod.toSquad(opp), overs, startHour: f.start,
+      teamCode: seasonMod.toSquad(selectedTeam.code), oppCode: seasonMod.toSquad(opp), overs, startHour: f.start, difficulty: chosenLevel(),
       knockout: f.stage === "Semi-Finals" || f.stage === "Final", label: `CWC27 · Match ${f.no} · ${f.group || f.stage}`,
       onComplete(match) { s.record(f.no, match, overs); },
       onExit() { renderRoute(); }

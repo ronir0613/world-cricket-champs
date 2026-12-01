@@ -172,6 +172,20 @@ def build_armature(name="Cricketer"):
         bone("foot_" + S, J["ankle_" + S], J["ball_" + S], "shin_" + S, roll=(0, 0, 1), connect=True)
         bone("toe_" + S, J["ball_" + S], J["toe_" + S], "foot_" + S, roll=(0, 0, 1), connect=True)
     bone("bat", G0, (X_BAT, 0, 0.40), "root")
+    # finger bones: the index finger, and the other three together, from the
+    # knuckles (where build_hands puts them). Unkeyed they keep the relaxed curl
+    # the hand is modelled in; a signal can straighten the index and close the rest.
+    for S, sx in (("L", 1), ("R", -1)):
+        hb = eb["hand_" + S]
+        M = hb.matrix.to_3x3()
+        X, Y = M.col[0], M.col[1]
+        radial = -X * sx
+        for n, off in (("index_", FINGER_OFF[0]), ("fingers_", -0.0085)):
+            k = hb.head + Y * 0.094 + radial * off
+            b = eb.new(n + S)
+            b.head, b.tail = k, k + Y * 0.045
+            b.parent = hb
+            b.align_roll(M.col[2])
     bpy.ops.object.mode_set(mode='OBJECT')
     for n in ("root", "prop_L", "prop_R"):
         data.bones[n].use_deform = False
@@ -706,7 +720,7 @@ def build_body(arm, target_tris=4200):
     body = p.to_object()
     voxel_skin(body, 0.0075, 6, target_tris)
     # heat weights for the skin only; bones that carry no flesh are switched off meanwhile
-    off = ["bat", "root", "prop_L", "prop_R"]
+    off = ["bat", "root", "prop_L", "prop_R", "index_L", "index_R", "fingers_L", "fingers_R"]
     saved = {n: arm.data.bones[n].use_deform for n in off}
     for n in off:
         arm.data.bones[n].use_deform = False
@@ -720,8 +734,11 @@ def build_body(arm, target_tris=4200):
     follow_layer(shirt, trousers, lambda co: smooth(1.09 - co.z, 0.0, 0.07))
     strip_covered(body)
     head = build_head()
-    face = [head, build_hair(head)] + build_face(head)
-    fit_to_head(face)
+    # the hair is not part of the body: each style (and beard) is a piece of its own
+    HAIR_PIECES.clear()
+    HAIR_PIECES.update(build_hair_pieces(head))         # from the head in canon space, before it is fitted
+    face = [head] + build_face(head)
+    fit_to_head(face + list(HAIR_PIECES.values()))
     parts = [body, shirt, trousers] + face + build_shoes()
     return join(parts, "body")
 
@@ -770,18 +787,21 @@ def head_field(P):
     with smooth minimums, so brow, cheek and jaw flow into each other without creases."""
     A = np.array
     d = _sd_ell(P, A([0, 0.012, 1.705]), A([0.076, 0.096, 0.095]))                       # cranium
-    parts = [(_sd_ell(P, A([0, -0.060, 1.716]), A([0.058, 0.036, 0.030])), 0.02),          # forehead
-             (_sd_ell(P, A([0, -0.038, 1.650]), A([0.060, 0.058, 0.058])), 0.02),          # mid face
-             (_sd_ell(P, A([0, -0.066, 1.613]), A([0.033, 0.031, 0.030])), 0.02),          # muzzle over the teeth
-             (_sd_ell(P, A([0, -0.069, 1.575]), A([0.026, 0.020, 0.019])), 0.016),         # chin
-             (_sd_cap(P, A([0, -0.083, 1.694]), A([0, -0.102, 1.648]), 0.0075, 0.0105), 0.01),   # nose bridge to tip
-             (_sd_ell(P, A([0, -0.094, 1.641]), A([0.0165, 0.012, 0.0095])), 0.008)]       # nostrils
+    # wide smooth-min radii: the forms melt into one another (the earlier, tighter
+    # blends left lumps on the cheeks that read as a battered face in close-up)
+    parts = [(_sd_ell(P, A([0, -0.060, 1.716]), A([0.058, 0.036, 0.030])), 0.03),          # forehead
+             (_sd_ell(P, A([0, -0.038, 1.650]), A([0.060, 0.058, 0.058])), 0.03),          # mid face
+             (_sd_ell(P, A([0, -0.030, 1.630]), A([0.062, 0.062, 0.048])), 0.035),         # full lower face: rounds out cheeks and jaw
+             (_sd_ell(P, A([0, -0.067, 1.617]), A([0.035, 0.031, 0.029])), 0.026),         # muzzle over the teeth
+             (_sd_ell(P, A([0, -0.071, 1.584]), A([0.028, 0.022, 0.019])), 0.022),         # chin
+             (_sd_cap(P, A([0, -0.084, 1.694]), A([0, -0.110, 1.648]), 0.0088, 0.0125), 0.01),   # nose bridge to tip
+             (_sd_ell(P, A([0, -0.098, 1.642]), A([0.0190, 0.0130, 0.0105])), 0.008)]       # nostrils
     for sx in (1, -1):
-        parts += [(_sd_ell(P, A([0.030 * sx, -0.078, 1.709]), A([0.025, 0.014, 0.0105])), 0.014),     # brow ridge
-                  (_sd_ell(P, A([0.049 * sx, -0.050, 1.668]), A([0.021, 0.019, 0.013])), 0.016),      # cheekbone
-                  (_sd_ell(P, A([0.040 * sx, -0.036, 1.622]), A([0.027, 0.034, 0.033])), 0.02),       # cheek down to the jaw
-                  (_sd_cap(P, A([0.057 * sx, 0.016, 1.664]), A([0.055 * sx, 0.010, 1.612]), 0.016, 0.018), 0.018),  # jaw, rising to the ear
-                  (_sd_cap(P, A([0.055 * sx, 0.010, 1.612]), A([0.020 * sx, -0.064, 1.576]), 0.018, 0.017), 0.018),  # jaw line to the chin
+        parts += [(_sd_ell(P, A([0.030 * sx, -0.078, 1.709]), A([0.025, 0.013, 0.0100])), 0.02),      # brow ridge
+                  (_sd_ell(P, A([0.047 * sx, -0.048, 1.668]), A([0.020, 0.017, 0.012])), 0.025),      # cheekbone
+                  (_sd_ell(P, A([0.043 * sx, -0.036, 1.626]), A([0.030, 0.035, 0.033])), 0.03),       # cheek down to the jaw
+                  (_sd_cap(P, A([0.059 * sx, 0.016, 1.664]), A([0.058 * sx, 0.010, 1.614]), 0.016, 0.018), 0.026),  # jaw, rising to the ear
+                  (_sd_cap(P, A([0.058 * sx, 0.010, 1.614]), A([0.021 * sx, -0.066, 1.584]), 0.018, 0.018), 0.026),  # jaw line to the chin
                   (_sd_ell(P, A([0.077 * sx, 0.014, 1.670]), A([0.009, 0.019, 0.029])), 0.005)]       # ear
     for di, k in parts:
         d = _smin(d, di, k)
@@ -792,7 +812,7 @@ def head_field(P):
     return d
 
 
-def build_head(target_tris=1600):
+def build_head(target_tris=2000):
     """One smooth surface: a dense sphere whose vertices are pushed out along their rays
     to where the head field crosses zero (the outermost crossing, so the nose counts)."""
     bm = bmesh.new()
@@ -815,6 +835,10 @@ def build_head(target_tris=1600):
     obj = bpy.data.objects.new("head", me)
     coll().objects.link(obj)
     decimate(obj, target_tris)
+    # even out the triangles the decimation leaves (they shaded as blotches)
+    m = obj.modifiers.new("relax", 'LAPLACIANSMOOTH')
+    m.lambda_factor, m.iterations, m.use_volume_preserve = 0.5, 3, True
+    apply_mod(obj, m)
     contour_cut(obj, lambda co: co.z - hairline(co))
     set_regions(obj, [R["hair"] if poly.center.z > hairline(poly.center) else R["skin"] for poly in obj.data.polygons])
     set_weights(obj, lambda co: {"head": 1.0})
@@ -826,22 +850,90 @@ def build_head(target_tris=1600):
     return join([obj, neck], "head")
 
 
-def build_hair(head):
-    """Short crop: a thin shell lifted off the scalp, so the hairline has an edge."""
+def _shell(head, name, keep, thick, relax=6):
+    """A shell lifted off part of the head: keep(face center, region) picks the
+    faces, thick(co, normal, boundary) how far each vertex stands off. Relaxed a
+    little so its edge is a smooth line, not the triangles' zig-zag."""
     bm = bmesh.new()
     bm.from_mesh(head.data)
     reg = bm.faces.layers.int.get("region")
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[reg] != R["hair"]], context='FACES')
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f.calc_center_median(), f[reg])], context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
     bm.normal_update()
-    for v in bm.verts:
-        v.co += v.normal * (0.0025 if v.is_boundary else 0.0045)
-    me = bpy.data.meshes.new("hair")
+    # the thickness, blurred over the surface (edge fixed), so it ramps up smoothly
+    # from the hairline instead of jumping between neighbouring vertices
+    d = {v: thick(v.co.copy(), v.normal.copy(), v.is_boundary) for v in bm.verts}
+    for _ in range(5):
+        d = {v: d[v] if v.is_boundary else 0.5 * d[v] + 0.5 * sum(d[e.other_vert(v)] for e in v.link_edges) / max(1, len(v.link_edges))
+             for v in bm.verts}
+    moves = [(v, v.normal * d[v]) for v in bm.verts]
+    for v, dv in moves:
+        v.co += dv
+    for _ in range(relax):
+        bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v.is_boundary], factor=0.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
-    obj = bpy.data.objects.new("hair", me)
+    obj = bpy.data.objects.new(name, me)
     coll().objects.link(obj)
+    obj.data.shade_smooth()
     set_regions(obj, [R["hair"]] * len(me.polygons))
     return rigid(obj, "head")
+
+
+def _rise(co):
+    """0 at the hairline, 1 a couple of centimetres above it: volume grows away from the edge."""
+    return smooth(co.z - hairline(co), 0.0, 0.028)
+
+
+HAIR_STYLES = {
+    # close crop, the only style worn under a helmet, cap or hat
+    "crop": lambda co, n, b: 0.0025 if b else 0.0045,
+    # a quiff: lifted at the front of the crown, short at the sides
+    "quiff": lambda co, n, b: 0.0025 if b else 0.004 + 0.034 * _rise(co) * smooth(co.z, 1.70, 1.77) * smooth(-co.y, -0.04, 0.06),
+    # swept back: fuller all over, most on top
+    "swept": lambda co, n, b: 0.0025 if b else 0.004 + _rise(co) * (0.010 + 0.014 * smooth(co.z, 1.69, 1.78) + 0.006 * smooth(co.y, 0.0, 0.08)),
+    # tight curls: a full, rounded mop with a bumpy surface
+    "curly": lambda co, n, b: 0.003 if b else 0.004 + _rise(co) * (0.022 + 0.006 * (math.sin(co.x * 180) * math.sin(co.y * 180 + 1.3) * math.sin(co.z * 180 + 0.7))),
+}
+
+
+def _beard_zone(c, full):
+    """full: jaw, chin, lower cheeks and moustache, into the sideburns.
+    goatee: the chin and a moustache only. The lips stay clear, and the neck
+    (part of the head mesh, below and behind the jaw) is never covered."""
+    if c.z < 1.568 or (c.z < 1.60 and c.y > -0.045):
+        return False
+    mouth = (c.x / 0.024) ** 2 + ((c.z - 1.6135) / 0.0095) ** 2
+    if mouth < 1.0 and c.y < -0.06:
+        return False
+    ax = abs(c.x)
+    if full:
+        top = 1.637 + 0.028 * smooth(ax, 0.035, 0.062)        # rises into the sideburns
+        return c.z < top and c.y < 0.03
+    moustache = 1.620 < c.z < 1.640 and ax < 0.030 - (c.z - 1.620) * 0.5 and c.y < -0.065
+    chin = c.z < 1.606 and ax < 0.027 + (1.606 - c.z) * 0.5 and c.y < -0.045
+    return moustache or chin
+
+
+def build_hair_pieces(head):
+    """Every hairstyle and beard as its own piece (the game shows one of each)."""
+    out = {}
+    for style, fn in HAIR_STYLES.items():
+        out["hair_" + style] = _shell(head, "hair_" + style, lambda c, r: r == R["hair"], fn)
+    out["beard_goatee"] = _shell(head, "beard_goatee", lambda c, r: r == R["skin"] and _beard_zone(c, False),
+                                 lambda co, n, b: 0.001 if b else 0.0032)
+    out["beard_full"] = _shell(head, "beard_full", lambda c, r: r == R["skin"] and _beard_zone(c, True),
+                               lambda co, n, b: 0.001 if b else 0.0022 + 0.0045 * smooth(1.62 - co.z, 0.0, 0.03))
+    return out
+
+
+HAIR_PIECES = {}                 # filled by build_body: name -> object, fitted to the head
+
+
+def build_hair(head):
+    """Short crop (kept for the head tests)."""
+    return _shell(head, "hair", lambda c, r: r == R["hair"], HAIR_STYLES["crop"])
 
 
 def build_face(head):
@@ -853,14 +945,23 @@ def build_face(head):
         return (loc - no * sink) if ok else Vector((x, -0.09, z))
     p = Piece("face")
     for sx in (1, -1):
-        p.tag(add_ellipsoid(p.bm, on_face(EYE[0] * sx, EYE[1], 0.004), (0.0095, 0.0062, 0.0068), seg=10, rings=6), "dark")
-        b = on_face(0.031 * sx, 1.712, 0.0015)
-        p.tag(add_ellipsoid(p.bm, b, (0.018, 0.005, 0.0042), basis=Matrix.Rotation(rad(-8 * sx), 3, 'Y'), seg=8, rings=4), "hair")
-    p.tag(add_ellipsoid(p.bm, on_face(0, 1.612, 0.002), (0.016, 0.005, 0.0026), seg=8, rings=4), "dark")
+        # an eye: the white set into the socket, a dark iris on it, and a lid line over it
+        e = on_face(EYE[0] * sx, EYE[1], 0.0022)
+        p.tag(add_ellipsoid(p.bm, e, (0.0130, 0.0052, 0.0068), seg=12, rings=6), "white")
+        p.tag(add_ellipsoid(p.bm, e + Vector((0.0005 * sx, -0.0040, 0.0001)), (0.0062, 0.0021, 0.0062), seg=10, rings=5), "dark")
+        p.tag(add_ellipsoid(p.bm, e + Vector((0, -0.0016, 0.0062)), (0.0140, 0.0034, 0.0016), seg=10, rings=4), "dark")
+        b = on_face(0.031 * sx, 1.713, 0.0012)
+        p.tag(add_ellipsoid(p.bm, b, (0.019, 0.0055, 0.0050), basis=Matrix.Rotation(rad(-8 * sx), 3, 'Y'), seg=10, rings=4), "hair")
+    # the mouth: a soft lower lip and a mouth line wide enough to read at a distance
+    p.tag(add_ellipsoid(p.bm, on_face(0, 1.6165, 0.0025), (0.0215, 0.0045, 0.0022), seg=12, rings=4), "dark")
+    p.tag(add_ellipsoid(p.bm, on_face(0, 1.6090, 0.0035), (0.016, 0.0055, 0.0042), seg=12, rings=5), "skin")
     return [rigid(p.to_object(), "head")]
 
 
-def build_hands(arm, target_tris=1400):
+FINGER_OFF = (0.0265, 0.0088, -0.0088, -0.0255)      # index .. little finger, across the knuckles
+
+
+def build_hands(arm, target_tris=2000):
     """Bare hands, relaxed and slightly curled. A separate piece so gloved roles drop them."""
     out = []
     for S, sx in (("L", 1), ("R", -1)):
@@ -869,24 +970,37 @@ def build_hands(arm, target_tris=1400):
         radial = -X * sx
         p = Piece("hand_" + S)
         bm = p.bm
-        add_capsule(bm, wrist - Y * 0.02, wrist + Y * 0.02, 0.029, 0.031, seg=12)
-        add_ellipsoid(bm, wrist + Y * 0.055 + Zh * 0.002, (0.043, 0.056, 0.019), basis=rot, seg=16, rings=10)
-        # four fingers, curled a little towards the palm
-        for i, off in enumerate((0.024, 0.008, -0.008, -0.023)):
-            base = wrist + Y * 0.098 + radial * off
-            ln = (0.040, 0.046, 0.043, 0.034)[i]
-            mid = base + Y * ln * 0.55 + Zh * 0.010
-            tip = mid + (Y * 0.9 + Zh * 0.42).normalized() * ln * 0.55
-            add_capsule(bm, base, mid, 0.0102, 0.0095, seg=8)
-            add_capsule(bm, mid, tip, 0.0095, 0.0085, seg=8)
+        add_capsule(bm, wrist - Y * 0.02, wrist + Y * 0.02, 0.027, 0.029, seg=12)
+        add_ellipsoid(bm, wrist + Y * 0.055 + Zh * 0.002, (0.041, 0.054, 0.016), basis=rot, seg=16, rings=10)
+        # four fingers, curled a little towards the palm, with clear gaps between them
+        # (they used to overlap, and the remesh fused them into a mitten)
+        for i, off in enumerate(FINGER_OFF):
+            base = wrist + Y * 0.094 + radial * off
+            ln = (0.042, 0.048, 0.045, 0.036)[i]
+            mid = base + (Y + radial * off * 2.0).normalized() * ln * 0.55 + Zh * 0.010
+            tip = mid + (Y * 0.9 + Zh * 0.42 + radial * off * 1.5).normalized() * ln * 0.55
+            add_capsule(bm, base, mid, 0.0080, 0.0074, seg=8)
+            add_capsule(bm, mid, tip, 0.0074, 0.0064, seg=8)
         tb = wrist + Y * 0.025 + radial * 0.030 + Zh * 0.010
-        tm = tb + (Y * 0.6 + radial * 0.6 + Zh * 0.45).normalized() * 0.040
-        add_capsule(bm, tb, tm, 0.014, 0.011, seg=8)
-        add_capsule(bm, tm, tm + (Y * 0.8 + Zh * 0.5).normalized() * 0.028, 0.011, 0.009, seg=8)
+        tm = tb + (Y * 0.6 + radial * 0.7 + Zh * 0.45).normalized() * 0.040
+        add_capsule(bm, tb, tm, 0.013, 0.0095, seg=8)
+        add_capsule(bm, tm, tm + (Y * 0.8 + radial * 0.2 + Zh * 0.5).normalized() * 0.028, 0.0095, 0.0078, seg=8)
         obj = p.to_object()
-        voxel_skin(obj, 0.004, 3, target_tris // 2)
+        voxel_skin(obj, 0.0026, 1, target_tris // 2)
         obj.data.attributes.new("region", 'INT', 'FACE').data.foreach_set("value", [R["skin"]] * len(obj.data.polygons))
-        out.append(rigid(obj, "hand_" + S))
+
+        # past the knuckles the fingers follow their bones: the index on its own,
+        # the other three together; the thumb (well to the radial side) stays on the hand
+        def w(co, S=S, wrist=wrist, Y=Y, radial=radial):
+            r = co - wrist
+            along, side = r.dot(Y), r.dot(radial)
+            t = smooth(along, 0.084, 0.098)
+            if t <= 0 or side > 0.05:
+                return {"hand_" + S: 1.0}
+            finger = "index_" + S if side > 0.0177 else "fingers_" + S
+            return {"hand_" + S: 1 - t, finger: t}
+        set_weights(obj, w)
+        out.append(obj)
     return join(out, "hands")
 
 
@@ -1224,20 +1338,16 @@ def build_gloves(arm, style="bat"):
             # back of the hand and palm, flattened along the palm normal
             p.tag(add_ellipsoid(bm, wrist + Y * 0.040 - Zh * 0.004, (0.046, 0.052, 0.030), basis=rot, seg=14, rings=8), "white")
             # fingers: four padded rolls, index (thumb side) to little finger
-            for off, rr, k0 in ((0.031, 0.0125, -58), (0.010, 0.0130, -60), (-0.011, 0.0125, -60), (-0.030, 0.0112, -54)):
+            # fingers: four padded rolls wrapping the handle, index (thumb side) to little
+            # finger. Wide enough to touch, so they merge into one smooth wrap; the finger
+            # grooves are pressed in afterwards.
+            for off, rr, k0 in ((0.031, 0.0128, -58), (0.010, 0.0134, -60), (-0.011, 0.0130, -60), (-0.030, 0.0118, -54)):
                 c0 = grip + h * off
                 ring = 0.0175 + rr + 0.002
-                pts = [c0 + (u1 * math.cos(rad(a)) + u2 * math.sin(rad(a))) * ring for a in range(k0 - 25, 141, 22)]
+                pts = [c0 + (u1 * math.cos(rad(a)) + u2 * math.sin(rad(a))) * ring for a in range(k0 - 25, 131, 13)]
                 # first point runs back to the knuckle, sitting on the back of the hand
                 pts[0] = c0 - u2 * 0.02 - u1 * 0.004
-                p.tag(add_tube(bm, pts, rr, 7), "white")
-                p.tag(add_ellipsoid(bm, pts[-1], (rr, rr, rr), seg=7, rings=4), "white")
-            # padded sausages on the back of the fingers (the protective rolls)
-            for off in (0.031, 0.010, -0.011, -0.030):
-                c0 = grip + h * off
-                a = rad(-20)
-                q = c0 + (u1 * math.cos(a) + u2 * math.sin(a)) * 0.034
-                p.tag(add_capsule(bm, q - h * 0.0, q + (u1 * 0.6 + u2 * -0.8).normalized() * 0.02, 0.0118, 0.011, seg=8), "white")
+                p.tag(add_tube(bm, pts, rr, 10), "white")
             # thumb: from the heel of the hand round the handle, pressing over the fingers
             t0 = wrist + Y * 0.025 + radial * 0.034 + Zh * 0.014
             t1 = grip + h * 0.046 + u2 * 0.022 + u1 * -0.002
@@ -1249,7 +1359,26 @@ def build_gloves(arm, style="bat"):
             p.tag(add_capsule(bm, wrist - Y * 0.075, wrist + Y * 0.012, 0.045, 0.047, seg=12, caps=False), "white")      # cuff
             p.tag(add_ellipsoid(bm, wrist - Y * 0.075, (0.045, 0.045, 0.008), basis=rot, seg=12, rings=4), "white")
         shell = p.to_object()
-        voxel_skin(shell, 0.0038, 2, 900 if keeper else 1300)
+        if keeper:
+            voxel_skin(shell, 0.0038, 2, 900)
+        else:
+            # melt the rolls into one clean rounded fist, then press the finger
+            # grooves and the seams across the padding back in (crisp, even lines
+            # instead of the crumpled lumps the overlapping tubes left)
+            remesh(shell, 0.0032, 6)
+            def grooves(co, n, grip=grip, h=h, u1=u1, u2=u2, wrist=wrist, Y=Y):
+                r = co - grip
+                s = r.dot(h)
+                rad_ = (r - h * s).length
+                if rad_ > 0.05 or (co - wrist).dot(Y) < 0.045:
+                    return 0.0
+                d = sum(math.exp(-((s - g) / 0.0028) ** 2) for g in (0.0205, -0.0005, -0.0205))
+                # seams across the rolls, as on a real glove's finger padding
+                ang = math.atan2(r.dot(u2), r.dot(u1))
+                seam = sum(math.exp(-((ang - a) / 0.09) ** 2) for a in (rad(-25), rad(30), rad(85)))
+                return -0.0026 * min(1.0, d) - 0.0014 * min(1.0, seam) * (abs(s) < 0.042)
+            displace(shell, grooves)
+            decimate(shell, 1700)
         shell.data.attributes.new("region", 'INT', 'FACE').data.foreach_set(
             "value", [R["kglove" if keeper else "white"]] * len(shell.data.polygons))
         if keeper:      # the web between thumb and finger stays dark
@@ -1560,6 +1689,14 @@ class AnimRig:
             toes = Matrix.Rotation(rad(yaw), 3, 'Z') @ Vector((0, -1, 0))
             self._key(self.ctrl["knee_pole_" + S], Matrix.Translation(ankle + Z * 0.45 + toes * 0.7), f)
         self._key(self.ctrl["look"], Matrix.Translation(P["look"]), f)
+        # fingers: degrees of curl about the knuckle (+ into the palm, - straighter)
+        for S in ("L", "R"):
+            ix, rest = P.get("fingers", {}).get(S, (0.0, 0.0))
+            for n, a in (("index_" + S, ix), ("fingers_" + S, rest)):
+                if n in pb:
+                    pb[n].rotation_mode = 'QUATERNION'
+                    pb[n].rotation_quaternion = Quaternion((1, 0, 0), rad(a))
+                    pb[n].keyframe_insert("rotation_quaternion", frame=f)
 
     def calibrate(self, frame):
         bpy.context.scene.frame_set(frame)
