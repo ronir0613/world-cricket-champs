@@ -16,17 +16,17 @@ import * as THREE from "three";
 import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, mirrorPlan } from "./ball.js?v=8";
 import { pickShot, shotSuit, shotGuide } from "./shots.js?v=1";
 import { buildWorld, buildBall } from "./world.js?v=18";
-import { loadRig } from "./rig.js?v=4";
-import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js?v=8";
+import { loadRig } from "./rig.js?v=5";
+import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js?v=10";
 import { strokeFor, BATTER_SPOT, KITS } from "./figure.js?v=5";
-import { makeAudio, el, readSettings } from "./nets.js?v=30";
+import { makeAudio, el, readSettings } from "./nets.js?v=32";
 import { ENDS, RUN_TIME, RUN_DELAY, fieldPositions, playOut, ballAtEnd, runnerZ, outOfGround, chooseRuns, throwEnd, bestGap,
   FIELD_PRESETS, enforceCircle, circleLimit, legGap, withKeeperAndBowler } from "./fielding.js?v=7";
 import { createFieldMap } from "./field-map.js?v=2";
 import { createMatch, dismissalText } from "./match-rules.js?v=3";
 import { createCommentary } from "./commentary.js?v=7";
 import { SQUADS, shortName, batHand, bowlArm } from "./squads.js?v=3";
-import { createDirector } from "./match-director.js?v=5";
+import { createDirector } from "./match-director.js?v=6";
 import { matchClock, periodOf, formatClock } from "./match-clock.js?v=1";
 import { createCutscenes } from "./cutscenes.js?v=3";
 import { simulateTo } from "./match-sim.js?v=1";
@@ -35,8 +35,8 @@ import { createInput } from "./match-input.js?v=7";
 import { renderHints, runKey, scorecardHtml } from "./match-hud.js?v=4";
 import { lbwTracking, edgeCheck, onField, reviewResult, reviewPace, runOutMargin, runOutTruth, createReviews, cpuWantsReview,
   REVIEWS_PER_INNINGS, REFER_MARGIN } from "./umpiring.js?v=2";
-import { createReplay } from "./replay.js?v=2";
-import { createPrematch, wearArmband } from "./prematch.js?v=1";
+import { createReplay } from "./replay.js?v=3";
+import { createPrematch, wearArmband } from "./prematch.js?v=3";
 
 const USER = 0, CPU = 1;
 const NAMES = {
@@ -58,6 +58,8 @@ const SCREEN_PENDING = (what) => ({ lines: [["THIRD UMPIRE", 64, "#ffffff", 0.24
 const SCREEN_DECISION = (out, sub) => ({ lines: [["DECISION", 56, "#ffffff", 0.2], [out ? "OUT" : "NOT OUT", out ? 230 : 170, "#ffffff", 0.56], [sub.toUpperCase(), 46, "#ffffff", 0.93]],
   bg: out ? ["#8f1414", "#c62828"] : ["#0f6b3a", "#16924f"], band: out ? "#5e0b0b" : "#0a4a28" });
 const OVERTHROW_CHANCE = 0.07;
+/* seconds the bowler holds his appeal (the clip is 1.67 s) before walking back */
+const APPEAL_HOLD = 2.6;
 /* where the officials stand: the bowler's-end umpire a couple of strides behind
    the stumps, a little to the side away from the bowler; square leg level with
    the striker's popping crease */
@@ -475,7 +477,40 @@ function createSession(options) {
     fielders.forEach((e, i) => e.player.setKit(rigKit(fieldTeam.kit, SKINS[(i + 2) % SKINS.length])));
     /* each fielder slot keeps one look for the innings (hair, beard, cap or not) */
     fielders.forEach((e, i) => { if (e.role !== "bowler" && e.player.setLook) e.player.setLook(lookFor(`${fieldTeam.short}#${i}`, fieldTeam.short)); });
+    for (const m of [...batters.map((b) => b.player), ...fielders.map((e) => e.player), bowlerW && bowlerW.player]) if (m) m._dressedAs = null;
     placeDugoutCast();
+  }
+
+  /* ---------- who each model is ---------- */
+  /* a player's own skin tone (game/squads.js); a name the squads do not know
+     (the practice sides) gets one from his name, the same every time */
+  function skinOf(name, team) {
+    const p = team && (team.squad || []).find((x) => x.name === name);
+    if (p && p.skin) return p.skin;
+    let h = 0;
+    for (const ch of String(name)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+    return SKINS[h % SKINS.length];
+  }
+  /* a model takes the face, hair and skin of the man it plays: before, the
+     skin came from the model's slot (both batters, the bowler and every
+     fielder slot always the same tone) so every batter looked alike */
+  function dressAs(model, name, team) {
+    const p = model && (model.player || model);
+    if (!p || !name || !team || !p.setKit) return;
+    const key = `${team.short}:${name}`;
+    if (p._dressedAs === key) return;
+    p._dressedAs = key;
+    p.setKit(rigKit(team.kit, skinOf(name, team)));
+    if (p.setLook) p.setLook(lookFor(name, team.short));
+  }
+  function dressMiddle() {
+    const inn = match && match.current;
+    if (!inn) return;
+    const batT = teams[inn.bat], bowlT = teams[inn.bowl];
+    const a = modelOf.get(inn.striker), b = modelOf.get(inn.nonStriker);
+    if (a) dressAs(a, inn.batters[inn.striker].name, batT);
+    if (b) dressAs(b, inn.batters[inn.nonStriker].name, batT);
+    if (bowlerW && inn.bowler) dressAs(bowlerW, inn.bowler.name, bowlT);
   }
 
   /* ---------- Camera ---------- */
@@ -779,6 +814,10 @@ function createSession(options) {
     emit("batterIn", { batter: inn.batters[inn.striker], chasing: inn.target != null });
     emit("batterIn", { batter: inn.batters[inn.nonStriker], chasing: inn.target != null });
     bowlerW.player.setKit(rigKit(teams[inn.bowl].kit, SKINS[3]));
+    bowlerW.player._dressedAs = null;
+    /* the openers walk out as themselves, with the right hands */
+    applyHands();
+    dressMiddle();
     refreshHints();
     updateScore();
     applyClock();
@@ -1012,6 +1051,11 @@ function createSession(options) {
       e.move = null; e.timed = null; e.face = null; e.override = false; e.catchPose = null;
       e.yaw = Math.atan2(BATTER_SPOT.x * H - s.x, BATTER_SPOT.z - s.z);
     });
+    /* in a squad match every fielder looks like the man he is (skin, face, hair) */
+    if (quick && match && match.current) {
+      const fieldT = teams[match.current.bowl];
+      fielders.forEach((e) => { if (e.role !== "bowler") dressAs(e.player, e.name, fieldT); });
+    }
     const key = `${f.preset}:${H}:${f.spots.map((s) => `${s.x.toFixed(0)},${s.z.toFixed(0)}`).join(";")}`;
     if (match && fieldPlan.last && fieldPlan.last !== key) emit("fieldChanged", { preset: f.preset, legGap: legGap(f.spots) });
     fieldPlan.last = key;
@@ -1037,13 +1081,13 @@ function createSession(options) {
   function placeBatters() {
     const inn = match.current;
     const striker = modelOf.get(inn.striker), other = modelOf.get(inn.nonStriker);
+    /* the hands first: a left-hander takes guard as a left-hander (before, the
+       models only changed hands as the run-up started, so he stood as a
+       right-hander between balls and flipped round as the bowler ran in) */
+    applyHands();
     striker.setManual(false);
     other.setManual(true);
-    /* the men in the middle look like themselves: the batters and the bowler by name */
-    const batCode = teams[inn.bat].short, bowlCode = teams[inn.bowl].short;
-    if (striker.player.setLook) striker.player.setLook(lookFor(inn.batters[inn.striker].name, batCode));
-    if (other.player.setLook) other.player.setLook(lookFor(inn.batters[inn.nonStriker].name, batCode));
-    if (bowlerW && bowlerW.player.setLook && inn.bowler) bowlerW.player.setLook(lookFor(inn.bowler.name, bowlCode));
+    dressMiddle();
     other.player.play("bat_idle", { fade: 0 });
     other.root.rotation.y = Math.PI;
     placeEndOfficials();
@@ -1051,7 +1095,11 @@ function createSession(options) {
   /* over the wicket the bowler runs in on the off side (-x), so the non-striker
      waits on the other side and the umpire stands just that side of the stumps;
      round the wicket they all swap */
-  const sideSign = () => (bowlerRound() ? -1 : 1);
+  /* the side of the stumps the bowler delivers from: +1 is a right-armer over
+     the wicket. A left-armer is the mirror image, so the non-striker and the
+     umpire stand on the other side too (they used to stay put, and a
+     left-arm bowler ran straight through the non-striker) */
+  const sideSign = () => (bowlerRound() ? -1 : 1) * armOf();
   function placeEndOfficials() {
     const sign = sideSign();
     if (umpire) umpire.root.position.set(UMPIRE_SIDE * sign, 0, PITCH.length + UMPIRE_BACK);
@@ -1179,6 +1227,10 @@ function createSession(options) {
     /* anyone still walking to a new spot hurries there before the ball */
     for (const e of fielders) if (e.move && e.move.t1 > clock.game + 0.5) { e.move.t0 = clock.game - 0.01; e.move.from = e.pos.clone(); e.move.t1 = clock.game + 0.5; }
     applyHands();
+    /* the bowler may have been picked after setup (a left-armer): the umpire
+       and non-striker stand on the side he is not running past */
+    placeEndOfficials();
+    dressMiddle();
     bowlerW.prepare({ spin, round: bowlerRound() });
     bowlerW.update(0);
     bowlerW.root.updateMatrixWorld(true);
@@ -2245,6 +2297,7 @@ function createSession(options) {
   ui.querySelector(".cs-skip").addEventListener("click", () => { if (ballCtx) ballCtx.rushed = true; if (commentary && commentary.holding) commentary.fade(1.2); });
   let shotActor = null;          /* { player, root, walk: Vector3 per second } while a shot has someone acting */
   function startShot(shot) {
+    if (bowlerW && shotActor && shotActor.player === bowlerW.player) bowlerW.resume(Math.PI);
     shotActor = null;
     const now = clock.game;
     const ease = (k) => k * k * (3 - 2 * k);
@@ -2346,6 +2399,9 @@ function createSession(options) {
   }
   function endShot() {
     if (castSide != null && dugoutCast.length) seatCast(castSide);
+    /* the bowler celebrated in the shot (turned round, arms up): his own
+       controller takes him back, or he froze in that pose (seen on Skip) */
+    if (bowlerW && shotActor && shotActor.player === bowlerW.player) bowlerW.resume(Math.PI);
     shotActor = null;
     cam.shot = null;
     cam.mode = "broadcast"; cam.snap = true;
@@ -2844,10 +2900,16 @@ function createSession(options) {
     }
     if (bowlerW && shotActor && shotActor.player === bowlerW.player) {
       bowlerW.player.update(dt);
-    } else if (bowlerW && c && c.appealAt != null && !fielders[fielders.length - 1]?.override) {
-      if (!c.appealPlayed) { c.appealPlayed = true; bowlerW.player.play("appeal", { fade: 0.15, loop: false }); }
+    } else if (bowlerW && c && c.appealAt != null && now - c.appealAt < APPEAL_HOLD && !fielders[fielders.length - 1]?.override) {
+      /* the appeal clip turns him from the batter round to the umpire; it is
+         made for an unturned root, so a bowler already turned round watching
+         the batter (root at PI) would have started it facing the camera */
+      if (!c.appealPlayed) { c.appealPlayed = true; bowlerW.root.rotation.y = 0; bowlerW.player.play("appeal", { fade: 0.15, loop: false }); }
       bowlerW.player.update(dt);
     } else if (bowlerW && !fielders[fielders.length - 1]?.override) {
+      /* the appeal is over: he stops facing the umpire and walks back (before,
+         he held the appeal pose through the whole review and decision) */
+      if (c && c.appealPlayed && !c.appealResumed) { c.appealResumed = true; bowlerW.resume(0); }
       bowlerW.update(c ? now - c.releaseAt : -99, c && c.outcomeAt != null ? c.outcomeAt - c.releaseAt + 0.4 : null);
       const be = fielders[fielders.length - 1];
       if (be) { be.pos.copy(bowlerW.root.position); be.yaw = bowlerW.root.rotation.y; }

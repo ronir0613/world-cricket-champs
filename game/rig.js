@@ -119,7 +119,7 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   }
   for (const m of Object.values(byName)) m.parent.remove(m);
   let lodNow = lod;
-  const look = { cap: role === "fielder", hair: "crop", beard: null, hairColor: null };
+  const look = { cap: role === "fielder", hair: "crop", beard: null, hairColor: null, face: null };
   const headgear = () => role === "batter" || role === "keeper" || role === "umpire" || (role === "fielder" && look.cap);
   function showLook() {
     const hair = headgear() || !acc[`hair_${look.hair}`] ? "hair_crop" : `hair_${look.hair}`;
@@ -151,6 +151,16 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   bones.prop_R.add(ball);
 
   const mixer = new THREE.AnimationMixer(root);
+  /* the head's shape (setLook face): the clips key every bone's scale, so it
+     is laid on after each mixer step, however the mixer is driven */
+  const headBone = bones.head || null;
+  const headRest = headBone ? headBone.scale.clone() : null;
+  const step = mixer.update.bind(mixer);
+  mixer.update = (dt) => {
+    step(dt);
+    if (headBone && look.face) headBone.scale.set(headRest.x * look.face.w, headRest.y * look.face.h, headRest.z * look.face.d);
+    return mixer;
+  };
   let current = null;
   function play(name, { fade = 0.2, loop } = {}) {
     const clip = rig.clips[name];
@@ -172,12 +182,17 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     get action() { return current; },
     setLod(i) { lodNow = i; lods.forEach((m, k) => { m.visible = k === i; }); showLook(); },
     setKit(k) { kitNow = k; applyPalette(); },
-    /* { hair: crop|quiff|swept|curly, beard: null|goatee|full, cap: bool (fielders), hairColor } */
+    /* { hair: crop|quiff|swept|curly, beard: null|goatee|full, cap: bool (fielders), hairColor,
+         face: { w, h, d } head-shape scales near 1 } */
     setLook(next = {}) {
       const colour = look.hairColor;
       Object.assign(look, next);
       showLook();
       if (look.hairColor !== colour) applyPalette();
+      if (headBone) {
+        const f = look.face || { w: 1, h: 1, d: 1 };
+        headBone.scale.set(headRest.x * f.w, headRest.y * f.h, headRest.z * f.d);
+      }
     },
     get look() { return { ...look }; },
     update(dt) { mixer.update(dt); }
