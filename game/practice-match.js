@@ -19,7 +19,7 @@ import { buildWorld, buildBall } from "./world.js?v=17";
 import { loadRig } from "./rig.js";
 import { createSquadBatter, createSquadBowler, rigKit } from "./squad-nets.js?v=5";
 import { strokeFor, BATTER_SPOT, KITS } from "./figure.js?v=5";
-import { makeAudio, el, readSettings } from "./nets.js?v=29";
+import { makeAudio, el, readSettings } from "./nets.js?v=30";
 import { ENDS, RUN_TIME, RUN_DELAY, fieldPositions, playOut, ballAtEnd, runnerZ, outOfGround, chooseRuns, throwEnd, bestGap,
   FIELD_PRESETS, enforceCircle, circleLimit, legGap, withKeeperAndBowler } from "./fielding.js?v=7";
 import { createFieldMap } from "./field-map.js?v=2";
@@ -36,6 +36,7 @@ import { renderHints, runKey, scorecardHtml } from "./match-hud.js?v=4";
 import { lbwTracking, edgeCheck, onField, reviewResult, reviewPace, runOutMargin, runOutTruth, createReviews, cpuWantsReview,
   REVIEWS_PER_INNINGS, REFER_MARGIN } from "./umpiring.js?v=2";
 import { createReplay } from "./replay.js?v=2";
+import { createPrematch, wearArmband } from "./prematch.js?v=1";
 
 const USER = 0, CPU = 1;
 const NAMES = {
@@ -170,13 +171,11 @@ function createSession(options) {
         <h2>${title}</h2>
         <button type="button" class="g-btn" data-act="skipIntro">Skip intro <kbd class="cs-key">Space</kbd></button>
       </div>
-      <div class="g-panel m-toss" data-g="toss" hidden role="dialog" aria-modal="true" aria-label="The toss">
-        <p class="g-kicker">The toss</p>
-        <h2>${title}</h2>
-        <div class="m-coin-row"><div class="qm-coin-stage"><div class="qm-coin" data-g="coin"><span class="qm-coin-face qm-coin-heads">H</span><span class="qm-coin-face qm-coin-tails">T</span></div></div></div>
+      <div class="m-toss" data-g="toss" hidden role="region" aria-label="The toss">
+        <p class="g-kicker">The toss · ${title}</p>
+        <p class="m-toss-status" data-g="tossStatus" role="status"></p>
         <p class="m-pitch" data-g="pitchNote"></p>
-        <p class="g-sub m-toss-status" data-g="tossStatus" role="status">${quick ? `${teams[0].captain} calls for ${teams[0].name}. Heads or tails?` : ""}</p>
-        <div class="g-actions" data-g="tossCall"><button type="button" class="g-btn g-btn-primary" data-act="callHeads">Heads</button><button type="button" class="g-btn g-btn-primary" data-act="callTails">Tails</button></div>
+        <div class="g-actions" data-g="tossCall" hidden><button type="button" class="g-btn g-btn-primary" data-act="callHeads">Heads</button><button type="button" class="g-btn g-btn-primary" data-act="callTails">Tails</button></div>
         <div class="g-actions" data-g="tossDecide" hidden><button type="button" class="g-btn g-btn-primary" data-act="batFirst">Bat first</button><button type="button" class="g-btn g-btn-primary" data-act="bowlFirst">Bowl first</button></div>
         <div class="g-actions" data-g="tossGo" hidden><button type="button" class="g-btn g-btn-primary" data-act="tossStart">Start match</button></div>
       </div>
@@ -423,6 +422,19 @@ function createSession(options) {
     for (const s of [strikerStumps, bowlerStumps]) [...s.stumps, ...s.bails].forEach((o) => tape.track(o));
   })();
   const playersReady = Promise.race([loading, new Promise((r) => setTimeout(r, 15000))]);
+  /* before the match nobody is out in the middle: the intro shows the ground
+     staff, then the toss, then the teams walk out (game/prematch.js) */
+  let castHidden = false;
+  function setCastVisible(v) {
+    castHidden = !v;
+    for (const e of fielders) e.player.root.visible = v;
+    if (bowlerW) bowlerW.player.root.visible = v;
+    for (const b of batters) b.root.visible = v;
+    for (const u of [umpire, legUmpire]) if (u) u.root.visible = v;
+    for (const c of dugoutCast) c.player.root.visible = v;
+  }
+  loading.then(() => { if (castHidden) setCastVisible(false); }).catch(() => {});
+  const pre = createPrematch({ scene, teams, skins: SKINS, lod: rigLod, farLod, dugoutFrame, reduceMotion: !!settings.reduceMotion });
   loading.catch((error) => console.error("Practice match players failed to load", error));
 
   function setTeamKits() {
@@ -487,11 +499,11 @@ function createSession(options) {
     if (act.dataset.act === "pickBowler") { chooseBowler(act.dataset.name); return; }
     if (act.dataset.act === "controls") { showControls(pauseView === "controls" ? null : controlsTab()); return; }
     if (act.dataset.act === "ctlTab") { showControls(act.dataset.tab); return; }
-    ({ simEnd: simulateRest, batFirst: () => begin(USER), bowlFirst: () => begin(CPU), resume, restart, quit, again: restart, next: startSecondInnings,
+    ({ simEnd: simulateRest, batFirst: () => (phase === "toss" ? chooseToss(true) : begin(USER)), bowlFirst: () => (phase === "toss" ? chooseToss(false) : begin(CPU)), resume, restart, quit, again: restart, next: startSecondInnings,
       skipIntro: () => commentary && commentary.skip(), skipReview: () => skipNow(),
       sideOver: () => { if (bowlPlan.round) switchSide(); }, sideRound: () => { if (!bowlPlan.round) switchSide(); },
       review: () => answerReview(true), accept: () => answerReview(false), callHeads: () => runToss("Heads"), callTails: () => runToss("Tails"),
-      tossStart: () => begin(tossFirst) })[act.dataset.act]?.();
+      tossStart: () => finishToss(tossFirst) })[act.dataset.act]?.();
   });
 
   refreshHints();
@@ -521,9 +533,22 @@ function createSession(options) {
   let tossFirst = USER, cineStart = 0;
   let ballsBowled = 0;
 
+  const pauseMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  /* a toss line: resolves when it has been said (at least minMs) */
+  function sayAndWait(slug, minMs = 0) {
+    let started = false;
+    if (commentary && commentary.has(slug)) started = commentary.play(slug, { interruptible: false, priority: 95 });
+    return Promise.all([started ? commentary.idle() : Promise.resolve(), pauseMs(minMs)]);
+  }
+  const tossPeriod = () => periodOf(START_HOUR ?? 14);
+  function setShot(shot) { cam.shot = shot; cam.mode = "shot"; cam.snap = true; }
+
+  /* the intro: the ground staff at work, no players out yet */
   function startIntro() {
     phase = "cinematic";
-    cam.mode = "cine"; cam.snap = true;
+    setCastVisible(false);
+    pre.startStaff(clock.game);
+    setShot(pre.introShot(clock.game));
     cineStart = clock.game;
     $("cine").hidden = false;
     applyClock();
@@ -537,39 +562,131 @@ function createSession(options) {
       setTimeout(() => { if (!destroyed) showToss(); }, wait);
     });
   }
-  function showToss() {
+  /* the toss in the middle: the captains, the presenter and the guest with the coin */
+  async function showToss() {
     if (phase !== "cinematic") return;
     phase = "toss";
     $("cine").hidden = true;
+    pre.stopStaff();
+    setCastVisible(false);
     $("toss").hidden = false;
-    playersReady.finally(() => {
-      if (destroyed) return;
-      $("tossCall").querySelectorAll("button").forEach((b) => { b.disabled = false; });
-      if (!$("tossCall").hidden) $("tossCall").querySelector("button").focus();
-    });
-  }
-  function runToss(call) {
-    const result = rng() < 0.5 ? "Heads" : "Tails";
-    const coin = $("coin");
     $("tossCall").hidden = true;
-    $("tossStatus").textContent = `${teams[USER].captain} calls ${call.toLowerCase()}…`;
-    coin.className = "qm-coin";
-    void coin.offsetWidth;
-    coin.classList.add("is-flipping", result === "Heads" ? "lands-heads" : "lands-tails");
-    setTimeout(() => {
-      if (destroyed) return;
-      if (result === call) {
-        $("tossStatus").textContent = `It's ${result.toLowerCase()}. ${teams[USER].name} won the toss. Bat or bowl?`;
-        $("tossDecide").hidden = false;
-        $("tossDecide").querySelector("button").focus();
-      } else {
-        const bat = rng() < 0.55;
-        tossFirst = bat ? CPU : USER;
-        $("tossStatus").textContent = `It's ${result.toLowerCase()}. ${teams[CPU].name} won the toss and chose to ${bat ? "bat" : "bowl"} first.`;
-        $("tossGo").hidden = false;
-        $("tossGo").querySelector("button").focus();
-      }
-    }, settings.reduceMotion ? 200 : 1250);
+    $("tossStatus").textContent = `${teams[0].captain} and ${teams[1].captain} walk out for the toss.`;
+    await playersReady;
+    await pre.startToss();
+    if (destroyed || phase !== "toss") return;
+    setCastVisible(false);
+    setShot(pre.tossShot("wide", clock.game));
+    await sayAndWait(`toss-${tossPeriod()}`, 3000);
+    if (destroyed || phase !== "toss") return;
+    $("tossStatus").textContent = `${teams[USER].captain} calls for ${teams[USER].name}. Heads or tails?`;
+    $("tossCall").hidden = false;
+    $("tossCall").querySelectorAll("button").forEach((b) => { b.disabled = false; });
+    $("tossCall").querySelector("button").focus();
+  }
+  let tossing = false;
+  async function runToss(call) {
+    if (tossing || phase !== "toss") return;
+    tossing = true;
+    const result = rng() < 0.5 ? "Heads" : "Tails";
+    $("tossCall").hidden = true;
+    $("tossStatus").textContent = `${teams[USER].captain} calls ${call.toLowerCase()}.`;
+    setShot(pre.tossShot("flip", clock.game));
+    const said = sayAndWait(`toss-call-${call.toLowerCase()}`);
+    await pauseMs(settings.reduceMotion ? 300 : 1100);
+    await pre.flip(result);
+    if (destroyed) return;
+    setShot(pre.tossShot("coin", clock.game));
+    $("tossStatus").textContent = `It's ${result.toLowerCase()}.`;
+    await Promise.all([said, pauseMs(1900)]);
+    if (destroyed) return;
+    if (result === call) {
+      setShot(pre.tossShot("talk", clock.game, { winner: USER }));
+      $("tossStatus").textContent = `${teams[USER].name} won the toss. Bat or bowl?`;
+      $("tossDecide").hidden = false;
+      $("tossDecide").querySelector("button").focus();
+    } else {
+      const bat = rng() < 0.55;
+      tossFirst = bat ? CPU : USER;
+      setShot(pre.tossShot("talk", clock.game, { winner: CPU }));
+      $("tossStatus").textContent = `${teams[CPU].name} won the toss and chose to ${bat ? "bat" : "bowl"} first.`;
+      await sayAndWait(`toss-lost-${bat ? "bat" : "bowl"}`, 2600);
+      finishToss(tossFirst);
+    }
+  }
+  async function chooseToss(bat) {
+    if ($("tossDecide").hidden) return;
+    $("tossDecide").hidden = true;
+    tossFirst = bat ? USER : CPU;
+    $("tossStatus").textContent = `${teams[USER].name} won the toss and chose to ${bat ? "bat" : "bowl"} first.`;
+    await sayAndWait(`toss-won-${bat ? "bat" : "bowl"}`, 2600);
+    finishToss(tossFirst);
+  }
+  function finishToss(first) {
+    if (destroyed || phase !== "toss") return;
+    $("toss").hidden = true;
+    pre.endToss();
+    begin(first);
+  }
+
+  /* the teams come out: the umpires through the gate, the fielding side from its
+     dugout behind its captain, then the openers; the crowd gets up for them */
+  let walkInfo = null;
+  async function walkOut() {
+    phase = "walkout";
+    await playersReady;
+    if (destroyed) return;
+    const inn = match.current;
+    const batT = teams[inn.bat], bowlT = teams[inn.bowl];
+    const FD = dugoutFrame(inn.bowl), BD = dugoutFrame(inn.bat);
+    const exitOf = (D) => D.at(2.05 * D.gate, 0.12, -0.2);
+    const fieldExit = exitOf(FD), batExit = exitOf(BD);
+    const walkers = [], bands = [];
+    /* the umpires first, from the players' gate between the dugouts */
+    const gate = V3(-74, 0, 0), toMiddle = V3(0, 0, 10).sub(gate).normalize();
+    [umpire, legUmpire].forEach((u, i) => { if (u) walkers.push({ player: u, root: u.root, start: gate.clone(), dir: toMiddle, lat: i ? 1.2 : -1.2, delay: i * 0.4, speed: 1.3, clip: "walk" }); });
+    /* the fielding side, captain in front */
+    const order = [...fielders];
+    const capIdx = Math.max(0, bowlT.captain === bowlT.keeper ? 0 : order.findIndex((e) => e.role === "fielder"));
+    order.unshift(order.splice(capIdx, 1)[0]);
+    order.forEach((e, i) => {
+      e.player.setLod(rigLod);
+      if (i === 0) bands.push(wearArmband(e.player, (bowlT.kit && bowlT.kit.trim) || "#f2c230"));
+      walkers.push({ player: e.player, root: e.player.root, start: fieldExit.clone(), dir: FD.fwd.clone().setY(0).normalize(),
+        lat: i === 0 ? 0 : (i % 2 ? 1 : -1) * (0.5 + (i >> 1) * 0.5), delay: 1.0 + i * 0.55, speed: 1.35, clip: "walk", floorY: fieldExit.y, floorEnd: 0.5 });
+    });
+    /* the openers */
+    const openers = [inn.striker, inn.nonStriker].map((k) => ({ model: modelOf.get(k), name: inn.batters[k].name }));
+    openers.forEach(({ model, name }, i) => {
+      model.setManual(true);
+      if (name === batT.captain) bands.push(wearArmband(model.player, (batT.kit && batT.kit.trim) || "#f2c230"));
+      walkers.push({ player: model.player, root: model.root, start: batExit.clone(), dir: BD.fwd.clone().setY(0).normalize(),
+        lat: i ? 0.55 : -0.55, delay: 6.7 + i * 0.5, speed: 1.25, clip: "walk_in", floorY: batExit.y, floorEnd: 0.5 });
+    });
+    walkInfo = { field: { frame: FD, exit: fieldExit }, bat: { frame: BD, exit: batExit } };
+    setCastVisible(true);
+    pre.startWalkout(clock.game, walkers);
+    audio.swell(1.8, 2);
+    audio.crowd("milestone");
+    await cutscenes.play([
+      { kicker: `${bowlT.name} take the field`, title: bowlT.captain, sub: "Captain, leading the side out", shot: { kind: "walkout_field" }, ms: 6500 },
+      { kicker: `${batT.name} · the openers`, title: openers.map((o) => o.name).join(" & "), sub: "Out to bat", shot: { kind: "walkout_bat" }, ms: 5600 },
+      { kicker: `${batT.name} v ${bowlT.name}`, title: "Play is about to begin", sub: `${OVERS} overs a side`, shot: { kind: "walkout_wide" }, ms: 4200 }
+    ]);
+    if (destroyed) return;
+    /* everyone to their places: the match takes them over from here */
+    pre.endWalkout();
+    walkInfo = null;
+    bands.forEach((b) => b && b.removeFromParent());
+    for (const e of fielders) { e.clip = null; e.player.setLod(e.role === "keeper" || e.role === "bowler" ? rigLod : farLod); }
+    if (bowlerW) bowlerW.player.play("field_idle", { fade: 0 }).timeScale = 0;
+    if (umpire) { umpire.root.rotation.y = Math.PI; umpire.play("umpire_idle", { fade: 0 }); }
+    if (legUmpire) { legUmpire.root.position.set(LEG_UMPIRE.x, 0, LEG_UMPIRE.z); legUmpire.root.rotation.y = -Math.PI / 2; legUmpire.play("umpire_idle", { fade: 0 }); }
+    setCastVisible(true);
+    placeDugoutCast();
+    /* the game starts with the crowd still up, settling over the first balls */
+    audio.swell(1.4, 2);
+    setTimeout(() => { if (!destroyed) audio.swell(1, 14); }, 9000);
   }
 
   /* Live commentary: called at the moment something happens (bat on ball, the
@@ -612,9 +729,9 @@ function createSession(options) {
     ui.dataset.stage = "play";
     audio.unlock();
     audio.startAmbience();
-    startInnings();
+    startInnings(quick);
   }
-  function startInnings() {
+  function startInnings(walk = false) {
     const inn = match.current;
     fieldPlan.spots = null; fieldPlan.preset = null; fieldPlan.last = null;
     modelOf.clear();
@@ -627,7 +744,8 @@ function createSession(options) {
     refreshHints();
     updateScore();
     applyClock();
-    toSetup();
+    if (walk) walkOut().then(() => { if (!destroyed) toSetup(); });
+    else toSetup();
   }
   /* the time of day follows the match: sun, then floodlights */
   function applyClock() {
@@ -1589,12 +1707,13 @@ function createSession(options) {
   }
   /* something cinematic is on screen that Skip should end */
   function sceneOn() {
-    return !!((cutscenes && cutscenes.open) || replayView || !$("tv").hidden || !$("verdict").hidden || !$("cine").hidden);
+    const tossTalk = phase === "toss" && $("tossCall").hidden && $("tossDecide").hidden;
+    return !!(tossTalk || (cutscenes && cutscenes.open) || replayView || !$("tv").hidden || !$("verdict").hidden || !$("cine").hidden);
   }
   /* Skip from the keyboard or pad: end the scene and let play go straight on
      (the commentary fades instead of holding the next ball) */
   function skipScene() {
-    if (!$("cine").hidden) { if (commentary) commentary.skip(); return; }     /* the match intro */
+    if (!$("cine").hidden || phase === "toss") { if (commentary) commentary.skip(); return; }     /* the match intro, the toss lines */
     if (cutscenes.open) {
       cutscenes.skip();
       if (ballCtx) ballCtx.rushed = true;
@@ -2120,6 +2239,11 @@ function createSession(options) {
       m.player.play("raise_bat", { fade: 0.25, loop: false });
       shotActor = { player: m.player, root: m.root };
       push(m.root, V3(-0.9, 1.0, 4.6), V3(-0.4, 1.5, 3.0), 26, 3.4);
+    } else if (shot.kind.startsWith("walkout_") && walkInfo) {
+      const k = shot.kind.slice(8);
+      if (k === "bat") audio.crowd("four");
+      cam.shot = pre.walkShot(k, now, k === "field" ? walkInfo.field : k === "bat" ? walkInfo.bat : { frames: [walkInfo.field, walkInfo.bat] });
+      cam.mode = "shot"; cam.snap = true;
     } else if (shot.kind.startsWith("dugout_") && castSide != null && dugoutCast.length) {
       dugoutShot(shot, now, ease);
     } else {
@@ -2353,7 +2477,7 @@ function createSession(options) {
 
   /* ---------- pause / quit ---------- */
   function pause() {
-    if (["intro", "cinematic", "toss", "result", "break"].includes(phase) || paused) return;
+    if (["intro", "cinematic", "toss", "walkout", "result", "break"].includes(phase) || paused) return;
     paused = true;
     /* the crowd carries on: only the commentary stops */
     if (commentary) commentary.pause(true);
@@ -2762,6 +2886,12 @@ function createSession(options) {
       runTimeouts(now);
       showReplay(now);
       updateWorld(now, dt);
+    } else if (!paused && pre.busy) {
+      /* before the first ball: the staff, the toss party, the walk out */
+      runTimeouts(now);
+      pre.update(now, dt);
+      updateDugout(dt);
+      updateWorld(now, dt);
     } else if (!paused && batters.length) {
       updateLogic(now);
       /* keep the tape running into the first moments of an appeal (the impact, the shout) */
@@ -2790,6 +2920,7 @@ function createSession(options) {
     if (commentary) commentary.stop();
     if (director) director.destroy();
     cutscenes.destroy();
+    pre.destroy();
     input.dispose();
     events.clear();
     document.removeEventListener("visibilitychange", onVisibility);
@@ -2809,8 +2940,7 @@ function createSession(options) {
   clock.frameReal = performance.now();
   raf = requestAnimationFrame(frame);
   if (quick) {
-    $("tossCall").querySelectorAll("button").forEach((b) => { b.disabled = true; });
-    if (skipIntro) { phase = "cinematic"; cineStart = clock.game; cam.mode = "cine"; showToss(); } else startIntro();
+    if (skipIntro) { phase = "cinematic"; cineStart = clock.game; cam.mode = "cine"; setCastVisible(false); audio.startAmbience(); showToss(); } else startIntro();
   } else {
     const startButtons = [...$("intro").querySelectorAll('[data-act="batFirst"], [data-act="bowlFirst"]')];
     startButtons.forEach((b) => { b.disabled = true; });

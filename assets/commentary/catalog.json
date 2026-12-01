@@ -52,6 +52,106 @@
    "trigger": "intro:night"
   },
   {
+   "slug": "toss-afternoon",
+   "file": "toss-afternoon.mp3",
+   "source": "others 2/toss-afternoon.wav",
+   "duration": 4.21,
+   "category": "toss",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "toss:afternoon"
+  },
+  {
+   "slug": "toss-call-heads",
+   "file": "toss-call-heads.mp3",
+   "source": "others 2/heads is the call.wav",
+   "duration": 3.9,
+   "category": "toss",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "toss:call:heads"
+  },
+  {
+   "slug": "toss-call-tails",
+   "file": "toss-call-tails.mp3",
+   "source": "others 2/tails is the call.wav",
+   "duration": 3.74,
+   "category": "toss",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "toss:call:tails"
+  },
+  {
+   "slug": "toss-evening",
+   "file": "toss-evening.mp3",
+   "source": "others 2/toss-evening.wav",
+   "duration": 4.14,
+   "category": "toss",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "toss:evening"
+  },
+  {
+   "slug": "toss-lost-bat",
+   "file": "toss-lost-bat.mp3",
+   "source": "others 2/lost and opponent choose to bat.wav",
+   "duration": 6.58,
+   "category": "toss",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "toss:lost:bat"
+  },
+  {
+   "slug": "toss-lost-bowl",
+   "file": "toss-lost-bowl.mp3",
+   "source": "others 2/lost and opponent choose to bowl.wav",
+   "duration": 5.97,
+   "category": "toss",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "toss:lost:bowl"
+  },
+  {
+   "slug": "toss-morning",
+   "file": "toss-morning.mp3",
+   "source": "others 2/Toss-morning.wav",
+   "duration": 4.64,
+   "category": "toss",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "toss:morning"
+  },
+  {
+   "slug": "toss-night",
+   "file": "toss-night.mp3",
+   "source": "others 2/toss-night.wav",
+   "duration": 6.13,
+   "category": "toss",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "toss:night"
+  },
+  {
+   "slug": "toss-won-bat",
+   "file": "toss-won-bat.mp3",
+   "source": "others 2/won and choose to bat.wav",
+   "duration": 4.88,
+   "category": "toss",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "toss:won:bat"
+  },
+  {
+   "slug": "toss-won-bowl",
+   "file": "toss-won-bowl.mp3",
+   "source": "others 2/won and choose to bowl.wav",
+   "duration": 6.19,
+   "category": "toss",
+   "interruptible": false,
+   "priority": 90,
+   "trigger": "toss:won:bowl"
+  },
+  {
    "slug": "0-1",
    "file": "0-1.mp3",
    "source": "New folder/richard/zero-1.wav",
