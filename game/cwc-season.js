@@ -30,9 +30,15 @@ export const VENUES = {
   durban: { name: "Kingsmead", city: "Durban" },
   harare: { name: "Harare Sports Club", city: "Harare" },
   bulawayo: { name: "Queens Sports Club", city: "Bulawayo" },
+  centurion: { name: "SuperSport Park", city: "Centurion" },
   windhoek: { name: "Wanderers Cricket Ground", city: "Windhoek" }
 };
-const ROTATION = ["johannesburg", "harare", "cape-town", "durban", "bulawayo"];
+/* each group has its own grounds, as at a real World Cup: Group A (with the
+   hosts Zimbabwe) in Zimbabwe and Johannesburg, Group B (with the hosts South
+   Africa) in Cape Town, Durban and Centurion. A host nation plays at home. */
+const GROUND = { "Group A": ["harare", "johannesburg", "bulawayo"], "Group B": ["cape-town", "durban", "centurion"] };
+const HOME = { ZIM: ["harare", "bulawayo"], SA: ["cape-town", "durban", "centurion"] };
+const SUPER7_GROUNDS = ["johannesburg", "cape-town", "durban", "centurion", "harare"];
 const WICKETS = 10, FULL_OVERS = 50;
 const KEY = "wcc.cwc27.season.v1";
 
@@ -65,25 +71,43 @@ export function buildSchedule() {
   /* Super Series: Windhoek, 2-6 October, each team plays twice */
   roundRobin(["QF1", "QF2", "QF3"]).flat().forEach(([home, away], i) =>
     add({ stage: "Super Series", round: i + 1, home, away, date: addDays(day(10, 2), i * 2), start: 10.5, venue: "windhoek" }));
-  /* Group stage: 9-31 October, a day game and a day/night game most days */
+  /* Group stage: 9-31 October, a Group A day game and a Group B day/night game most days */
   const ra = roundRobin(GROUP_A), rb = roundRobin(GROUP_B);
+  const turn = { "Group A": 0, "Group B": 0 };
+  const groundFor = (group, home, away) => {
+    const host = HOME[home] || HOME[away];
+    const list = host || GROUND[group];
+    return list[turn[group]++ % list.length];
+  };
   let slot = 0;
   for (let r = 0; r < 5; r++) {
     const games = [];
     for (let i = 0; i < 3; i++) { games.push(["Group A", ...ra[r][i]]); games.push(["Group B", ...rb[r][i]]); }
     for (const [group, home, away] of games) {
       add({ stage: "Group Stage", group, round: r + 1, home, away, date: addDays(day(10, 9), Math.floor(slot / 2) * 1.5 | 0),
-        start: slot % 2 ? 14 : 10.5, venue: ROTATION[slot % ROTATION.length] });
+        start: slot % 2 ? 14 : 10.5, venue: groundFor(group, home, away) });
       slot++;
     }
   }
-  /* Super 7: 3-14 November, by slot */
-  slot = 0;
-  roundRobin(SLOTS.map((s) => s.code)).forEach((games, r) => games.forEach(([home, away]) => {
-    add({ stage: "Super 7", round: r + 1, home, away, date: addDays(day(11, 3), Math.floor(slot / 2)), start: slot % 2 ? 14 : 10.5,
-      venue: ROTATION[(slot + 2) % ROTATION.length] });
-    slot++;
-  }));
+  /* Super 7: from 1 November, at most two games a day and never a team on
+     consecutive days; numbered in the order they are played */
+  const left = roundRobin(SLOTS.map((s) => s.code)).flatMap((games, r) => games.map(([home, away]) => ({ round: r + 1, home, away })));
+  const lastDay = {};
+  const placed = [];
+  for (let d = 0; left.length && d < 30; d++) {
+    let today = 0;
+    for (let i = 0; i < left.length && today < 2;) {
+      const g = left[i];
+      const free = [g.home, g.away].every((t) => lastDay[t] == null || d - lastDay[t] >= 2);
+      if (!free) { i++; continue; }
+      lastDay[g.home] = lastDay[g.away] = d;
+      placed.push({ ...g, d, start: today ? 14 : 10.5 });
+      left.splice(i, 1);
+      today++;
+    }
+  }
+  placed.forEach((g, i) => add({ stage: "Super 7", round: g.round, home: g.home, away: g.away, date: addDays(day(11, 1), g.d), start: g.start,
+    venue: SUPER7_GROUNDS[i % SUPER7_GROUNDS.length] }));
   add({ stage: "Semi-Finals", round: "Semi-Final 1", home: "S7-1", away: "S7-4", date: day(11, 18), start: 14, venue: "johannesburg" });
   add({ stage: "Semi-Finals", round: "Semi-Final 2", home: "S7-2", away: "S7-3", date: day(11, 19), start: 14, venue: "cape-town" });
   add({ stage: "Final", round: "Final", home: "SF1", away: "SF2", date: day(11, 21), start: 14, venue: "johannesburg" });

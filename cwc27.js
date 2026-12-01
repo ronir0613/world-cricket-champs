@@ -53,7 +53,7 @@
 
   /* the season (game/cwc-season.js): dates, results, tables, play or simulate */
   let season = null, seasonMod = null;
-  const seasonReady = import("./game/cwc-season.js?v=1").then((m) => {
+  const seasonReady = import("./game/cwc-season.js?v=2").then((m) => {
     seasonMod = m;
     season = m.createSeason();
     const saved = readSavedTeam();
@@ -223,9 +223,13 @@
     roundRobin(["QF1", "QF2", "QF3"]).forEach((pairings, index) => addRound("Super Series", index + 1, pairings, "", "Windhoek, Namibia"));
     const groupARounds = roundRobin(groupA);
     const groupBRounds = roundRobin(groupB);
+    /* the same order and numbers as the season (game/cwc-season.js): a Group A
+       game, then a Group B game, through each round */
     for (let round = 0; round < 5; round += 1) {
-      addRound("Group Stage", round + 1, groupARounds[round], "Group A");
-      addRound("Group Stage", round + 1, groupBRounds[round], "Group B");
+      groupARounds[round].forEach((pairing, i) => {
+        addRound("Group Stage", round + 1, [pairing], "Group A");
+        if (groupBRounds[round][i]) addRound("Group Stage", round + 1, [groupBRounds[round][i]], "Group B");
+      });
     }
     roundRobin(super7Slots.map((slot) => slot.code)).forEach((pairings, index) => addRound("Super 7", index + 1, pairings));
     matches.push(
@@ -317,12 +321,14 @@
     const opp = f.homeTeam === selectedTeam.code ? f.awayTeam : f.homeTeam;
     const before = season.fixtures().filter((x) => !x.result && x.no < f.no).length;
     const len = chosenOvers();
+    const level = chosenLevel();
     return `<div class="dashboard-card next-match-card">
       <span class="dashboard-card-kicker">Next match · Match ${f.no} · ${f.group || f.stage}</span>
       <div class="next-match-pair">${teamInline(selectedTeam.code, true)}<span class="fixture-vs">VS</span>${teamInline(opp)}</div>
       <span class="fixtures-card-meta">${when(f)} · ${venueText(f)}</span>
       ${before ? `<span class="fixtures-card-meta">${before} earlier ${before === 1 ? "match is" : "matches are"} simulated first</span>` : ""}
       <fieldset class="next-match-length"><legend>Overs a side</legend>${[10, 20, 50].map((o) => `<label><input type="radio" name="cwcOvers" value="${o}"${o === len ? " checked" : ""}><span>${o}</span></label>`).join("")}</fieldset>
+      <fieldset class="next-match-length"><legend>Difficulty</legend>${LEVELS.map((d) => `<label><input type="radio" name="cwcDifficulty" value="${d}"${d === level ? " checked" : ""}><span>${d}</span></label>`).join("")}</fieldset>
       <div class="next-match-actions"><button class="cwc-primary" type="button" data-cwc-play="${f.no}">Play match</button><button class="cwc-secondary" type="button" data-cwc-sim="${f.no}">Simulate</button>${fixturesLink}</div>
     </div>`;
   }
