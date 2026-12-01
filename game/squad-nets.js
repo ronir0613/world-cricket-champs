@@ -14,7 +14,7 @@
    origin with the bowler towards +z; bowling clips run towards -z.
    ========================================================================== */
 import * as THREE from "three";
-import { loadRig } from "./rig.js?v=4";
+import { loadRig } from "./rig.js?v=5";
 
 const GROUPS = ["batting", "bowling", "fielding"];    /* fielding: idle and walk for the bowler between balls */
 const SWEET = new THREE.Vector3(0, -0.77, 0);   /* bat sweet spot, 0.77 m from the top-hand grip */
@@ -27,14 +27,27 @@ const LIGHT_HAIR = new Set(["AUS", "ENG", "NZ", "SA", "IRE", "NED", "SCO"]);
 export function lookFor(key, team = "") {
   let h = 2166136261;
   for (const ch of String(key)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
-  const pick = (list, salt) => list[((h ^ salt) >>> 0) % list.length];
-  const dark = ["#17110c", "#17110c", "#1f1611", "#2a1c12"];
+  /* each trait from its own well-mixed hash (a plain xor with a salt left the
+     traits tied together, so many players came out with the same look) */
+  const mix = (salt) => {
+    let x = (h ^ Math.imul(salt, 0x9e3779b1)) >>> 0;
+    x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
+    x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
+    return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+  };
+  const pick = (list, salt) => list[Math.floor(mix(salt) * list.length)];
+  const range = (lo, hi, salt) => +(lo + (hi - lo) * mix(salt)).toFixed(3);
+  const dark = ["#17110c", "#17110c", "#1f1611", "#2a1c12", "#0f0b08"];
   const light = ["#17110c", "#3b2616", "#5a3c22", "#7a5530", "#a5824f"];
   return {
-    hair: pick(["crop", "crop", "quiff", "swept", "curly", "quiff", "swept"], 0x9e37),
-    beard: pick([null, null, null, "goatee", "full", null, "full"], 0x51ed),
-    hairColor: pick(LIGHT_HAIR.has(team) ? light : dark, 0x2c1b),
-    cap: pick([true, true, true, false, false], 0x7f4a)
+    hair: pick(["crop", "crop", "quiff", "swept", "curly", "quiff", "swept"], 1),
+    beard: pick([null, null, "goatee", "full", null, "full", "goatee"], 2),
+    hairColor: pick(LIGHT_HAIR.has(team) ? light : dark, 3),
+    cap: pick([true, true, false, false, false], 4),
+    /* the shape of his head (game/rig.js scales the head bone): broader or
+       narrower, a little longer or rounder. Height stays close to 1 so the
+       neck never looks longer */
+    face: { w: range(0.92, 1.08, 5), h: range(0.97, 1.03, 6), d: range(0.94, 1.06, 7) }
   };
 }
 
@@ -270,9 +283,22 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
     const hx = (round ? -RELEASE_X[info.name] : RELEASE_X[info.name]) * arm;
     pivot.set(hx - info.hand.x * arm, 0, POPPING_Z + 0.1 - info.toe.z);
   }
+  /* something else drove him for a while (his appeal, a cutscene's
+     celebration): his clip and facing are no longer what update() last set,
+     so it starts afresh from where he stands. yaw: which way he now faces, in
+     the fielding clips' frame (0 = towards his mark, PI = towards the batter).
+     Before this, update() thought its own clip was still on, so he stayed
+     frozen in the appeal or celebration pose, often facing the camera. */
+  let resumed = null;
+  function resume(yaw = 0) {
+    resumed = { yaw, at: null };
+    mode = null;
+    walkFrom = { x: player.root.position.x, z: player.root.position.z };
+  }
   function prepare(delivery) {
     place(delivery.spin ? "bowl_spin" : "bowl_fast", !!delivery.round);
     mode = null;
+    resumed = null;
     walkFrom = null;
     update(-info.release);
     return info;
@@ -311,7 +337,7 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
       walkFrom = null;
     } else {
       if (!walkFrom) walkFrom = { x: pivot.x + info.hipsEnd.x * arm, z: pivot.z + info.hipsEnd.z };
-      if (tau < wait) {
+      if (tau < wait && !resumed) {
         /* follow-through done: he eases out of it and stands watching the batter
            (the fielding clips face +z, so turn him round) */
         if (mode !== "follow") {
@@ -331,9 +357,11 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
         const a = player.play("walk", { fade: 0.3, loop: true });
         a.timeScale = 1;
       }
-      const k = tau - wait;
+      let k = tau - wait, from = turnFrom;
+      /* taken back after an appeal or a cutscene: the turn and the walk start now, from where he is */
+      if (resumed) { if (resumed.at == null) resumed.at = tau; k = tau - resumed.at; from = resumed.yaw; }
       const turn = THREE.MathUtils.smoothstep(k, 0, 0.7);
-      player.root.rotation.y = turnFrom * (1 - turn);
+      player.root.rotation.y = from * (1 - turn);
       const go = Math.max(0, k - 0.35);
       player.root.position.set(walkFrom.x - Math.min(0.6, go * 0.4) * arm, 0, walkFrom.z + go * 1.2);
       player.mixer.update(dt);
@@ -342,5 +370,5 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
     player.mixer.update(0);
   }
 
-  return { root: player.root, ballHold, prepare, update, player, setArm, get arm() { return arm; } };
+  return { root: player.root, ballHold, prepare, update, resume, player, setArm, get arm() { return arm; } };
 }

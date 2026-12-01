@@ -32,9 +32,16 @@ export function createReplay({ seconds = 9, fps = 30 } = {}) {
       data[o + 3] = n.quaternion.x; data[o + 4] = n.quaternion.y; data[o + 5] = n.quaternion.z; data[o + 6] = n.quaternion.w;
       vis[i] = n.visible ? 1 : 0;
     }
-    return { t, data, vis };
+    /* each tracked root's mirror (scale x -1 for a left-hander or a left-arm
+       bowler): the models change hands between balls (a new batter, the next
+       over's bowler), so a replay must put back the hand that was played */
+    const mirror = new Int8Array(tracked.length);
+    tracked.forEach((e, i) => { mirror[i] = e.obj.scale.x < 0 ? -1 : 1; });
+    return { t, data, vis, mirror };
   }
   function apply(a, b, k) {
+    const m = (k < 0.5 ? a : b).mirror;
+    if (m && m.length === tracked.length) tracked.forEach((e, i) => { e.obj.scale.x = Math.abs(e.obj.scale.x) * m[i]; });
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i], o = i * STRIDE;
       const A = a.data, B = b.data;

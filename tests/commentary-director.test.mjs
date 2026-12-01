@@ -242,7 +242,9 @@ test("director: 'Kohli goes out' already said by the game is not said again late
 
 test("director: Kohli to chase, fifty and century lines after the call", () => {
   const { world, events } = setup({ matchInfo: { overs: 20 } });
-  const match = createMatch({ overs: 20, wickets: 10, teams: [TEAMS[1], TEAMS[0]], first: 0 });
+  /* India batting with Kohli on strike: his lines need him at the crease */
+  const match = createMatch({ overs: 20, wickets: 10, teams: [TEAMS[1], TEAMS[0]], first: 1 });
+  match.current.striker = 2;
   events.emit("batterIn", { batter: { name: "Virat Kohli" }, chasing: true });
   assert.equal(world.plays.at(-1).slug, "kohli-in-chase");
   world.advance(20);
@@ -446,6 +448,23 @@ if (process.env.COMMENTARY_TIMELINE) {
     console.log("  " + r.match.result.text);
   });
 }
+
+test("director: a Kohli line still queued when his side stops batting is dropped", () => {
+  const { world, commentary, events } = setup({ matchInfo: { overs: 20 } });
+  const match = createMatch({ overs: 20, wickets: 10, teams: TEAMS, first: 0 });
+  const inn = match.current;
+  inn.legal = 30; inn.striker = 2;
+  events.emit("ballStart", { match, innings: inn });
+  /* something long is talking, so his fifty line waits in the queue */
+  commentary.play("lengthy-01");
+  events.emit("milestone", { match, innings: inn, batter: "Virat Kohli", runs: 50 });
+  assert.ok(commentary.queued.includes("kohli-fifty"));
+  /* the innings ends and Australia start batting before the gap comes */
+  const aus = { ...inn, bat: 1, bowl: 0, batters: TEAMS[1].players.map((name) => ({ name, runs: 0, balls: 0, out: null })), striker: 0, nonStriker: 1 };
+  events.emit("ballStart", { innings: aus });
+  world.advance(200);
+  assert.ok(!world.plays.some((p) => p.slug === "kohli-fifty"), "Kohli's fifty line played while Australia batted");
+});
 
 test("director: Kohli walking in at the non-striker's end waits until he faces", () => {
   const { world, events } = setup({ matchInfo: { overs: 20 } });

@@ -156,11 +156,13 @@ export function createDirector({
       bowler: (inn && inn.bowler) || null
     };
   }
-  /* false once the latest state has Kohli out (a queued line of his is then dropped) */
+  /* true only while Kohli is batting in the latest innings: at the crease and
+     not out. A queued line of his is dropped once he is out, and also when
+     he is not in this innings at all (his side bowling, or not yet in), which
+     the old "not out" check let through */
   function kohliNotOut() {
-    const list = latest && latest.inn && latest.inn.batters;
-    const k = list && list.find((b) => b && KOHLI.test(b.name));
-    return !(k && k.out);
+    if (!latest) return true;            /* no match state seen yet: nothing to check against */
+    return !!atCrease(latest, KOHLI);
   }
   const onStrike = (re) => () => !!(latest && latest.striker && !latest.striker.out && re.test(latest.striker.name));
   const atCrease = (s, re) => [s.striker, s.nonStriker].find((b) => b && !b.out && re.test(b.name));
