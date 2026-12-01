@@ -320,6 +320,20 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 .m-root .g-aim-knob { width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 3px solid rgba(12, 37, 88, .35); }
 /* with the pad on screen the bowling panel fits between the stick and the buttons */
 .m-root[data-device="touch"] .m-bowl { width: min(340px, calc(100vw - 420px)); min-width: 220px; }
+/* the floating stick's zone: the lower left of the screen, under the stick and Field */
+.g-aimzone { position: absolute; left: 0; bottom: 0; width: min(40%, 300px); height: 66%; touch-action: none; -webkit-user-select: none; user-select: none; }
+.g-aimpad.is-floating .g-aim-ring { border-color: #fff; }
+/* phones held sideways: the field view moves to the left, under the scorebug,
+   clear of the buttons; the footwork triggers sit beside the face buttons
+   instead of stacked above the shoulders (which ran up into the field view) */
+@media (max-height: 520px) {
+  .m-root[data-device="touch"] .fm-mini { right: auto; left: max(16px, env(safe-area-inset-left)); top: max(96px, calc(env(safe-area-inset-top) + 82px)); width: 76px; height: 76px; padding: 3px; }
+  .g-pad { height: 196px; }
+  .g-pad .g-sh.g-tr { top: auto; width: 82px; height: 44px; }
+  .g-pad .g-sh.g-tr.g-sh-l { left: auto; right: calc(100% + 12px); bottom: 58px; }
+  .g-pad .g-sh.g-tr.g-sh-r { right: calc(100% + 12px); bottom: 4px; }
+  .g-pad .g-sh:not(.g-tr) { top: -54px; }
+}
 @media (max-height: 430px) {
   .g-pad { transform: scale(.86); transform-origin: right bottom; }
   .m-root .g-aimpad { width: 112px; height: 112px; }

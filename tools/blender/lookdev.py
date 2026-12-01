@@ -13,9 +13,10 @@ from mathutils import Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
 outfit, clip, frame, out = args[0], args[1], int(args[2]), args[3]
-OUTFITS = {"batter": ["body", "helmet", "bat_pads", "bat_gloves"], "bowler": ["body", "hands"], "fielder": ["body", "hands", "cap"],
-           "keeper": ["body", "helmet", "keeper_pads", "keeper_gloves"], "umpire": ["body", "hands", "umpire_hat"],
-           "bare": ["body", "hands"]}
+OUTFITS = {"batter": ["body", "helmet", "bat_pads", "bat_gloves", "hair_crop"], "bowler": ["body", "hands", "hair_quiff"],
+           "fielder": ["body", "hands", "cap", "hair_crop"],
+           "keeper": ["body", "helmet", "keeper_pads", "keeper_gloves", "hair_crop"], "umpire": ["body", "hands", "umpire_hat", "hair_crop"],
+           "bare": ["body", "hands", "hair_crop"]}
 pieces = OUTFITS.get(outfit) or outfit.split("+")
 sc = bpy.context.scene
 arm = bpy.data.objects["Cricketer"]

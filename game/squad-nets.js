@@ -14,11 +14,29 @@
    origin with the bowler towards +z; bowling clips run towards -z.
    ========================================================================== */
 import * as THREE from "three";
-import { loadRig } from "./rig.js";
+import { loadRig } from "./rig.js?v=2";
 
 const GROUPS = ["batting", "bowling", "fielding"];    /* fielding: idle and walk for the bowler between balls */
 const SWEET = new THREE.Vector3(0, -0.77, 0);   /* bat sweet spot, 0.77 m from the top-hand grip */
 const UP = new THREE.Vector3(0, 1, 0);
+
+/* A player's look from his name (or a slot key): hairstyle, beard, hair colour
+   and, for a fielder, whether he wears his cap. The same name always gets the
+   same look, match to match. Lighter hair turns up in a few squads only. */
+const LIGHT_HAIR = new Set(["AUS", "ENG", "NZ", "SA", "IRE", "NED", "SCO"]);
+export function lookFor(key, team = "") {
+  let h = 2166136261;
+  for (const ch of String(key)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const pick = (list, salt) => list[((h ^ salt) >>> 0) % list.length];
+  const dark = ["#17110c", "#17110c", "#1f1611", "#2a1c12"];
+  const light = ["#17110c", "#3b2616", "#5a3c22", "#7a5530", "#a5824f"];
+  return {
+    hair: pick(["crop", "crop", "quiff", "swept", "curly", "quiff", "swept"], 0x9e37),
+    beard: pick([null, null, null, "goatee", "full", null, "full"], 0x51ed),
+    hairColor: pick(LIGHT_HAIR.has(team) ? light : dark, 0x2c1b),
+    cap: pick([true, true, true, false, false], 0x7f4a)
+  };
+}
 
 /* figure.js team kit -> rig palette colours */
 export function rigKit(kit, skin) {
@@ -96,7 +114,7 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     home = { x: homeR.x * hand, z: homeR.z };
     if (!manual) { player.root.position.set(home.x, 0, home.z); target.set(home.x, 0, home.z); }
   }
-  let lastBat = null, current = "stance";
+  let lastBat = null, current = "stance", leaveAt = null;
   let swing = null;                       /* { action, contactAt, from, to, yaw, startAt } */
   const target = new THREE.Vector3(home.x, 0, home.z);
   let targetYaw = 0;
@@ -154,10 +172,16 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     if (bat !== lastBat) {
       lastBat = bat;
       if (bat.phase === "swing") startSwing(bat, ctx && ctx.plan, now);
-      else if (bat.phase === "leave") { swing = null; current = "leave"; player.play("leave", { fade: 0.15, loop: false }); }
+      else if (bat.phase === "leave") { swing = null; current = "leave"; leaveAt = now; player.play("leave", { fade: 0.15, loop: false }); }
       else if (current !== "stance" && (bat.phase === "stance" || bat.phase === "recover")) {
         swing = null; current = "stance"; player.play("stance", { fade: 0.45 });
       }
+    }
+    /* a leave ends with the bat held high: once it is played out he relaxes
+       instead of freezing there through an appeal or a review */
+    if (!swing && current === "leave" && leaveAt != null && now - leaveAt > (rig.clips.leave ? info("leave").duration : 1) + 0.4) {
+      current = "rest";
+      player.play("bat_idle", { fade: 0.5 });
     }
     if (swing) {
       const a = swing.action;
@@ -183,7 +207,7 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
   return { root: player.root, player, update, setManual, setHand, get hand() { return hand; }, get manual() { return manual; }, get clip() { return current; } };
 }
 
-export async function createSquadBowler({ kit, skin, lod = 0 }) {
+export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null }) {
   const rig = await loadRig(GROUPS);
   const player = await rig.createPlayer("bowler", { kit: rigKit(kit, skin), lod });
   player.ball.visible = false;                  /* the nets draw their own ball at ballHold */
@@ -207,7 +231,19 @@ export async function createSquadBowler({ kit, skin, lod = 0 }) {
   const RUN_SPEED = { bowl_fast: 4.6, bowl_spin: 3.2 };
   /* seconds of run-up before the delivery clip takes over (the nets start the
      run 2.3 s / 1.4 s before release) */
-  const RUN_TIME = { bowl_fast: 2.3 - CLIPS.bowl_fast.release, bowl_spin: 1.4 - CLIPS.bowl_spin.release };
+  const RUN_TIME = {
+    bowl_fast: (runTimes ? runTimes.fast : 2.3) - CLIPS.bowl_fast.release,
+    bowl_spin: (runTimes ? runTimes.spin : 1.4) - CLIPS.bowl_spin.release
+  };
+  /* a real approach builds up: he sets off at about half pace and reaches
+     full speed over the first 60% of the run. runLeft(r) is the distance still
+     to cover with r seconds of run-up to go. */
+  const EASE = 0.5, RAMP = 0.6;
+  function runLeft(r, total, speed) {
+    const T = total * RAMP, u = total - r;
+    if (u >= T) return speed * r;
+    return speed * ((total - T) + EASE * (T - u) + (1 - EASE) * (T * T - u * u) / (2 * T));
+  }
   const pivot = v();
   let info = null, mode = null, walkFrom = null;
   /* a left-arm bowler is the same action mirrored (root scale x -1) */
@@ -257,14 +293,15 @@ export async function createSquadBowler({ kit, skin, lod = 0 }) {
       /* waiting at the top of his mark, facing the batter */
       const a = setMode("field_idle");
       a.time = ((tau % 2) + 2) % 2;
-      player.root.position.set(pivot.x + info.hipsStart.x * arm, 0, pivot.z + info.hipsStart.z + RUN_TIME[info.name] * speed);
+      player.root.position.set(pivot.x + info.hipsStart.x * arm, 0, pivot.z + info.hipsStart.z + runLeft(RUN_TIME[info.name], RUN_TIME[info.name], speed));
       player.root.rotation.y = Math.PI;
     } else if (tau < start) {
       /* run-up: in place on the loop, the root carried towards the crease;
          the loop's left foot lands as the delivery clip begins */
       const a = setMode("bowler_run");
-      a.time = ((((tau - start) * speed / 3.6) % RUN) + RUN) % RUN;
-      player.root.position.set(pivot.x + info.hipsStart.x * arm, 0, pivot.z + info.hipsStart.z + (start - tau) * speed);
+      const left = runLeft(start - tau, RUN_TIME[info.name], speed);
+      a.time = (((-left / 3.6) % RUN) + RUN) % RUN;
+      player.root.position.set(pivot.x + info.hipsStart.x * arm, 0, pivot.z + info.hipsStart.z + left);
       player.root.rotation.y = 0;
     } else if (tau <= end) {
       const a = setMode(info.name);

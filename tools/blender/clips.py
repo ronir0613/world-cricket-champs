@@ -244,6 +244,8 @@ def finalize(e, fl):
             poles[S] = brel(v)
     P["poles"] = poles
     P["look"] = Vector(e["look"]) if "look" in e else brel((0, 10, 0.55))
+    # (index curl, other fingers curl) in degrees; 0 is the relaxed hand
+    P["fingers"] = {S: tuple(e.get("fing" + S, (0.0, 0.0))) for S in ("L", "R")}
     return P
 
 
@@ -744,8 +746,9 @@ KEEPER_TAKE = Clip("keeper_take", "fielding", 36, Table(KEEP, [
 
 UMP = dict(FREE_STAND, hips=(0, 0, 0.90), pitch=10, spine=(6, 0, 0), footL=((0.16, 0.0, 0.0), 8, 0),
            footR=((-0.16, 0.0, 0.0), -8, 0), handL=(0.05, 0.22, 0.0), handR=(-0.05, 0.22, 0.0),
-           poleL=(0.45, -0.3, 0.0), poleR=(-0.45, -0.3, 0.0))
+           poleL=(0.45, -0.3, 0.0), poleR=(-0.45, -0.3, 0.0), fingL=(0.0, 0.0), fingR=(0.0, 0.0))
 UP = dict(pitch=2, spine=(2, 0, 0))
+POINT = (-22.0, 95.0)          # fist, index finger straight
 
 
 def signal(name, frames, keys, hold):
@@ -771,7 +774,8 @@ OTHERS = [
     KEEPER_TAKE,
     Clip("umpire_idle", "umpire", 60, Table(UMP, [(60, dict(UMP))]), FIELD_FLAGS, post=loop_post("umpire", 60),
          loop=True, outfit="umpire"),
-    signal("umpire_out", 60, dict(handR=(-0.12, 0.12, 1.03), poleR=(-0.5, 0.0, 0.3)), (12, 44)),
+    # out: the right arm straight up, a fist with the index finger pointing to the sky
+    signal("umpire_out", 60, dict(handR=(-0.12, 0.12, 1.03), poleR=(-0.5, 0.0, 0.3), fingR=POINT), (12, 44)),
     Clip("umpire_four", "umpire", 60, Table(UMP, FOUR), FIELD_FLAGS, outfit="umpire"),
     signal("umpire_six", 54, dict(handL=(0.16, 0.10, 1.03), handR=(-0.16, 0.10, 1.03)), (12, 40)),
     signal("umpire_wide", 54, dict(handL=(0.73, 0.05, 0.50), handR=(-0.73, 0.05, 0.50), poleL=(0.5, -0.3, 0.0),
@@ -787,10 +791,10 @@ OTHERS = [
     ]), FIELD_FLAGS, outfit="umpire", notes="head shake 14-38"),
     # referral to the third umpire: both index fingers draw a TV screen in the air
     Clip("umpire_tv", "umpire", 66, Table(UMP, [
-        (8, dict(UP, handL=(0.05, 0.36, 0.46), handR=(-0.05, 0.36, 0.46), poleL=(0.6, -0.2, 0.1), poleR=(-0.6, -0.2, 0.1))),
-        (20, dict(UP, handL=(0.32, 0.34, 0.46), handR=(-0.32, 0.34, 0.46), _hold=True)),
-        (32, dict(UP, handL=(0.32, 0.34, 0.16), handR=(-0.32, 0.34, 0.16), _hold=True)),
-        (44, dict(UP, handL=(0.05, 0.36, 0.16), handR=(-0.05, 0.36, 0.16), _hold=True)),
+        (8, dict(UP, handL=(0.05, 0.36, 0.46), handR=(-0.05, 0.36, 0.46), poleL=(0.6, -0.2, 0.1), poleR=(-0.6, -0.2, 0.1), fingL=POINT, fingR=POINT)),
+        (20, dict(UP, handL=(0.32, 0.34, 0.46), handR=(-0.32, 0.34, 0.46), fingL=POINT, fingR=POINT, _hold=True)),
+        (32, dict(UP, handL=(0.32, 0.34, 0.16), handR=(-0.32, 0.34, 0.16), fingL=POINT, fingR=POINT, _hold=True)),
+        (44, dict(UP, handL=(0.05, 0.36, 0.16), handR=(-0.05, 0.36, 0.16), fingL=POINT, fingR=POINT, _hold=True)),
         (54, dict(UP, handL=(0.05, 0.30, 0.10), handR=(-0.05, 0.30, 0.10))),
         (66, dict(UMP)),
     ]), FIELD_FLAGS, outfit="umpire", notes="draws the TV box 8-44"),

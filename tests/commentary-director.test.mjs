@@ -225,6 +225,21 @@ test("director: Kohli comes in, his line is cut when he is out, then 'Kohli goes
   assert.ok(!world.plays.at(-1).cut);
 });
 
+test("director: 'Kohli goes out' already said by the game is not said again later", () => {
+  const { world, commentary, director, events } = setup({ matchInfo: { overs: 20 } });
+  const match = createMatch({ overs: 20, wickets: 10, teams: TEAMS, first: 0 });
+  const inn = match.current;
+  inn.legal = 30; inn.striker = 2;
+  /* the game plays it as the wicket call, then the replay and review take longer than the clip */
+  assert.equal(commentary.play("kohli-out", { priority: 95 }), true);
+  director.said("kohli-out");
+  world.advance(30);
+  inn.batters[2].out = true;
+  events.emit("wicket", { match, innings: inn, how: "bowled", batter: inn.batters[2], bowler: inn.bowler });
+  world.advance(40);
+  assert.equal(world.plays.filter((p) => p.slug === "kohli-out").length, 1);
+});
+
 test("director: Kohli to chase, fifty and century lines after the call", () => {
   const { world, events } = setup({ matchInfo: { overs: 20 } });
   const match = createMatch({ overs: 20, wickets: 10, teams: [TEAMS[1], TEAMS[0]], first: 0 });

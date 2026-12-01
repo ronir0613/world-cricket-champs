@@ -91,13 +91,30 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
      (A B X Y) and shoulders (LB RB) match a real gamepad's layout */
   const aimpad = $("aimpad");
   const knob = aimpad.querySelector(".g-aim-knob");
-  aimpad.addEventListener("pointerdown", (event) => {
+  const aimzone = $("aimzone");
+  function startAim(event, el, floating) {
     setDevice(event.pointerType === "mouse" ? "keyboard" : "touch");
-    aimpad.setPointerCapture(event.pointerId);
-    const r = aimpad.getBoundingClientRect();
-    state.touchAim = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, r: r.width / 2, id: event.pointerId, x: 0, y: 0 };
+    el.setPointerCapture(event.pointerId);
+    let r = aimpad.getBoundingClientRect();
+    if (floating) {
+      /* a floating stick: its centre jumps to where the thumb landed (kept on screen),
+         so the aim never misses because the thumb was a little off the ring */
+      const host = aimpad.offsetParent ? aimpad.offsetParent.getBoundingClientRect() : { left: 0, bottom: innerHeight };
+      const half = r.width / 2;
+      const cx = Math.max(host.left + half + 8, event.clientX), cy = Math.min(host.bottom - half - 8, event.clientY);
+      aimpad.style.left = `${cx - half - host.left}px`;
+      aimpad.style.bottom = `${host.bottom - cy - half}px`;
+      aimpad.classList.add("is-floating");
+      r = aimpad.getBoundingClientRect();
+    }
+    state.touchAim = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, r: r.width / 2, id: event.pointerId, x: 0, y: 0, el };
     updateTouchAim(event);
-  });
+  }
+  aimpad.addEventListener("pointerdown", (event) => startAim(event, aimpad, false));
+  if (aimzone) {
+    aimzone.addEventListener("pointerdown", (event) => { if (event.pointerType !== "mouse") startAim(event, aimzone, true); });
+    aimzone.addEventListener("pointermove", (event) => updateTouchAim(event));
+  }
   function updateTouchAim(event) {
     if (!state.touchAim || event.pointerId !== state.touchAim.id) return;
     let dx = (event.clientX - state.touchAim.cx) / state.touchAim.r, dy = (state.touchAim.cy - event.clientY) / state.touchAim.r;
@@ -107,9 +124,17 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     knob.style.transform = `translate(${dx * 38}px, ${-dy * 38}px)`;
   }
   aimpad.addEventListener("pointermove", updateTouchAim);
-  const endTouchAim = () => { state.touchAim = null; knob.style.transform = ""; };
-  aimpad.addEventListener("pointerup", endTouchAim);
-  aimpad.addEventListener("pointercancel", endTouchAim);
+  const endTouchAim = (event) => {
+    if (state.touchAim && event && event.pointerId !== state.touchAim.id) return;
+    state.touchAim = null;
+    knob.style.transform = "";
+    aimpad.style.left = aimpad.style.bottom = "";
+    aimpad.classList.remove("is-floating");
+  };
+  for (const el of [aimpad, aimzone].filter(Boolean)) {
+    el.addEventListener("pointerup", endTouchAim);
+    el.addEventListener("pointercancel", endTouchAim);
+  }
   const touchLayer = ui.querySelector(".g-touch");
   const touchHeld = new Set();
   const syncTouchMods = () => {

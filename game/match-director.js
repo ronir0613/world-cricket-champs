@@ -446,6 +446,9 @@ export function createDirector({
     },
     isBusy() { const c = commentary.current; return !!c && !c.interruptible; },
     get history() { return history.slice(); },
+    /* the game said a line itself ("Kohli out" as the wicket call): count it,
+       so the director does not queue it again when the wicket event arrives */
+    said(slug, reason = "said by the game") { record(slug, reason); },
     get rarePlanned() { return rarePlanned; },
     get matchNo() { return matchNo; },
     endClip,
