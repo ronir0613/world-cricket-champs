@@ -341,67 +341,348 @@ def voxel_skin(obj, voxel, smooth_iter, target_tris):
     apply_mod(obj, m)
 
 
-# Clean colour borders: the mesh is cut along these planes before regions are assigned,
-# so collars, sleeves, the waistband and the hairline are straight lines, not zigzags.
-SLEEVE_T = 0.72                    # short sleeve ends this far down the upper arm
-HAIR_PLANE = (Vector((0, -0.09, 1.765)), Vector((0, 0.6, 0.8)).normalized())
-COLLAR_Z, WAIST_Z = PR.Z["neck_base"] + 0.022, 0.985
+# ---------------------------------------------------------------- kit: shirt and trousers
+# The kit is real cloth: separate shells that sit off the skin, with straight hems, a
+# stand collar and loose sleeves. The skin they cover is deleted, so it never pokes
+# through, and each shell takes its skin weights from the body it was fitted to.
+SLEEVE_T = 0.62                    # short sleeve ends this far down the upper arm
+HEM_Z = 0.865                      # shirt worn untucked, hem over the trouser waist
+COLLAR_Z = 1.532                   # top of the stand collar at the side of the neck
+CLOTH = 0.013                      # how far the cloth stands off the skin
+# the shirt hangs straight from the chest instead of following the waist
+DRAPE = [(0.845, 0.198, 0.138, 0.014), (0.96, 0.198, 0.136, 0.010), (1.08, 0.184, 0.124, 0.002),
+         (1.20, 0.182, 0.122, -0.006), (1.32, 0.188, 0.126, -0.010), (1.40, 0.184, 0.117, -0.004),
+         (1.462, 0.154, 0.096, 0.006), (1.495, 0.082, 0.072, 0.010)]
 
 
-def _arm_cut(S):
+def set_regions(obj, values):
+    a = obj.data.attributes.get("region")
+    if a is None:
+        a = obj.data.attributes.new("region", 'INT', 'FACE')
+    a.data.foreach_set("value", values)
+
+
+def _arm_cut(S, t=SLEEVE_T):
     a, b = J["shoulder_" + S], J["elbow_" + S]
-    return a.lerp(b, SLEEVE_T), (b - a).normalized()
+    return a.lerp(b, t), (b - a).normalized()
 
 
-def cut_borders(obj):
+def _interp(prof, t):
+    for (t0, *a), (t1, *b) in zip(prof, prof[1:]):
+        if t <= t1:
+            k = (t - t0) / (t1 - t0)
+            return [x + (y - x) * k for x, y in zip(a, b)]
+    return list(prof[-1][1:])
+
+
+def remesh(obj, voxel, smooth_iter):
+    m = obj.modifiers.new("remesh", 'REMESH')
+    m.mode, m.voxel_size, m.adaptivity = 'VOXEL', voxel, 0.0
+    apply_mod(obj, m)
+    if smooth_iter:
+        m = obj.modifiers.new("smooth", 'SMOOTH')
+        m.factor, m.iterations = 0.5, smooth_iter
+        apply_mod(obj, m)
+
+
+def decimate(obj, target):
+    m = obj.modifiers.new("dec", 'DECIMATE')
+    m.ratio = min(1.0, target / max(1, tris(obj)))
+    apply_mod(obj, m)
+
+
+def displace(obj, fn):
+    """Push each vertex along its normal by fn(co, normal) metres (folds, sockets)."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
-
-    def cut(co, no, keep):
-        faces = [f for f in bm.faces if all(keep(v.co) for v in f.verts)]
-        edges = list({e for f in faces for e in f.edges})
-        verts = list({v for f in faces for v in f.verts})
-        bmesh.ops.bisect_plane(bm, geom=faces + edges + verts, plane_co=co, plane_no=no)
-    cut(Vector((0, 0, COLLAR_Z)), Z, lambda c: abs(c.x) < 0.09)
-    cut(Vector((0, 0, COLLAR_Z - 0.022)), Z, lambda c: abs(c.x) < 0.09)
-    cut(Vector((0, 0, WAIST_Z)), Z, lambda c: abs(c.x) < 0.3)
-    cut(HAIR_PLANE[0], HAIR_PLANE[1], lambda c: c.z > 1.58)
-    for S, sx in (("L", 1), ("R", -1)):
-        co, no = _arm_cut(S)
-        cut(co, no, lambda c, sx=sx: c.x * sx > PR.X["shoulder"] + 0.05)
-    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bm.normal_update()
+    moves = [(v, v.normal.copy() * fn(v.co.copy(), v.normal.copy())) for v in bm.verts]
+    for v, d in moves:
+        v.co += d
     bm.to_mesh(obj.data)
     bm.free()
 
 
-def classify_body(obj):
-    segs = [("head", J["head"], J["head_top"]), ("neck", J["neck"], J["head"]),
-            ("chest", J["chest"], J["chest_top"]), ("spine", J["spine"], J["chest"]),
-            ("hips", Vector((0, 0, 0.88)), J["spine"])]
-    for S in ("L", "R"):
-        segs += [("shoulder", J["clav_" + S], J["shoulder_" + S]), ("upper_arm", J["shoulder_" + S], J["elbow_" + S]),
-                 ("forearm", J["elbow_" + S], J["wrist_" + S]),
-                 ("thigh", J["hip_" + S], J["knee_" + S]), ("shin", J["knee_" + S], J["ankle_" + S]),
-                 ("foot", J["ankle_" + S], J["toe_" + S])]
-    hc, hn = HAIR_PLANE
+def contour_cut(obj, fn):
+    """Split the mesh along the zero line of fn(co), so a colour border follows a smooth
+    curve (a hairline) instead of stepping along the triangles."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    val = {v: fn(v.co) for v in bm.verts}
+    new = set()
+    for e in list(bm.edges):
+        a, b = e.verts
+        fa, fb = val[a], val[b]
+        if (fa > 0) != (fb > 0) and abs(fa - fb) > 1e-9:
+            t = fa / (fa - fb)
+            if 0.02 < t < 0.98:
+                _, v = bmesh.utils.edge_split(e, a, t)
+                val[v] = 0.0
+                new.add(v)
+            else:
+                new.add(a if t <= 0.02 else b)
+    for f in list(bm.faces):
+        vs = [v for v in f.verts if v in new]
+        if len(vs) == 2 and not any(e for e in f.edges if vs[0] in e.verts and vs[1] in e.verts):
+            try:
+                bmesh.utils.face_split(f, vs[0], vs[1])
+            except ValueError:
+                pass
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def tailor(obj, cuts, bands, base):
+    """Cut a garment's openings and colour bands along planes, so hems are straight.
+    cuts: (point, normal, keep) - faces beyond the plane (along normal) are removed;
+    bands: (point, normal, keep, depth, region) - a strip just inside a plane is recoloured."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+
+    def bisect(co, no, keep):
+        faces = [f for f in bm.faces if all(keep(v.co) for v in f.verts)]
+        geom = faces + list({e for f in faces for e in f.edges}) + list({v for f in faces for v in f.verts})
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no)
+    for co, no, keep in cuts:
+        bisect(co, no, keep)
+        gone = [f for f in bm.faces if (f.calc_center_median() - co).dot(no) > 0 and keep(f.calc_center_median())]
+        bmesh.ops.delete(bm, geom=gone, context='FACES')
+    for co, no, keep, depth, reg in bands:
+        bisect(co - no * depth, no, keep)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    # drop slivers left hanging by the cuts
+    loose = [f for f in bm.faces if all(len(e.link_faces) < 2 for e in f.edges)]
+    bmesh.ops.delete(bm, geom=loose, context='FACES')
+    bm.to_mesh(obj.data)
+    bm.free()
     regions = []
     for poly in obj.data.polygons:
-        c = poly.center
-        name, _, t = min(((n,) + seg_dist(c, a, b) for n, a, b in segs), key=lambda x: x[1])
-        if name == "head" or (name == "neck" and c.z > COLLAR_Z + 0.03):
-            reg = "hair" if (c - hc).dot(hn) > 0 else "skin"
-        elif name == "neck" or (c.z > COLLAR_Z - 0.03 and abs(c.x) < 0.08):
-            reg = "skin" if c.z > COLLAR_Z else ("trim" if c.z > COLLAR_Z - 0.022 else "shirt")
-        elif name in ("upper_arm", "forearm"):
-            co, no = _arm_cut("L" if c.x > 0 else "R")
-            reg = "shirt" if (c - co).dot(no) < 0 else "sleeve"
-        else:
-            reg = "shirt" if c.z > WAIST_Z else "trousers"
+        c, reg = poly.center, base
+        for co, no, keep, depth, r in bands:
+            if -depth < (c - co).dot(no) <= 0.0005 and keep(c):
+                reg = r
         regions.append(R[reg])
-    obj.data.attributes.new("region", 'INT', 'FACE').data.foreach_set("value", regions)
+    set_regions(obj, regions)
 
 
-def build_body(arm, target_tris=7000):
+def fit_weights(dst, src, allow, sided=False, smooth_repeat=3):
+    """Copy skin weights from the body to a garment, keep only the bones in `allow`
+    (and, if sided, only the leg of the side each vertex is on), then smooth them so
+    loose cloth moves softly instead of creasing where the body does."""
+    m = dst.modifiers.new("fit", 'DATA_TRANSFER')
+    m.object, m.use_vert_data = src, True
+    m.data_types_verts = {'VGROUP_WEIGHTS'}
+    m.vert_mapping = 'POLYINTERP_NEAREST'
+    activate(dst)
+    bpy.ops.object.datalayout_transfer(modifier=m.name)
+    apply_mod(dst, m)
+    me = dst.data
+    groups = list(dst.vertex_groups)
+    nv, ng = len(me.vertices), len(groups)
+    Wt = np.zeros((nv, ng), dtype=np.float64)
+    for v in me.vertices:
+        for ge in v.groups:
+            Wt[v.index, ge.group] = ge.weight
+    xs = np.array([v.co.x for v in me.vertices])
+    for gi, g in enumerate(groups):
+        n = g.name
+        if not any(n.startswith(a) for a in allow):
+            Wt[:, gi] = 0
+        elif sided and n[-2:] in ("_L", "_R"):
+            Wt[(xs > 0) if n[-1] == "R" else (xs <= 0), gi] = 0
+    ed = np.array([e.vertices[:] for e in me.edges], dtype=np.int64)
+    deg = np.bincount(ed.ravel(), minlength=nv).astype(np.float64)[:, None]
+
+    def norm(A):
+        s = A.sum(1, keepdims=True)
+        return np.where(s > 1e-9, A / np.maximum(s, 1e-9), A)
+    Wt = norm(Wt)
+    for _ in range(smooth_repeat):
+        acc = np.zeros_like(Wt)
+        np.add.at(acc, ed[:, 0], Wt[ed[:, 1]])
+        np.add.at(acc, ed[:, 1], Wt[ed[:, 0]])
+        Wt = norm(np.where(deg > 0, 0.5 * Wt + 0.5 * acc / np.maximum(deg, 1), Wt))
+    # four influences per vertex at most
+    if ng > 4:
+        cut = np.sort(Wt, 1)[:, -4][:, None]
+        Wt = norm(np.where(Wt >= cut, Wt, 0))
+    for gi, g in enumerate(groups):
+        g.remove(list(range(nv)))
+        idx = np.nonzero(Wt[:, gi] > 1e-4)[0]
+        for i in idx:
+            g.add([int(i)], float(Wt[i, gi]), 'REPLACE')
+
+
+def anchor_to(obj, bone, prefixes, amount):
+    """Move amount(co) of the weight held by bones starting with `prefixes` onto `bone`:
+    a waistband rides on the pelvis even where the body's skin follows the thigh."""
+    names = {g.index: g.name for g in obj.vertex_groups}
+    tgt = obj.vertex_groups.get(bone) or obj.vertex_groups.new(name=bone)
+    for v in obj.data.vertices:
+        f = amount(v.co)
+        if f <= 0:
+            continue
+        moved, keep = 0.0, 0.0
+        for ge in v.groups:
+            if names.get(ge.group, "").startswith(prefixes):
+                moved += ge.weight * f
+                ge.weight *= (1 - f)
+            elif ge.group == tgt.index:
+                keep = ge.weight
+        if moved:
+            tgt.add([v.index], keep + moved, 'REPLACE')
+
+
+def follow_layer(dst, under, amount):
+    """Blend dst's weights towards those of the garment beneath it by amount(co) (0..1),
+    so where two layers overlap (shirt hem over trouser waist) they move together."""
+    tmp = dst.copy()
+    tmp.data = dst.data.copy()
+    coll().objects.link(tmp)
+    for g in list(tmp.vertex_groups):
+        tmp.vertex_groups.remove(g)
+    fit_weights(tmp, under, ("",), smooth_repeat=1)
+    def table(o):
+        names = {g.index: g.name for g in o.vertex_groups}
+        return [{names[ge.group]: ge.weight for ge in v.groups} for v in o.data.vertices]
+    wa, wb = table(dst), table(tmp)
+    for v, A, B in zip(dst.data.vertices, wa, wb):
+        f = amount(v.co)
+        if f <= 0:
+            continue
+        mix = {n: A.get(n, 0) * (1 - f) + B.get(n, 0) * f for n in set(A) | set(B)}
+        top = sorted(mix.items(), key=lambda kv: -kv[1])[:4]
+        tot = sum(w for _, w in top) or 1
+        for n in A:
+            dst.vertex_groups[n].remove([v.index])
+        for n, w in top:
+            g = dst.vertex_groups.get(n) or dst.vertex_groups.new(name=n)
+            g.add([v.index], w / tot, 'REPLACE')
+    bpy.data.objects.remove(tmp)
+
+
+def build_shirt(body, target_tris=1000):
+    p = Piece("shirt")
+    bm, inf = p.bm, CLOTH
+    add_loft(bm, DRAPE, seg=28)
+    for sx in (1, -1):
+        add_capsule(bm, (0.05 * sx, 0.012, 1.495), (0.165 * sx, 0.008, 1.477), 0.046, 0.048)      # over the trapezius
+    add_capsule(bm, (0, 0.012, 1.40), (0, 0.006, 1.57), PR.NECK_R[0] + 0.011, PR.NECK_R[0] + 0.011, seg=24)   # stand collar
+    for S, sx in (("L", 1), ("R", -1)):
+        sh, el = J["shoulder_" + S], J["elbow_" + S]
+        u = (el - sh).normalized()
+        add_ellipsoid(bm, sh + u * 0.018 + Vector((-0.006 * sx, 0, 0.008)), (0.060 + inf, 0.062 + inf, 0.060 + inf),
+                      basis=Matrix.Rotation(rad(-45 * sx), 3, 'Y'))
+        end = SLEEVE_T + 0.12
+        prof = []
+        for t in (0.0, 0.3, 0.55, 0.8, 1.0):
+            rx, ry = _interp(PR.UPPER_ARM, t * end)
+            flare = 0.011 * t                       # the sleeve opens a little towards the hem
+            prof.append((t, rx + inf + flare, ry + inf + flare))
+        add_limb(bm, sh, sh.lerp(el, end), prof)
+    obj = p.to_object()
+    remesh(obj, 0.0065, 5)
+
+    def folds(co, no):
+        th = math.atan2(co.x, co.y)
+        d = 0.0035 * math.sin(th * 9 + 0.6) * smooth(1.06 - co.z, 0.0, 0.16)         # soft ripples falling to the hem
+        d += (0.0025 * math.sin(co.z * 140) * smooth(abs(co.x), 0.16, 0.2)              # drag folds under the arms
+              * smooth(1.33 - co.z, 0, 0.06) * (1 - smooth(1.20 - co.z, 0, 0.08)))
+        return d
+    displace(obj, folds)
+    decimate(obj, target_tris)
+    neck = lambda c: (c.x / 0.095) ** 2 + ((c.y - 0.008) / 0.095) ** 2 < 1 and c.z > 1.40
+    collar_no = Vector((0, -0.25, 1)).normalized()
+    cuts = [(Vector((0, 0, HEM_Z)), -Vector((0, 0.12, 1)).normalized(), lambda c: True),
+            (Vector((0, 0, COLLAR_Z)), collar_no, neck)]
+    collar = lambda c: (c.x / 0.088) ** 2 + ((c.y - 0.008) / 0.088) ** 2 < 1 and c.z > 1.44
+    bands = [(Vector((0, 0, COLLAR_Z)), collar_no, collar, 0.020, "trim")]
+    for S, sx in (("L", 1), ("R", -1)):
+        co, no = _arm_cut(S)
+        arm_side = lambda c, sx=sx: c.x * sx > PR.X["shoulder"] + 0.03
+        cuts.append((co, no, arm_side))
+        bands.append((co, no, arm_side, 0.016, "trim"))
+    tailor(obj, cuts, bands, "shirt")
+    solidify(obj, 0.0045)
+    fit_weights(obj, body, ("hips", "spine", "chest", "neck", "shoulder", "upper_arm", "thigh"), sided=True)
+    return obj
+
+
+def build_trousers(body, target_tris=850):
+    p = Piece("trousers")
+    bm, inf = p.bm, CLOTH
+    w = 0.006                                        # snug at the waist, under the shirt
+    add_loft(bm, [(z, rx + w, ry + w, yo) for z, rx, ry, yo in PR.TORSO if z <= 1.09], seg=28)
+    for sx in (1, -1):
+        add_ellipsoid(bm, (0.078 * sx, 0.055, 0.905), (0.088 + w, 0.065 + w, 0.095 + w))
+    for S, sx in (("L", 1), ("R", -1)):
+        hip, knee, ankle = J["hip_" + S], J["knee_" + S], J["ankle_" + S]
+        out = Vector((0.008 * sx, 0, 0))             # widen to the outside, keep the crotch up
+        add_limb(bm, hip + Vector((0, 0.005, 0.02)) + out, knee + out,
+                 [(t, rx + inf * min(1.0, t / 0.3), ry + inf) for t, rx, ry in PR.THIGH[:-1]] + [(1.0, 0.074, 0.076)])
+        # below the knee the leg falls straight instead of following the calf
+        add_limb(bm, knee + out, ankle + out + Vector((0, 0, -0.03)), [(0.0, 0.074, 0.076), (0.4, 0.072, 0.077), (1.0, 0.068, 0.074)])
+    obj = p.to_object()
+    remesh(obj, 0.0065, 5)
+    kz = J["knee_L"].z
+
+    def folds(co, no):
+        th = math.atan2(abs(co.x) - 0.1, co.y)
+        d = 0.003 * math.sin(co.z * 160) * math.exp(-((co.z - kz - 0.02) / 0.05) ** 2) * smooth(no.y, -0.2, 0.6)     # behind the knee
+        d += 0.004 * math.sin(co.z * 120 + th * 2) * smooth(0.20 - co.z, 0, 0.08)                           # the break over the shoe
+        return d
+    displace(obj, folds)
+    decimate(obj, target_tris)
+    cuts = [(Vector((0, 0, 0.975)), Vector((0, 0, 1)), lambda c: True)]
+    for S, sx in (("L", 1), ("R", -1)):
+        ya = J["ankle_" + S].y
+        cuts.append((Vector((0, ya, 0.068)), -Vector((0, 0.22, 1)).normalized(), lambda c, sx=sx: c.x * sx > 0 and c.z < 0.3))
+    tailor(obj, cuts, [], "trousers")
+    solidify(obj, 0.0045)
+    fit_weights(obj, body, ("hips", "spine", "thigh", "shin", "foot"), sided=True, smooth_repeat=4)
+    return obj
+
+
+def strip_covered(body):
+    """Delete the skin the kit covers (it would only poke through), keeping a margin
+    inside every opening so no gap shows when the cloth moves."""
+    arms = []
+    for S in ("L", "R"):
+        arms += [(S, "upper", J["shoulder_" + S], J["elbow_" + S]), (S, "fore", J["elbow_" + S], J["wrist_" + S])]
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    gone = []
+    for f in bm.faces:
+        c = f.calc_center_median()
+        if c.z > 1.505:                      # the head piece takes over above here
+            gone.append(f)
+            continue
+        if c.z < 0.15:
+            continue
+        on_arm = None
+        if abs(c.x) > PR.X["shoulder"] - 0.01:
+            for S, part, a, b in arms:
+                d, t = seg_dist(c, a, b)
+                if d < 0.085:
+                    on_arm = (part, t)
+        if on_arm:
+            if on_arm[0] == "upper" and on_arm[1] < SLEEVE_T - 0.16:
+                gone.append(f)
+            continue
+        if c.z < 1.455 or (c.x ** 2 + (c.y - 0.01) ** 2) ** 0.5 > 0.07:     # only the neck inside the collar stays
+            gone.append(f)
+    bmesh.ops.delete(bm, geom=gone, context='FACES')
+    bm.to_mesh(body.data)
+    bm.free()
+    regions = []
+    for poly in body.data.polygons:
+        c = poly.center
+        regions.append(R["trousers"] if c.z < 0.2 else (R["sleeve"] if abs(c.x) > PR.X["shoulder"] else R["skin"]))
+    set_regions(body, regions)
+
+
+def build_body(arm, target_tris=4200):
     p = Piece("body")
     bm = p.bm
     add_loft(bm, PR.TORSO, seg=28)
@@ -410,17 +691,12 @@ def build_body(arm, target_tris=7000):
         add_ellipsoid(bm, (0.072 * sx, -0.062, 1.318), (0.088, 0.05, 0.07))           # pecs
         add_ellipsoid(bm, (0.085 * sx, 0.052, 1.34), (0.085, 0.05, 0.10))            # shoulder blades / lats
         add_ellipsoid(bm, (0.078 * sx, 0.055, 0.905), (0.088, 0.065, 0.095))         # glutes
-        add_capsule(bm, (0.035 * sx, 0.012, 1.505), (0.16 * sx, 0.008, 1.462), 0.042, 0.04)   # trapezius slope
-    add_capsule(bm, (0, 0.012, 1.43), (0, 0.004, PR.Z["chin"] + 0.04), PR.NECK_R[0], PR.NECK_R[0] * 0.93)
-    # head: cranium plus a jaw, no detailed face
-    add_ellipsoid(bm, (0, 0.010, 1.700), (0.079, 0.098, 0.100), seg=28, rings=18)
-    add_ellipsoid(bm, (0, -0.022, 1.622), (0.064, 0.072, 0.064))
-    add_ellipsoid(bm, (0, -0.092, 1.668), (0.012, 0.018, 0.022))                      # nose
+        add_capsule(bm, (0.035 * sx, 0.012, 1.52), (0.16 * sx, 0.008, 1.477), 0.042, 0.04)   # trapezius slope
+    add_capsule(bm, (0, 0.012, 1.43), (0, 0.006, PR.Z["chin"] + 0.02), PR.NECK_R[0], PR.NECK_R[0] * 0.96)
     for S, sx in (("L", 1), ("R", -1)):
-        add_ellipsoid(bm, (0.079 * sx, 0.008, 1.672), (0.011, 0.022, 0.03))           # ears
         sh, el, wr = J["shoulder_" + S], J["elbow_" + S], J["wrist_" + S]
         u = (el - sh).normalized()
-        add_ellipsoid(bm, sh + u * 0.018 + Vector((-0.006 * sx, 0, 0.006)), (0.058, 0.060, 0.058), basis=Matrix.Rotation(rad(-45 * sx), 3, 'Y'))   # deltoid
+        add_ellipsoid(bm, sh + u * 0.018 + Vector((-0.006 * sx, 0, 0.006)), (0.060, 0.062, 0.060), basis=Matrix.Rotation(rad(-45 * sx), 3, 'Y'))   # deltoid
         add_limb(bm, sh, el, PR.UPPER_ARM)
         add_limb(bm, el, wr, PR.FOREARM)
         add_limb(bm, J["hip_" + S] + Vector((0, 0.005, 0.02)), J["knee_" + S], PR.THIGH)
@@ -429,8 +705,6 @@ def build_body(arm, target_tris=7000):
         add_capsule(bm, J["ankle_" + S], J["ball_" + S], 0.038, 0.032)
     body = p.to_object()
     voxel_skin(body, 0.0075, 6, target_tris)
-    cut_borders(body)
-    classify_body(body)
     # heat weights for the skin only; bones that carry no flesh are switched off meanwhile
     off = ["bat", "root", "prop_L", "prop_R"]
     saved = {n: arm.data.bones[n].use_deform for n in off}
@@ -440,7 +714,150 @@ def build_body(arm, target_tris=7000):
     bpy.ops.object.parent_set(type='ARMATURE_AUTO')
     for n, v in saved.items():
         arm.data.bones[n].use_deform = v
-    return join([body] + build_face(body) + build_shoes(), "body")
+    shirt = build_shirt(body)
+    trousers = build_trousers(body)
+    anchor_to(trousers, "hips", ("thigh",), lambda co: 0.75 * smooth(co.z, 0.80, 0.93))
+    follow_layer(shirt, trousers, lambda co: smooth(1.09 - co.z, 0.0, 0.07))
+    strip_covered(body)
+    head = build_head()
+    face = [head, build_hair(head)] + build_face(head)
+    fit_to_head(face)
+    parts = [body, shirt, trousers] + face + build_shoes()
+    return join(parts, "body")
+
+
+# ---------------------------------------------------------------- head
+# Built on its own at a finer resolution than the body, from the big planes of a head:
+# cranium, brow ridge, eye sockets, cheekbones, the muzzle, a jaw with a clear angle,
+# and a squared chin. Features stay minimal; the structure is what reads on screen.
+EYE = (0.031, 1.689)
+
+
+def hairline(c):
+    """Height of the hairline at the direction of point c around the head (front = 0 deg)."""
+    th = abs(math.degrees(math.atan2(c.x, -(c.y - 0.012))))
+    pts = [(0, 1.758), (26, 1.762), (46, 1.743), (60, 1.705), (70, 1.676), (79, 1.678), (88, 1.706), (100, 1.690),
+           (112, 1.655), (135, 1.625), (180, 1.612)]
+    for (a0, z0), (a1, z1) in zip(pts, pts[1:]):
+        if th <= a1:
+            return z0 + (z1 - z0) * (th - a0) / (a1 - a0)
+    return pts[-1][1]
+
+
+HEAD_O = np.array([0.0, 0.006, 1.672])      # every ray of the head surface starts here
+
+
+def _sd_ell(P, c, r):
+    q = (P - c) / r
+    k0 = np.linalg.norm(q, axis=-1)
+    k1 = np.linalg.norm(q / r, axis=-1)
+    return k0 * (k0 - 1.0) / np.maximum(k1, 1e-9)
+
+
+def _sd_cap(P, a, b, ra, rb):
+    ab = b - a
+    t = np.clip(((P - a) @ ab) / ab.dot(ab), 0, 1)
+    return np.linalg.norm(P - (a + t[..., None] * ab), axis=-1) - (ra + (rb - ra) * t)
+
+
+def _smin(a, b, k):
+    h = np.maximum(k - np.abs(a - b), 0.0) / k
+    return np.minimum(a, b) - h * h * k * 0.25
+
+
+def head_field(P):
+    """Signed distance (roughly) to the head: the big forms of a skull and face blended
+    with smooth minimums, so brow, cheek and jaw flow into each other without creases."""
+    A = np.array
+    d = _sd_ell(P, A([0, 0.012, 1.705]), A([0.076, 0.096, 0.095]))                       # cranium
+    parts = [(_sd_ell(P, A([0, -0.060, 1.716]), A([0.058, 0.036, 0.030])), 0.02),          # forehead
+             (_sd_ell(P, A([0, -0.038, 1.650]), A([0.060, 0.058, 0.058])), 0.02),          # mid face
+             (_sd_ell(P, A([0, -0.066, 1.613]), A([0.033, 0.031, 0.030])), 0.02),          # muzzle over the teeth
+             (_sd_ell(P, A([0, -0.069, 1.575]), A([0.026, 0.020, 0.019])), 0.016),         # chin
+             (_sd_cap(P, A([0, -0.083, 1.694]), A([0, -0.102, 1.648]), 0.0075, 0.0105), 0.01),   # nose bridge to tip
+             (_sd_ell(P, A([0, -0.094, 1.641]), A([0.0165, 0.012, 0.0095])), 0.008)]       # nostrils
+    for sx in (1, -1):
+        parts += [(_sd_ell(P, A([0.030 * sx, -0.078, 1.709]), A([0.025, 0.014, 0.0105])), 0.014),     # brow ridge
+                  (_sd_ell(P, A([0.049 * sx, -0.050, 1.668]), A([0.021, 0.019, 0.013])), 0.016),      # cheekbone
+                  (_sd_ell(P, A([0.040 * sx, -0.036, 1.622]), A([0.027, 0.034, 0.033])), 0.02),       # cheek down to the jaw
+                  (_sd_cap(P, A([0.057 * sx, 0.016, 1.664]), A([0.055 * sx, 0.010, 1.612]), 0.016, 0.018), 0.018),  # jaw, rising to the ear
+                  (_sd_cap(P, A([0.055 * sx, 0.010, 1.612]), A([0.020 * sx, -0.064, 1.576]), 0.018, 0.017), 0.018),  # jaw line to the chin
+                  (_sd_ell(P, A([0.077 * sx, 0.014, 1.670]), A([0.009, 0.019, 0.029])), 0.005)]       # ear
+    for di, k in parts:
+        d = _smin(d, di, k)
+    # eye sockets: a shallow hollow carved under the brow
+    for sx in (1, -1):
+        s = _sd_ell(P, A([EYE[0] * sx, -0.088, EYE[1] - 0.001]), A([0.020, 0.014, 0.013]))
+        d = -_smin(-d, s, 0.008)
+    return d
+
+
+def build_head(target_tris=1600):
+    """One smooth surface: a dense sphere whose vertices are pushed out along their rays
+    to where the head field crosses zero (the outermost crossing, so the nose counts)."""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=5, radius=1.0)
+    dirs = np.array([v.co[:] for v in bm.verts])
+    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+    ts = np.linspace(0.0, 0.17, 341)
+    P = HEAD_O[None, None, :] + dirs[:, None, :] * ts[None, :, None]
+    F = head_field(P.reshape(-1, 3)).reshape(len(dirs), len(ts))
+    inside = F < 0
+    last = len(ts) - 1 - np.argmax(inside[:, ::-1], axis=1)
+    last = np.minimum(last, len(ts) - 2)
+    f0, f1 = F[np.arange(len(dirs)), last], F[np.arange(len(dirs)), last + 1]
+    t = ts[last] + (ts[1] - ts[0]) * np.clip(f0 / np.where(f0 - f1 == 0, -1e-9, f0 - f1), 0, 1)
+    for v, d, tt in zip(bm.verts, dirs, t):
+        v.co = Vector(HEAD_O + d * tt)
+    me = bpy.data.meshes.new("head")
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new("head", me)
+    coll().objects.link(obj)
+    decimate(obj, target_tris)
+    contour_cut(obj, lambda co: co.z - hairline(co))
+    set_regions(obj, [R["hair"] if poly.center.z > hairline(poly.center) else R["skin"] for poly in obj.data.polygons])
+    set_weights(obj, lambda co: {"head": 1.0})
+    # the neck: a plain column rising into the head behind the jaw
+    q = Piece("neck")
+    q.tag(add_capsule(q.bm, (0, 0.012, 1.485), (0, 0.008, 1.63), PR.NECK_R[0] - 0.004, PR.NECK_R[0] - 0.006, seg=20), "skin")
+    neck = q.to_object()
+    set_weights(neck, lambda co: {"head": smooth(co.z, 1.53, 1.60), "neck": 1 - smooth(co.z, 1.53, 1.60)})
+    return join([obj, neck], "head")
+
+
+def build_hair(head):
+    """Short crop: a thin shell lifted off the scalp, so the hairline has an edge."""
+    bm = bmesh.new()
+    bm.from_mesh(head.data)
+    reg = bm.faces.layers.int.get("region")
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[reg] != R["hair"]], context='FACES')
+    bm.normal_update()
+    for v in bm.verts:
+        v.co += v.normal * (0.0025 if v.is_boundary else 0.0045)
+    me = bpy.data.meshes.new("hair")
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new("hair", me)
+    coll().objects.link(obj)
+    set_regions(obj, [R["hair"]] * len(me.polygons))
+    return rigid(obj, "head")
+
+
+def build_face(head):
+    """Simple features pressed onto the head: eyes, brows and a mouth line."""
+    deps = bpy.context.evaluated_depsgraph_get()
+
+    def on_face(x, z, sink=0.003):
+        ok, loc, no, _ = head.ray_cast(Vector((x, -0.5, z)), Vector((0, 1, 0)), depsgraph=deps)
+        return (loc - no * sink) if ok else Vector((x, -0.09, z))
+    p = Piece("face")
+    for sx in (1, -1):
+        p.tag(add_ellipsoid(p.bm, on_face(EYE[0] * sx, EYE[1], 0.004), (0.0095, 0.0062, 0.0068), seg=10, rings=6), "dark")
+        b = on_face(0.031 * sx, 1.712, 0.0015)
+        p.tag(add_ellipsoid(p.bm, b, (0.018, 0.005, 0.0042), basis=Matrix.Rotation(rad(-8 * sx), 3, 'Y'), seg=8, rings=4), "hair")
+    p.tag(add_ellipsoid(p.bm, on_face(0, 1.612, 0.002), (0.016, 0.005, 0.0026), seg=8, rings=4), "dark")
+    return [rigid(p.to_object(), "head")]
 
 
 def build_hands(arm, target_tris=1400):
@@ -471,21 +888,6 @@ def build_hands(arm, target_tris=1400):
         obj.data.attributes.new("region", 'INT', 'FACE').data.foreach_set("value", [R["skin"]] * len(obj.data.polygons))
         out.append(rigid(obj, "hand_" + S))
     return join(out, "hands")
-
-
-def build_face(body):
-    """A simple, friendly face: eyes, brows and a mouth line pressed onto the head."""
-    deps = bpy.context.evaluated_depsgraph_get()
-
-    def on_face(x, z, sink=0.003):
-        ok, loc, no, _ = body.ray_cast(Vector((x, -0.5, z)), Vector((0, 1, 0)), depsgraph=deps)
-        return (loc - no * sink) if ok else Vector((x, -0.09, z))
-    p = Piece("face")
-    for sx in (1, -1):
-        p.tag(add_ellipsoid(p.bm, on_face(0.031 * sx, 1.690), (0.0095, 0.0065, 0.0095), seg=8, rings=6), "dark")
-        p.tag(add_ellipsoid(p.bm, on_face(0.032 * sx, 1.713, 0.002), (0.019, 0.006, 0.0045), seg=8, rings=4), "hair")
-    p.tag(add_ellipsoid(p.bm, on_face(0, 1.618, 0.002), (0.017, 0.005, 0.003), seg=8, rings=4), "dark")
-    return [rigid(p.to_object(), "head")]
 
 
 SHOE = [(0.088, 0.034, 0.070), (0.070, 0.043, 0.102), (0.030, 0.047, 0.112), (-0.020, 0.048, 0.092),
@@ -529,6 +931,18 @@ def build_shoes():
 
 # ---------------------------------------------------------------- outfit pieces
 HEAD_C = Vector((0, 0.005, 1.69))
+# The head is modelled at the canon size, then grown 5% about the crown and set 8 mm lower:
+# a slightly larger head reads better at broadcast distance and gives a shorter neck.
+CROWN = Vector((0, 0.01, PR.Z["head_top"]))
+HEAD_XF = Matrix.Translation(CROWN + Vector((0, 0, -0.008))) @ Matrix.Scale(1.05, 4) @ Matrix.Translation(-CROWN)
+
+
+def fit_to_head(objs):
+    """Move head-attached meshes (built in canon head space) onto the final head."""
+    for o in objs:
+        o.data.transform(HEAD_XF)
+        o.data.update()
+    return objs
 
 
 def head_shell(p, radii, cut, region, seg=22, rings=14):
@@ -548,26 +962,142 @@ def brim(p, z, rx, ry, span, length, droop, region, seg=14):
     return p.tag(add_grid(p.bm, pt, seg, 2), region)
 
 
+HELMET_C, HELMET_R = Vector((0, 0.014, 1.700)), (0.111, 0.131, 0.117)
+# lower edge of the shell by direction round the head (0 = front): just under the peak at
+# the front, dropping steeply where the grille mounts, down over the ears as ear flaps,
+# and over the occiput at the back
+HELMET_EDGE = [(0, 1.732), (30, 1.726), (48, 1.690), (60, 1.640), (75, 1.612), (100, 1.612), (125, 1.632), (180, 1.640)]
+GRILLE_RY = 0.168                  # the grille stands about 4 cm off the nose
+
+
+def _edge_z(th):
+    th = abs(th)
+    for (a0, z0), (a1, z1) in zip(HELMET_EDGE, HELMET_EDGE[1:]):
+        if th <= a1:
+            return z0 + (z1 - z0) * (th - a0) / (a1 - a0)
+    return HELMET_EDGE[-1][1]
+
+
+def helmet_point(th, z, grow=0.0):
+    """Point on the outside of the shell at direction th (degrees, 0 = front) and height z.
+    Above the centre the shell is an ellipsoid; below it the sides tuck in only a little,
+    like ear flaps."""
+    rx, ry, rz = HELMET_R
+    s = max(-1.0, min(1.0, (z - HELMET_C.z) / rz))
+    k = math.sqrt(1 - s * s) if s >= 0 else 1 - 0.13 * (s / 0.75) ** 2
+    a = rad(th)
+    return Vector((math.sin(a) * (rx * k + grow), HELMET_C.y - math.cos(a) * (ry * k + grow), z))
+
+
 def build_helmet():
+    """Modern batting helmet: deep shell with ear flaps and vents, a peak, a steel grille
+    tucked close under the peak, neck guards at the back and a chin strap."""
     p = Piece("helmet_shell")
-    head_shell(p, (0.108, 0.128, 0.125), lambda y: 1.665 - 0.35 * y, "helmet")
-    for f in p.bm.faces:
-        fc = f.calc_center_median()
-        if fc.z > 1.735 and fc.y < HEAD_C.y - 0.1 and abs(fc.x) < 0.03:
-            f[p.reg] = R["badge"]
+    bm = p.bm
+    seg, rows = 28, 9
+    rz = HELMET_R[2]
+    grid = []
+    for i in range(seg):
+        th = -180 + 360 * i / seg
+        z0 = _edge_z(th)
+        ring = []
+        for j in range(rows):
+            v = j / rows
+            phi0 = math.asin(max(-1, min(1, (z0 - HELMET_C.z) / rz)))
+            phi = phi0 + (rad(86) - phi0) * (v ** 0.9)
+            ring.append(bm.verts.new(helmet_point(th, HELMET_C.z + rz * math.sin(phi))))
+        grid.append(ring)
+    top = bm.verts.new(HELMET_C + Vector((0, 0, rz)))
+    for i in range(seg):
+        a, b = grid[i], grid[(i + 1) % seg]
+        for j in range(rows - 1):
+            bm.faces.new((a[j], b[j], b[j + 1], a[j + 1]))
+        bm.faces.new((a[-1], b[-1], top))
+    p.tag(list(bm.faces), "helmet")
     shell = p.to_object()
-    solidify(shell, 0.012)
+    solidify(shell, 0.011)
+    # padding: the inside of the shell and its rim are dark
+    reg = []
+    for poly in shell.data.polygons:
+        inward = poly.normal.dot(poly.center - HELMET_C) < 0
+        rim = poly.center.z < _edge_z(math.degrees(math.atan2(poly.center.x, -(poly.center.y - HELMET_C.y)))) + 0.004
+        reg.append(R["dark"] if inward or rim else R["helmet"])
+    set_regions(shell, reg)
+
     q = Piece("helmet_parts")
-    brim(q, 1.707, 0.108, 0.128, 80, lambda a: 0.065 * math.cos(a) ** 0.6, 0.18, "helmet")
-    for z in (1.668, 1.628, 1.590):
-        pts = [Vector((0.118 * math.sin(rad(a)), HEAD_C.y - 0.158 * math.cos(rad(a)), z)) for a in range(-70, 71, 10)]
-        q.tag(add_tube(q.bm, pts, 0.0045, 4), "steel")
-    for a in (-70, -18, 18, 70):
-        x, y = 0.118 * math.sin(rad(a)), HEAD_C.y - 0.158 * math.cos(rad(a))
-        q.tag(add_tube(q.bm, [(x, y, 1.70 if abs(a) > 30 else 1.668), (x, y, 1.585)], 0.0045, 4), "steel")
-    parts = q.to_object()
-    solidify(parts, 0.006, rim=True)
-    return join([rigid(shell, "head"), rigid(parts, "head")], "helmet")
+    qb = q.bm
+    # peak: a stiff visor round the front, dipping slightly, longest at the centre
+    zp = 1.733
+
+    def peak(u, v):
+        th = -78 + 156 * u
+        root = helmet_point(th, zp, -0.002)
+        a = rad(th)
+        out = Vector((math.sin(a), -math.cos(a), 0))
+        length = 0.066 * max(0.0, math.cos(a)) ** 0.7
+        return root + out * (length * v) + Vector((0, 0, -0.22 * length * v * v))
+    q.tag(add_grid(qb, peak, 16, 3), "helmet")
+    peak_obj = q.to_object()
+    solidify(peak_obj, 0.007, 0.0)
+
+    g = Piece("grille")
+    gb = g.bm
+    mount = 64                                           # degrees: where the grille meets the ear flaps
+
+    def gp(th, z, ry=GRILLE_RY, rx=0.120):
+        a = rad(th)
+        return Vector((rx * math.sin(a), HELMET_C.y - ry * math.cos(a), z))
+    span = range(-mount, mount + 1, 16)
+    bars = [(1.716, GRILLE_RY - 0.008), (1.668, GRILLE_RY), (1.626, GRILLE_RY - 0.004)]
+    for z, ry in bars:
+        g.tag(add_tube(gb, [gp(a, z, ry) for a in span], 0.0034, 6), "steel")
+    # chin bar: dips under the chin and comes in closer to the face
+    chin = [gp(a, 1.588 - 0.012 * math.cos(rad(a)) ** 2, GRILLE_RY - 0.030 * math.cos(rad(a)) ** 2, 0.112) for a in span]
+    g.tag(add_tube(gb, chin, 0.0036, 6), "steel")
+    # uprights: a centre bar and two either side below the eye line, side struts to the mounts
+    for a in (0, -24, 24):
+        z_top = 1.668
+        pts = [gp(a, z_top), gp(a, 1.626, GRILLE_RY - 0.004), chin[(a + mount) // 16]]
+        g.tag(add_tube(gb, pts, 0.0032, 6), "steel")
+    for a in (-mount, mount):
+        g.tag(add_tube(gb, [gp(a, 1.722, GRILLE_RY - 0.008), gp(a, 1.668), gp(a, 1.626), chin[0 if a < 0 else -1]], 0.0038, 6), "steel")
+        # mounting clip where the grille bolts to the shell
+        m = helmet_point(a, 1.672, 0.004)
+        g.tag(add_ellipsoid(gb, m.lerp(gp(a, 1.672), 0.5), (0.006, 0.010, 0.013),
+                            basis=Matrix.Rotation(rad(-a), 3, 'Z'), seg=8, rings=4), "steel")
+    grille = g.to_object()
+
+    d = Piece("helmet_details")
+    db = d.bm
+    # vents on the crown, badge on the front, ear holes in the flaps
+    for th, z in ((-22, 1.795), (22, 1.795), (-40, 1.772), (40, 1.772), (180, 1.79), (160, 1.775), (-160, 1.775)):
+        c = helmet_point(th, z, 0.0015)
+        n = (c - HELMET_C).normalized()
+        basis = Matrix((n.cross(Vector((0, 0, 1))).normalized(), n.cross(n.cross(Vector((0, 0, 1)))).normalized() * -1, n)).transposed()
+        d.tag(add_ellipsoid(db, c, (0.006, 0.017, 0.0018), basis=basis, seg=8, rings=3), "dark")
+    c = helmet_point(0, 1.778, 0.0)
+    nb = (c - HELMET_C).normalized()
+    d.tag(add_ellipsoid(db, c, (0.017, 0.0025, 0.019), basis=Matrix.Rotation(-math.asin(nb.z), 3, 'X'), seg=10, rings=4), "badge")
+    for sx in (1, -1):
+        c = helmet_point(90 * sx, 1.664, 0.001)
+        for dy, dz in ((0, 0.009), (0.009, -0.006), (-0.009, -0.006)):
+            d.tag(add_ellipsoid(db, c + Vector((0, dy, dz)), (0.0018, 0.0045, 0.0045), seg=6, rings=3), "dark")
+        # chin strap from the flap round under the chin
+        d.tag(add_tube(db, [helmet_point(96 * sx, 1.622, -0.012), Vector((0.062 * sx, -0.020, 1.575)),
+                            Vector((0.032 * sx, -0.058, 1.552)), Vector((0, -0.066, 1.548))], 0.0042, 5), "dark")
+    # neck guards: two padded plates hanging from the back rim behind the neck
+    for c0 in (165, 195):
+        def plate(u, v, c0=c0):
+            th = c0 - 12 + 24 * u
+            a = rad(th)
+            z = 1.642 - 0.066 * v
+            r = 0.080 - 0.008 * v
+            return Vector((r * math.sin(a) * 0.95, 0.012 - r * math.cos(a), z))
+        d.tag(add_grid(db, plate, 4, 4), "dark")
+    details = d.to_object()
+    solidify(details, 0.004)
+    parts = [rigid(o, "head") for o in (shell, peak_obj, grille, details)]
+    return fit_to_head([join(parts, "helmet")])[0]
 
 
 def build_cap():
@@ -583,7 +1113,7 @@ def build_cap():
     brim(q, 1.722, 0.093, 0.112, 70, lambda a: 0.075 * math.cos(a) ** 0.5, 0.25, "cap", seg=12)
     b = q.to_object()
     solidify(b, 0.005)
-    return join([rigid(shell, "head"), rigid(b, "head")], "cap")
+    return fit_to_head([join([rigid(shell, "head"), rigid(b, "head")], "cap")])[0]
 
 
 def build_umpire_hat():
@@ -604,7 +1134,8 @@ def build_umpire_hat():
     obj = p.to_object()
     solidify(obj, 0.005)
     obj.name = obj.data.name = "umpire_hat"
-    return rigid(obj, "head")
+    obj.data.transform(Matrix.Translation((0, 0, 0.018)))      # sits on the crown, brim clear of the brow
+    return fit_to_head([rigid(obj, "head")])[0]
 
 
 def build_pads(style="bat"):
