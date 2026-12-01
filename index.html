@@ -1540,6 +1540,7 @@
           home.setAttribute("aria-hidden", "false");
           document.title = "Home | World Cricket Champs";
           startPending = false;
+          window.dispatchEvent(new Event("wcc:home"));
         }, 360);
       }, 500);
     });
@@ -2164,8 +2165,8 @@
     });
 
   </script>
-  <script src="features.js?v=42"></script>
-  <script src="shell.js?v=6"></script>
+  <script src="features.js?v=43"></script>
+  <script src="shell.js?v=7"></script>
   <script src="presentation.js?v=2"></script>
   <!-- Pro layout behaviour. Remove together with pro.css to drop Pro. -->
   <script src="pro.js?v=3"></script>

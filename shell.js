@@ -133,10 +133,21 @@ function visibleHomeSection() {
 }
 
 const baseShowPage = showPage;
+/* once the home screen is up, fetch the match commentary in the background
+   (game/commentary-store.js), so the first match does not wait for it */
+let commentaryWarm = false;
+function warmCommentarySoon() {
+  if (commentaryWarm) return;
+  commentaryWarm = true;
+  const go = () => import("./game/commentary-store.js?v=1").then((m) => m.warmCommentary()).catch(() => {});
+  setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(go, { timeout: 4000 }) : go()), 1500);
+}
+window.addEventListener("wcc:home", warmCommentarySoon);
 showPage = function showPageWithShell(page, title) {
   const before = visibleHomeSection();
   baseShowPage(page, title);
   if (page !== before) { animateIn(page, navDirection); WCCSound.play("page"); }
+  if (page === homeMenu) warmCommentarySoon();
   navDirection = "forward";
   scheduleShellUpdate();
 };

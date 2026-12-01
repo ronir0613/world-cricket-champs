@@ -35,6 +35,7 @@
 
    For tests: createCommentary({ catalog, createAudio, now }) - see tests/.
    ========================================================================== */
+import { cachedClip } from "./commentary-store.js?v=1";
 const BASE = new URL("../assets/commentary/", import.meta.url).href;
 const EVENTS = ["miss-and-leave", "0", "1", "2", "3", "4", "6", "catch", "wide", "noball", "byes"];
 /* clips that play in full and hold the game until they end */
@@ -98,7 +99,9 @@ export function createCommentary({
 
   function clip(slug) {
     if (clips.has(slug)) return clips.get(slug);
-    const audio = createAudio(base + (info(slug).file || slug + ".mp3"));
+    const file = info(slug).file || slug + ".mp3";
+    /* fetched in the background from the home screen (game/commentary-store.js) */
+    const audio = createAudio((base === BASE && cachedClip(file)) || base + file);
     audio.preload = "auto";
     audio.volume = volume;
     audio.addEventListener("error", () => missing.add(slug));
