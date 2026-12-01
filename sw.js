@@ -1,6 +1,6 @@
 /* Offline support. Network first, so updates always show when online;
    the cache is only used when the network is unavailable. */
-const CACHE = "wcc-v40";
+const CACHE = "wcc-v41";
 const CORE = [
   "./",
   "index.html",
@@ -94,8 +94,46 @@ const CORE = [
   "assets/photos/matchday-2.jpg"
 ];
 
+/* The nation flags: small and they never change, so they are stored on the
+   device at install and served from there first (no waiting on the network). */
+const FLAGS = [
+  "assets/flags/AF.svg",
+  "assets/flags/AU.svg",
+  "assets/flags/BD.svg",
+  "assets/flags/ENG.svg",
+  "assets/flags/IN.svg",
+  "assets/flags/LK.svg",
+  "assets/flags/NZ.svg",
+  "assets/flags/PK.svg",
+  "assets/flags/ZA.svg",
+  "assets/flags/ZW.svg",
+  "assets/flags/ae.svg",
+  "assets/flags/ag.svg",
+  "assets/flags/bb.svg",
+  "assets/flags/ca.svg",
+  "assets/flags/dm.svg",
+  "assets/flags/gd.svg",
+  "assets/flags/gy.svg",
+  "assets/flags/ie.svg",
+  "assets/flags/it.svg",
+  "assets/flags/je.svg",
+  "assets/flags/jm.svg",
+  "assets/flags/kn.svg",
+  "assets/flags/kw.svg",
+  "assets/flags/lc.svg",
+  "assets/flags/na.svg",
+  "assets/flags/nl.svg",
+  "assets/flags/np.svg",
+  "assets/flags/om.svg",
+  "assets/flags/tt.svg",
+  "assets/flags/ug.svg",
+  "assets/flags/us.svg",
+  "assets/flags/vc.svg"
+];
+const isFlag = (url) => /\/assets\/flags\/[^/]+\.svg$/.test(url.pathname);
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(CORE)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([...CORE, ...FLAGS])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -114,6 +152,13 @@ self.addEventListener("fetch", (event) => {
   const isFont = url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com";
   if (!sameOrigin && !isFont) return;
   if (request.headers.has("range")) return;
+  if (sameOrigin && isFlag(url)) {
+    event.respondWith(caches.match(request, { ignoreSearch: true }).then((cached) => cached || fetch(request).then((response) => {
+      if (response.ok) { const copy = response.clone(); caches.open(CACHE).then((cache) => cache.put(request, copy)); }
+      return response;
+    })));
+    return;
+  }
   event.respondWith(
     fetch(request)
       .then((response) => {
