@@ -569,13 +569,25 @@
     window.startCwcMatch({
       teamCode: seasonMod.toSquad(selectedTeam.code), oppCode: seasonMod.toSquad(opp), overs, startHour: f.start, difficulty: chosenLevel(),
       knockout: f.stage === "Semi-Finals" || f.stage === "Final", label: `CWC27 · Match ${f.no} · ${f.group || f.stage}`,
+      cwc: { no: f.no },
       onComplete(match) { s.record(f.no, match, overs); },
       onExit() { renderRoute(); }
     }).finally(() => { button.disabled = false; });
   }
+  /* a fixture left part-way (saved by the match): pick it up with the same
+     result hook, if it is still the user's next game */
+  async function resumeFixture(saved) {
+    const s = await seasonReady;
+    const o = saved && saved.options;
+    if (!s || !o || !o.cwc || typeof window.startCwcMatch !== "function") return false;
+    const f = s.simulateToUser();
+    if (!f || f.no !== o.cwc.no) return false;
+    return window.startCwcMatch({ ...o, onComplete(match) { s.record(f.no, match, o.overs); }, onExit() { renderRoute(); }, resume: saved }).then(() => true);
+  }
 
   window.addEventListener("hashchange", renderRoute);
   window.CWC27 = {
+    resumeFixture,
     open() {
       selectedTeam = readSavedTeam();
       setAppActive(true);

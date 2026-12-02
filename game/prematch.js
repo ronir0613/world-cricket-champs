@@ -36,6 +36,9 @@ const SUIT = { shirt: "#1a2130", trousers: "#1a2130", helmet: "#1a2130", trim: "
 const GUEST = { shirt: "#5a6270", trousers: "#2a2f38", helmet: "#2a2f38", trim: "#e7e3d6" };
 /* the toss is held on the pitch, a little towards the striker's end, facing +x */
 const TOSS_AT = V3(0.15, 0, 9.2);
+/* the coin lies on the pitch, whose surface is 1 cm up (world.js): resting
+   at 3.5 mm it sat inside the pitch, so the close-up showed no coin */
+const COIN_REST = 0.01 + 0.0035 + 0.002;
 
 /* a kit with long sleeves (a suit or blazer) */
 const longSleeves = (kit, skin) => ({ ...rigKit(kit, skin), sleeve: kit.shirt });
@@ -412,14 +415,14 @@ export function createPrematch({ scene, teams, skins, lod = 0, farLod = 1, dugou
       const G = 9.8, v0 = cs.v0;
       let y = cs.from.y + v0 * s - 0.5 * G * s * s;
       const k = Math.min(1, s / cs.T);
-      coin.position.set(cs.from.x + (cs.to.x - cs.from.x) * k, Math.max(0.0035, y), cs.from.z + (cs.to.z - cs.from.z) * k);
+      coin.position.set(cs.from.x + (cs.to.x - cs.from.x) * k, Math.max(COIN_REST, y), cs.from.z + (cs.to.z - cs.from.z) * k);
       coin.rotation.set(cs.spin * s, 0.4, 0);
       if (s >= cs.T) { cs.mode = "settle"; cs.t1 = now; cs.startRot = coin.rotation.x % (Math.PI * 2); }
     } else if (cs.mode === "settle") {
       /* a small bounce and wobble, then flat on the face it fell */
       const s = now - cs.t1, k = clamp01(s / 0.45);
       const hop = Math.sin(Math.PI * Math.min(1, s / 0.22)) * 0.05 * (s < 0.22 ? 1 : 0);
-      coin.position.y = 0.0035 + hop;
+      coin.position.y = COIN_REST + hop;
       const end = cs.result === "Heads" ? Math.PI * 2 * Math.round(cs.startRot / (Math.PI * 2)) : Math.PI * (2 * Math.round((cs.startRot - Math.PI) / (Math.PI * 2)) + 1);
       coin.rotation.x = cs.startRot + (end - cs.startRot) * ease(k) + Math.sin(s * 30) * 0.12 * (1 - k);
       if (k >= 1 && !cs.done) { cs.done = true; cs.resolve(); }
@@ -433,7 +436,7 @@ export function createPrematch({ scene, teams, skins, lod = 0, farLod = 1, dugou
     const peak = reduceMotion ? 0.8 : 2.1;
     const v0 = Math.sqrt(2 * 9.8 * peak);
     /* time to come back down to the ground */
-    const T = (v0 + Math.sqrt(v0 * v0 + 2 * 9.8 * (from.y - 0.0035))) / 9.8;
+    const T = (v0 + Math.sqrt(v0 * v0 + 2 * 9.8 * (from.y - COIN_REST))) / 9.8;
     return new Promise((resolve) => {
       toss.coinState = { mode: "flight", t0: clockNow, from, to, v0, T, spin: 26, result, resolve };
     });

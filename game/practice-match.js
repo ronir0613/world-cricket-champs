@@ -36,7 +36,7 @@ import { renderHints, runKey, scorecardHtml } from "./match-hud.js?v=6";
 import { lbwTracking, edgeCheck, onField, reviewResult, reviewPace, runOutMargin, runOutTruth, createReviews, cpuWantsReview,
   REVIEWS_PER_INNINGS, REFER_MARGIN } from "./umpiring.js?v=4";
 import { createReplay } from "./replay.js?v=3";
-import { createPrematch, wearArmband } from "./prematch.js?v=3";
+import { createPrematch, wearArmband } from "./prematch.js?v=4";
 
 const USER = 0, CPU = 1;
 const NAMES = {
@@ -72,6 +72,21 @@ let active = null;
 
 /* the running session (for tests and tools) */
 export function currentPracticeMatch() { return active; }
+
+/* ---------- a match left part-way: saved after every ball ----------
+   { v, savedAt, options (the plain ones the match was started with), first,
+     log: [{ b: ball event } | { bowler: name }], summary } in localStorage.
+   Starting the match again with options.resume replays the log through the
+   rules engine and picks up at the next ball. A finished match clears it. */
+export const SAVE_KEY = "world-cricket-champs-match-in-progress";
+const SAVE_OPTIONS = ["mode", "level", "difficulty", "teamCode", "oppCode", "overs", "wickets", "format", "startHour", "knockout", "label", "noRestart", "pitch", "cwc"];
+export function savedMatch() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    return s && s.v === 1 && Array.isArray(s.log) ? s : null;
+  } catch (_) { return null; }
+}
+export function clearSavedMatch() { try { localStorage.removeItem(SAVE_KEY); } catch (_) { /* private mode */ } }
 
 export function startPracticeMatch(options) {
   if (active) active.destroy();
@@ -812,9 +827,68 @@ function createSession(options) {
     return kind === "leave" || kind === "beaten" ? "miss-and-leave" : "0";
   }
 
+  /* the save: what was bowled, in order, so the rules engine can be replayed */
+  let saveLog = null;
+  function writeSave() {
+    if (!saveLog || !match || match.result) return;
+    const inn = match.current;
+    const opts = {};
+    for (const k of SAVE_OPTIONS) if (options[k] != null) opts[k] = options[k];
+    const summary = inn ? `${teams[inn.bat].short || teams[inn.bat].name} ${inn.runs}/${inn.wkts} (${match.oversText(inn)} ov)${inn.target != null ? ` · need ${Math.max(0, inn.target - inn.runs)}` : ""}` : "";
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, savedAt: Date.now(), options: opts, first: saveLog.first, log: saveLog.log,
+        title: `${teams[USER].name} v ${teams[CPU].name}`, summary }));
+    } catch (_) { /* storage full or blocked: the match just can't be resumed */ }
+  }
+  function logBall(event) {
+    if (!saveLog) return;
+    const w = event.wicket ? { how: event.wicket.how, index: event.wicket.index, fielder: event.wicket.fielder || null } : null;
+    saveLog.log.push({ b: { runs: event.runs || 0, boundary: event.boundary || 0, extra: event.extra || null, wicket: w } });
+    writeSave();
+  }
+  /* pick up a saved match: replay it, then straight to the next ball (no
+     toss or walk-out) */
+  async function resumeMatch(saved) {
+    await playersReady;
+    if (destroyed) return;
+    match = createMatch({ overs: OVERS, wickets: WICKETS, teams, first: saved.first, format: FORMAT, superOver: FORMAT === "T20" || !!options.knockout });
+    for (const step of saved.log) {
+      if (match.result) break;
+      if (step.bowler) match.setBowler(step.bowler);
+      else if (step.b) match.ball(step.b);
+    }
+    if (match.result) { clearSavedMatch(); showResult(); return; }
+    saveLog = { first: saved.first, log: saved.log.slice() };
+    $("intro").hidden = true;
+    $("toss").hidden = true;
+    $("players").hidden = false;
+    $("cine").hidden = true;
+    ui.dataset.stage = "play";
+    audio.unlock();
+    audio.startAmbience();
+    const inn = match.current;
+    bowlPlan.kind = inn.bowler ? inn.bowler.kind : bowlPlan.kind;
+    fieldPlan.spots = null; fieldPlan.preset = null; fieldPlan.last = null;
+    modelOf.clear();
+    modelOf.set(inn.striker, batters[0]);
+    modelOf.set(inn.nonStriker, batters[1]);
+    setTeamKits();
+    bowlerW.player.setKit(rigKit(teams[inn.bowl].kit, SKINS[3]));
+    bowlerW.player._dressedAs = null;
+    applyHands();
+    dressMiddle();
+    refreshHints();
+    updateScore();
+    applyClock();
+    showCallout("Welcome back", `${teams[inn.bat].name} ${inn.runs}/${inn.wkts} · ${match.oversText(inn)} overs`, "");
+    later(2.4, hideCallout);
+    toSetup();
+  }
   function begin(first) {
+    if (!options.resume) { saveLog = { first, log: [] }; }
     /* ties go to a super over in T20s, and in ODI knockouts */
     match = createMatch({ overs: OVERS, wickets: WICKETS, teams, first, format: FORMAT, superOver: FORMAT === "T20" || !!options.knockout });
+    writeSave();
     $("intro").hidden = true;
     $("toss").hidden = true;
     $("players").hidden = false;
@@ -1241,6 +1315,7 @@ function createSession(options) {
   let bowlWaiting = false;
   function chooseBowler(name) {
     const res = match.setBowler(name);
+    if (res.ok && saveLog) { saveLog.log.push({ bowler: name }); writeSave(); }
     $("pickBowler").hidden = true;
     if (!res.ok) return;
     bowlPlan.kind = match.current.bowler.kind;
@@ -1913,6 +1988,7 @@ function createSession(options) {
       const bowlerBefore = innBefore.bowler;
       const strikerBefore = innBefore.batters[c.strikerIdx];
       const res = match.ball(event);
+      if (res.matchEnd) { saveLog = null; clearSavedMatch(); } else logBall(event);
       emit("ballDone", { event, res, ctx: c });
       if (event.boundary) emit("boundary", { runs: event.boundary, batter: strikerBefore });
       if (event.extra) emit("extra", { type: event.extra, runs: event.runs || 0 });
@@ -2771,6 +2847,8 @@ function createSession(options) {
   let recorded = false;
   function showResult() {
     phase = "result";
+    saveLog = null;
+    clearSavedMatch();
     hideCallout();
     target.visible = false;
     $("bowl").hidden = true;
@@ -2878,7 +2956,7 @@ function createSession(options) {
     emit("matchEnd", { result: match.result });
     showResult();
   }
-  function restart() { destroy(true); active = createSession({ ...options, skipIntro: true }); }
+  function restart() { clearSavedMatch(); destroy(true); active = createSession({ ...options, resume: null, skipIntro: true }); }
   function quit() { destroy(); onExit(); }
 
   /* ---------- stumps ---------- */
@@ -3122,11 +3200,25 @@ function createSession(options) {
 
   function updateFigures(now, dt) {
     const c = ballCtx;
+    /* Between balls and while a ball is bowled the bowler belongs to his own
+       run-up controller, whatever else last drove him: a skipped cutscene's
+       celebration, taking a throw at his stumps, a fielding move or an appeal.
+       Before, any of those left in charge kept him standing at the crease
+       (facing the camera, ball in hand) while the next ball was set up. */
+    const bowling = phase === "setup" || phase === "runup" || phase === "live";
+    const be = fielders[fielders.length - 1];
+    if (bowling) {
+      if (be && (be.override || be.timed || be.move || be.catchPose)) { be.override = false; be.timed = null; be.move = null; be.catchPose = null; be.face = null; be.clip = null; }
+      if (bowlerW && shotActor && shotActor.player === bowlerW.player) shotActor = null;
+    }
     for (const e of fielders) {
       if (e.role === "bowler" && !e.override) continue;
       updateFielder(e, now, dt);
     }
-    if (bowlerW && shotActor && shotActor.player === bowlerW.player) {
+    if (bowling && bowlerW) {
+      bowlerW.update(c ? now - c.releaseAt : -99, null);
+      if (be) { be.pos.copy(bowlerW.root.position); be.yaw = bowlerW.root.rotation.y; }
+    } else if (bowlerW && shotActor && shotActor.player === bowlerW.player) {
       bowlerW.player.update(dt);
     } else if (bowlerW && c && c.appealAt != null && now - c.appealAt < APPEAL_HOLD && !fielders[fielders.length - 1]?.override) {
       /* the appeal clip turns him from the batter round to the umpire; it is
@@ -3397,7 +3489,8 @@ function createSession(options) {
 
   clock.frameReal = performance.now();
   raf = requestAnimationFrame(frame);
-  if (quick) {
+  if (options.resume) { phase = "cinematic"; resumeMatch(options.resume); }
+  else if (quick) {
     if (skipIntro) { phase = "cinematic"; cineStart = clock.game; cam.mode = "cine"; setCastVisible(false); audio.startAmbience(); showToss(); } else startIntro();
   } else {
     const startButtons = [...$("intro").querySelectorAll('[data-act="batFirst"], [data-act="bowlFirst"]')];

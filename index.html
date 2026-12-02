@@ -16,12 +16,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="app.css?v=5">
+  <link rel="stylesheet" href="app.css?v=6">
   <link rel="stylesheet" href="cwc27.css?v=v8">
   <link rel="stylesheet" href="features.css?v=11">
   <link rel="stylesheet" href="shell.css?v=2">
   <!-- Pro look (default). Remove this line to drop it; Settings > Display > Style switches styles. -->
-  <link rel="stylesheet" href="pro.css?v=6">
+  <link rel="stylesheet" href="pro.css?v=7">
   <link rel="stylesheet" href="game/game.css?v=22">
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }</script>
 </head>
@@ -101,6 +101,19 @@
           </button>
         </div>
       </header>
+
+      <!-- a match left part-way: pick it up where it was (shown in both skins) -->
+      <section id="homeResume" class="home-resume" aria-labelledby="homeResumeTitle" hidden>
+        <div class="home-resume-copy">
+          <p class="home-resume-kicker">Match in progress</p>
+          <h2 id="homeResumeTitle" class="home-resume-title"></h2>
+          <p id="homeResumeMeta" class="home-resume-meta"></p>
+        </div>
+        <div class="home-resume-actions">
+          <button id="homeResumeDiscard" class="home-resume-discard" type="button">Discard</button>
+          <button id="homeResumeGo" class="home-resume-go" type="button">Continue match</button>
+        </div>
+      </section>
 
       <section class="modes" aria-label="Game modes">
         <button class="mode mode-hero red cwc" type="button" data-mode="CWC27">
@@ -1266,7 +1279,7 @@
   </div>
   <audio id="music" preload="auto"></audio>
 
-  <script src="cwc27.js?v=v14"></script>
+  <script src="cwc27.js?v=v15"></script>
   <script src="assets/vendor/d3-array.min.js"></script>
   <script src="assets/vendor/d3-geo.min.js"></script>
   <script src="assets/vendor/topojson-client.min.js"></script>
@@ -1616,7 +1629,31 @@
       document.querySelector("#homeCwcResumeText").textContent = cwcTeam ? `Continue as ${cwcTeam.name}` : "Pick your team";
       const career = readCareer();
       document.querySelector("#homeCareerMeta").textContent = career ? `Story Mode · ${career.country.teamName}` : "Story Mode";
+      refreshResume();
     }
+    /* a match left part-way: Continue or Discard */
+    window.refreshHomeResume = () => refreshResume();
+    function refreshResume() {
+      const box = document.querySelector("#homeResume");
+      const saved = typeof window.matchInProgress === "function" ? window.matchInProgress() : null;
+      box.hidden = !saved;
+      if (!saved) return;
+      const o = saved.options || {};
+      document.querySelector("#homeResumeTitle").textContent = saved.title || "Your match";
+      const kind = o.label || (o.mode === "quick" ? "Quick Match" : "Practice match");
+      document.querySelector("#homeResumeMeta").textContent = [kind, saved.summary].filter(Boolean).join(" · ");
+    }
+    const resumeGo = document.querySelector("#homeResumeGo");
+    resumeGo.addEventListener("click", () => {
+      resumeGo.disabled = true;
+      Promise.resolve(window.resumeSavedMatch && window.resumeSavedMatch()).finally(() => { resumeGo.disabled = false; refreshResume(); });
+    });
+    document.querySelector("#homeResumeDiscard").addEventListener("click", () => {
+      if (window.discardSavedMatch) window.discardSavedMatch();
+      refreshResume();
+      const first = document.querySelector('[data-mode="Quick Match"]');
+      if (first && first.offsetParent) first.focus();
+    });
     window.addEventListener("wcc:home-shown", refreshHome);
     refreshHome();
 
@@ -2165,7 +2202,7 @@
     });
 
   </script>
-  <script src="features.js?v=48"></script>
+  <script src="features.js?v=50"></script>
   <script src="shell.js?v=7"></script>
   <script src="presentation.js?v=2"></script>
   <!-- Pro layout behaviour. Remove together with pro.css to drop Pro. -->
