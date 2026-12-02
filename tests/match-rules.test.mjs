@@ -250,3 +250,36 @@ test("distributions: 1,000 T20s and 1,000 ODIs look like real cricket", async ()
   assert.ok(odi.wk1 > 6 && odi.wk1 < 9, `ODI wkts ${odi.wk1}`);
   assert.ok(t20.strongerWinRate > 0.6 && odi.strongerWinRate > 0.6);
 });
+
+test("a tied T20 goes to a super over: one over, two wickets, the side that batted second first", () => {
+  const m = createMatch({ overs: 1, wickets: 3, teams: [plain(11, "A"), plain(11, "B")], first: 0 });
+  for (let i = 0; i < 6; i++) m.ball({ runs: 1 });
+  for (let i = 0; i < 6; i++) m.ball({ runs: 1 });
+  assert.equal(m.result, null, "no result on a tie: the super over is next");
+  const so = m.current;
+  assert.equal(so.super, 1);
+  assert.equal(so.bat, 1, "B batted second, so B bat first in the super over");
+  assert.equal(m.ballsIn(so), 6);
+  m.ball({ wicket: { how: "bowled", index: so.striker } });
+  m.ball({ wicket: { how: "bowled", index: so.striker } });
+  assert.ok(so.done, "two wickets end a super over innings");
+  assert.equal(m.current.target, 1);
+  m.ball({ runs: 1 });
+  assert.equal(m.result.winner, 0);
+  assert.equal(m.result.by, "super over");
+  assert.equal(m.nrrTotals(0).ballsFor, 6, "super overs don't count towards NRR");
+});
+
+test("a tied super over is followed by another", () => {
+  const m = createMatch({ overs: 1, wickets: 3, teams: [plain(11, "A"), plain(11, "B")], first: 0 });
+  for (let i = 0; i < 12; i++) m.ball(dot);
+  for (let i = 0; i < 12; i++) m.ball(dot);
+  assert.equal(m.current.super, 2);
+  assert.equal(m.current.bat, 0, "the side that batted second in the last super over bats first now");
+});
+
+test("an ODI tie stays a tie unless super overs are switched on (knockouts)", () => {
+  const m = createMatch({ overs: 21, wickets: 3, teams: [plain(11, "A"), plain(11, "B")], first: 0 });
+  for (let i = 0; i < 21 * 12; i++) m.ball(dot);
+  assert.equal(m.result.by, "tie");
+});

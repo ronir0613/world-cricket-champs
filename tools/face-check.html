@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- Dev tool: faces, hairstyles and the talking mouth on the squad rig (game/rig.js), at any LOD.
+     ?lod=1 (phones) · ?dist=near|far · ?talk=0 to hold mouths shut · ?open=1 to hold them open. Not part of the game UI. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Face check</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #20242b; color: #e8eaed; font: 14px/1.4 system-ui, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .info { position: fixed; left: 12px; top: 8px; margin: 0; color: #b5bac3; }
+</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }</script>
+</head>
+<body>
+<p class="info" id="info">Loading…</p>
+<script type="module">
+import * as THREE from "three";
+import { loadRig, KITS } from "../game/rig.js?v=5";
+
+const q = new URLSearchParams(location.search);
+const LOD = +(q.get("lod") ?? 1), FAR = q.get("dist") === "far";
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#5f6f7f");
+scene.add(new THREE.HemisphereLight("#dfe8ff", "#3a4a2a", 1.5));
+const sun = new THREE.DirectionalLight("#ffffff", 2.2);
+sun.position.set(-3, 6, 6);
+scene.add(sun);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 200);
+
+const rig = await loadRig(["fielding"]);
+const looks = [
+  ["crop", null], ["buzz", "full"], ["quiff", null], ["swept", "goatee"], ["parted", null], ["curly", "moustache"],
+  ["afro", null], ["hightop", null], ["long", "full"], ["bun", null], ["bald", "goatee"], ["crop", "moustache"]];
+const skins = ["#8d5a3b", "#c99a74", "#6b4430", "#b98563", "#e0b593", "#5a3a28"];
+const kits = [KITS.blue, KITS.green];
+const players = [];
+const COLS = 4, GAP = 0.7;
+for (let i = 0; i < looks.length; i++) {
+  const p = await rig.createPlayer("bowler", { kit: { ...kits[i % 2], skin: skins[i % skins.length], sleeve: skins[i % skins.length] }, lod: LOD });
+  const [hair, beard] = looks[i];
+  p.setLook({ hair, beard, hairColor: i % 4 === 3 ? "#5a3c22" : null });
+  const col = i % COLS, row = Math.floor(i / COLS);
+  p.root.position.set((col - (COLS - 1) / 2) * GAP, row * 0.36, row * -0.9);
+  p.root.rotation.y = row === 1 ? 0.55 : 0;
+  p.play("field_idle", { fade: 0 });
+  if (q.get("open") === "1") p.setMouth(1); else p.setTalking(q.get("talk") !== "0");
+  scene.add(p.root);
+  players.push(p);
+}
+function size() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", size);
+size();
+/* near: the two rows of faces fill the screen; far: about where the toss camera stands */
+if (FAR) { camera.position.set(0, 1.75, 9.5); camera.fov = 30; }
+else { camera.position.set(0, 2.15, 4.4); camera.fov = 25; }
+camera.updateProjectionMatrix();
+camera.lookAt(0, 1.95, -0.9);
+/* ?cam=x,y,z&at=x,y,z&fov=n to frame a close-up */
+if (q.get("cam")) {
+  camera.position.set(...q.get("cam").split(",").map(Number));
+  camera.fov = +(q.get("fov") || 12);
+  camera.updateProjectionMatrix();
+  camera.lookAt(...(q.get("at") || "0,1.68,0").split(",").map(Number));
+}
+document.getElementById("info").textContent = `LOD${LOD} · ${looks.map((l) => l.filter(Boolean).join("+")).join(" · ")}`;
+const clock = new THREE.Clock();
+window.__faceCheck = { players, renderer };
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(0.05, clock.getDelta());
+  for (const p of players) p.update(dt);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

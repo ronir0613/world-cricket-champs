@@ -89,3 +89,34 @@ test("edge detection: near the bat usually an edge, well clear never a spike", (
   assert.equal(far.edge, false);
   assert.ok(far.spike < 0.15);
 });
+
+test("ball tracking: a left-hander's sides are mirrored", () => {
+  /* his leg side is -x: pitching there is never out, pitching at +x is outside off */
+  assert.equal(lbwTracking(delivery(-0.3, 0, 0.3), { x: 0, y: 0.3, z: 0.8 }, { hand: -1 }).pitching, "outsideLeg");
+  assert.equal(lbwTracking(delivery(-0.3, 0, 0.3), { x: 0, y: 0.3, z: 0.8 }, { hand: -1 }).verdict, "notOut");
+  assert.equal(lbwTracking(delivery(0.3, 0, 0.3), { x: 0, y: 0.3, z: 0.8 }, { hand: -1 }).pitching, "outsideOff");
+  assert.equal(lbwTracking(delivery(0.3, 0, 0.3), { x: 0, y: 0.3, z: 0.8 }, { hand: -1 }).verdict, "out");
+});
+
+test("ball tracking: no shot offered, struck outside off, hitting is out", () => {
+  const hit = { x: -0.3, y: 0.3, z: 0.8 };
+  assert.equal(lbwTracking(delivery(-0.2, 0, 0.3), hit, { shot: true }).verdict, "notOut");
+  const t = lbwTracking(delivery(-0.2, 0, 0.3), hit, { shot: false });
+  assert.equal(t.impact, "noShot");
+  assert.equal(t.verdict, "out");
+  /* outside leg is never out, shot or not */
+  assert.equal(lbwTracking(delivery(0, 0, 0.3), { x: 0.3, y: 0.3, z: 0.8 }, { shot: false }).verdict, "notOut");
+  /* and a left-hander's off side is +x */
+  assert.equal(lbwTracking(delivery(0.2, 0, 0.3), { x: 0.3, y: 0.3, z: 0.8 }, { hand: -1, shot: false }).verdict, "out");
+});
+
+test("run outs: a dive grounds the bat further ahead", () => {
+  /* half a metre short running in: out; the same spot diving: in */
+  const p = 0.93;
+  const run = runOutMargin(p, "B");
+  const dive = runOutMargin(p, "B", { A: 1.45, B: 1.45 });
+  assert.ok(dive.margin > run.margin + 0.8, `dive ${dive.margin} vs run ${run.margin}`);
+  /* only the diver gets the reach */
+  const other = runOutMargin(p, "B", { A: 0.55, B: 1.45 });
+  assert.equal(other.margin, run.margin, "the batter near B started at A, so B's dive does not help him");
+});

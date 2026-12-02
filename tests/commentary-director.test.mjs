@@ -466,20 +466,39 @@ test("director: a Kohli line still queued when his side stops batting is dropped
   assert.ok(!world.plays.some((p) => p.slug === "kohli-fifty"), "Kohli's fifty line played while Australia batted");
 });
 
-test("director: Kohli walking in at the non-striker's end waits until he faces", () => {
+test("director: Kohli coming in after a wicket waits for the next ball, not the celebration", () => {
   const { world, events } = setup({ matchInfo: { overs: 20 } });
   const match = createMatch({ overs: 20, wickets: 10, teams: TEAMS, first: 0 });
   const inn = match.current;
   inn.legal = 30; inn.striker = 0; inn.nonStriker = 2;
   world.advance(30);
   const before = world.plays.length;
-  events.emit("batterIn", { match, innings: inn, batter: "Virat Kohli", chasing: false });
+  /* the wicket falls: the fielders celebrate, the replay runs */
+  events.emit("batterIn", { match, innings: inn, batter: "Virat Kohli", chasing: false, afterWicket: true });
   world.advance(20);
-  assert.ok(!world.plays.slice(before).some((p) => p.slug.startsWith("kohli-") || p.slug === "virat"), "nothing about Kohli while his partner faces");
+  assert.ok(!world.plays.slice(before).some((p) => p.slug.startsWith("kohli-") || p.slug === "virat"), "nothing about Kohli while the bowling side celebrates");
+  /* the next ball: he is out in the middle (here at the non-striker's end) */
   events.emit("ballStart", { match, innings: inn });
+  assert.equal(world.plays.at(-1).slug, "kohli-in-first");
+});
+
+test("director: the first-strike clip is Kohli's only", () => {
+  const { world, events } = setup({ matchInfo: { overs: 20 } });
+  const match = createMatch({ overs: 20, wickets: 10, teams: TEAMS, first: 0 });
+  const inn = match.current;
+  for (let i = 0; i < 40; i++) events.emit("firstStrike", { match, innings: inn, batter: "Rohit Sharma" });
+  world.advance(30);
+  assert.ok(!world.plays.some((p) => p.slug === "first-strike"), "first-strike played for someone other than Kohli");
+});
+
+test("director: Kohli's line goes with his walk out to the middle", () => {
+  const { world, events } = setup({ matchInfo: { overs: 20 } });
+  const match = createMatch({ overs: 20, wickets: 10, teams: TEAMS, first: 0 });
+  const inn = match.current;
+  inn.legal = 30; inn.striker = 2; inn.nonStriker = 0;
+  world.advance(30);
+  events.emit("batterIn", { match, innings: inn, batter: "Virat Kohli", chasing: false, afterWicket: true });
   world.advance(5);
-  assert.ok(!world.plays.slice(before).some((p) => p.slug === "kohli-in-first"));
-  inn.striker = 2; inn.nonStriker = 0;
-  events.emit("ballStart", { match, innings: inn });
+  events.emit("batterWalkIn", { match, innings: inn, batter: "Virat Kohli" });
   assert.equal(world.plays.at(-1).slug, "kohli-in-first");
 });

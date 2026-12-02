@@ -123,7 +123,8 @@ export function compactResult(match, { played = false, overs } = {}) {
   return {
     winner: res.winner == null ? null : codes[res.winner], by: res.by || "tie", margin: res.margin || 0, text: res.text || "",
     overs: overs || match.overs, played,
-    innings: match.innings.map((inn) => ({
+    /* the main innings only: a super over decides the winner, not the scorecard or NRR */
+    innings: match.innings.filter((inn) => !inn.super).map((inn) => ({
       team: codes[inn.bat], runs: inn.runs, wkts: inn.wkts, balls: inn.legal,
       bat: inn.batters.filter((b) => b.balls || b.dismissal).map((b) => [b.name, b.runs, b.balls, b.dismissal ? 1 : 0]),
       bowl: inn.bowling.filter((b) => b.balls).map((b) => [b.name, b.balls, b.runs, b.wkts])

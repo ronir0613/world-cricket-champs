@@ -34,8 +34,9 @@ for d in (OUT, PROPS, WORK, PREV, os.path.join(PREV, "_tmp")):
 LOD_RATIOS = [1.0, 0.4, 0.14]
 OUTFITS = {"batter": ["body", "helmet", "bat_pads", "bat_gloves"], "bowler": ["body", "hands"], "fielder": ["body", "hands"],
            "keeper": ["body", "helmet", "keeper_pads", "keeper_gloves"], "umpire": ["body", "hands", "umpire_hat"]}
-# worn or not per player (game/rig.js setLook): the cap, one hairstyle, a beard
-ACCESSORIES = ["cap", "hair_crop", "hair_quiff", "hair_swept", "hair_curly", "beard_goatee", "beard_full"]
+# worn or not per player (game/rig.js setLook): the cap, one hairstyle (or none: bald), a beard
+ACCESSORIES = ["cap", "hair_crop", "hair_buzz", "hair_quiff", "hair_swept", "hair_parted", "hair_curly", "hair_afro",
+               "hair_hightop", "hair_long", "hair_bun", "beard_goatee", "beard_full", "beard_moustache"]
 # what the previews show for each outfit on top of its pieces
 PREVIEW_EXTRA = {"fielder": ["cap", "hair_crop"], "bowler": ["hair_quiff"], "batter": ["hair_crop"], "keeper": ["hair_crop"], "umpire": ["hair_crop"]}
 summary = {}

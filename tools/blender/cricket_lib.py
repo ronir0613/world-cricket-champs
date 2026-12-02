@@ -157,6 +157,9 @@ def build_armature(name="Cricketer"):
     bone("chest", J["chest"], J["chest_top"], "spine")
     bone("neck", J["neck"], J["head"], "chest")
     bone("head", J["head"], J["head_top"], "neck")
+    # the jaw: hinged under the ear, pointing at the chin. game/rig.js turns it
+    # about its own X axis to open the mouth (talking); the clips leave it at rest
+    bone("jaw", HEAD_XF @ Vector(JAW_PIVOT), HEAD_XF @ Vector(JAW_TIP), "head", roll=(0, -0.55, 0.83))
     for S, sx in (("L", 1), ("R", -1)):
         palm = Vector((-0.707 * sx, 0, -0.707))
         bone("shoulder_" + S, J["clav_" + S], J["shoulder_" + S], "chest")
@@ -720,7 +723,7 @@ def build_body(arm, target_tris=4200):
     body = p.to_object()
     voxel_skin(body, 0.0075, 6, target_tris)
     # heat weights for the skin only; bones that carry no flesh are switched off meanwhile
-    off = ["bat", "root", "prop_L", "prop_R", "index_L", "index_R", "fingers_L", "fingers_R"]
+    off = ["bat", "root", "prop_L", "prop_R", "index_L", "index_R", "fingers_L", "fingers_R", "jaw"]
     saved = {n: arm.data.bones[n].use_deform for n in off}
     for n in off:
         arm.data.bones[n].use_deform = False
@@ -744,10 +747,14 @@ def build_body(arm, target_tris=4200):
 
 
 # ---------------------------------------------------------------- head
-# Built on its own at a finer resolution than the body, from the big planes of a head:
-# cranium, brow ridge, eye sockets, cheekbones, the muzzle, a jaw with a clear angle,
-# and a squared chin. Features stay minimal; the structure is what reads on screen.
+# A simple, clean stylised head: a smooth cranium and a rounded lower face with a
+# small nose and ears, no modelled brow, cheekbones or jaw planes. The features
+# (eyes, brows, mouth) are pressed onto it. The lower face rides on the jaw bone,
+# so the mouth opens and closes (game/rig.js setMouth).
 EYE = (0.031, 1.689)
+MOUTH_Z = 1.6135                 # the mouth line, canon space
+JAW_PIVOT = (0.0, 0.006, 1.648)  # the hinge, just in front of and below the ear
+JAW_TIP = (0.0, -0.074, 1.586)   # the point of the chin
 
 
 def hairline(c):
@@ -759,6 +766,26 @@ def hairline(c):
         if th <= a1:
             return z0 + (z1 - z0) * (th - a0) / (a1 - a0)
     return pts[-1][1]
+
+
+def jaw_weight(co):
+    """How much of a point (canon space) the jaw carries: the lower lip, chin and
+    jaw line. The edge is tight at the mouth and slants down to the jaw angle
+    under the ear, so opening the mouth never stretches the cheeks; it fades out
+    under the chin into the throat, which stays with the head and neck."""
+    ax = abs(co.x)
+    side = smooth(ax, 0.018, 0.060)
+    edge = MOUTH_Z + 0.0012 - 0.030 * side            # the line the jaw hangs from
+    width = 0.0045 + 0.016 * side                     # how soft that line is
+    below = smooth(edge - co.z, 0.0, width)
+    front = smooth(0.030 - co.y, 0.0, 0.040)          # nothing behind the hinge
+    throat = smooth(co.z, 1.535, 1.580)
+    return below * front * throat
+
+
+def jaw_weights(co):
+    w = jaw_weight(co)
+    return {"head": 1.0 - w, "jaw": w}
 
 
 HEAD_O = np.array([0.0, 0.006, 1.672])      # every ray of the head surface starts here
@@ -783,32 +810,18 @@ def _smin(a, b, k):
 
 
 def head_field(P):
-    """Signed distance (roughly) to the head: the big forms of a skull and face blended
-    with smooth minimums, so brow, cheek and jaw flow into each other without creases."""
+    """Signed distance (roughly) to the head: an egg of a cranium, a rounded lower
+    face with a soft chin, a small nose and ears, blended wide so nothing reads as
+    a plane or a ridge."""
     A = np.array
     d = _sd_ell(P, A([0, 0.012, 1.705]), A([0.076, 0.096, 0.095]))                       # cranium
-    # wide smooth-min radii: the forms melt into one another (the earlier, tighter
-    # blends left lumps on the cheeks that read as a battered face in close-up)
-    parts = [(_sd_ell(P, A([0, -0.060, 1.716]), A([0.058, 0.036, 0.030])), 0.03),          # forehead
-             (_sd_ell(P, A([0, -0.038, 1.650]), A([0.060, 0.058, 0.058])), 0.03),          # mid face
-             (_sd_ell(P, A([0, -0.030, 1.630]), A([0.062, 0.062, 0.048])), 0.035),         # full lower face: rounds out cheeks and jaw
-             (_sd_ell(P, A([0, -0.067, 1.617]), A([0.035, 0.031, 0.029])), 0.026),         # muzzle over the teeth
-             (_sd_ell(P, A([0, -0.071, 1.584]), A([0.028, 0.022, 0.019])), 0.022),         # chin
-             (_sd_cap(P, A([0, -0.084, 1.694]), A([0, -0.110, 1.648]), 0.0088, 0.0125), 0.01),   # nose bridge to tip
-             (_sd_ell(P, A([0, -0.098, 1.642]), A([0.0190, 0.0130, 0.0105])), 0.008)]       # nostrils
+    parts = [(_sd_ell(P, A([0, -0.026, 1.630]), A([0.061, 0.068, 0.062])), 0.045),        # lower face and jaw, one round form
+             (_sd_ell(P, A([0, -0.060, 1.592]), A([0.027, 0.024, 0.021])), 0.025),         # soft chin
+             (_sd_ell(P, A([0, -0.093, 1.662]), A([0.0115, 0.0150, 0.0185])), 0.014)]      # nose
     for sx in (1, -1):
-        parts += [(_sd_ell(P, A([0.030 * sx, -0.078, 1.709]), A([0.025, 0.013, 0.0100])), 0.02),      # brow ridge
-                  (_sd_ell(P, A([0.047 * sx, -0.048, 1.668]), A([0.020, 0.017, 0.012])), 0.025),      # cheekbone
-                  (_sd_ell(P, A([0.043 * sx, -0.036, 1.626]), A([0.030, 0.035, 0.033])), 0.03),       # cheek down to the jaw
-                  (_sd_cap(P, A([0.059 * sx, 0.016, 1.664]), A([0.058 * sx, 0.010, 1.614]), 0.016, 0.018), 0.026),  # jaw, rising to the ear
-                  (_sd_cap(P, A([0.058 * sx, 0.010, 1.614]), A([0.021 * sx, -0.066, 1.584]), 0.018, 0.018), 0.026),  # jaw line to the chin
-                  (_sd_ell(P, A([0.077 * sx, 0.014, 1.670]), A([0.009, 0.019, 0.029])), 0.005)]       # ear
+        parts += [(_sd_ell(P, A([0.077 * sx, 0.014, 1.670]), A([0.009, 0.019, 0.028])), 0.006)]       # ear
     for di, k in parts:
         d = _smin(d, di, k)
-    # eye sockets: a shallow hollow carved under the brow
-    for sx in (1, -1):
-        s = _sd_ell(P, A([EYE[0] * sx, -0.088, EYE[1] - 0.001]), A([0.020, 0.014, 0.013]))
-        d = -_smin(-d, s, 0.008)
     return d
 
 
@@ -840,8 +853,10 @@ def build_head(target_tris=2000):
     m.lambda_factor, m.iterations, m.use_volume_preserve = 0.5, 5, True
     apply_mod(obj, m)
     contour_cut(obj, lambda co: co.z - hairline(co))
+    # a thin ring of edges round the mouth line, so the lips part cleanly
+    contour_cut(obj, lambda co: (co.x / 0.026) ** 2 + ((co.z - MOUTH_Z) / 0.0016) ** 2 - 1 + 50 * max(0.0, co.y + 0.05))
     set_regions(obj, [R["hair"] if poly.center.z > hairline(poly.center) else R["skin"] for poly in obj.data.polygons])
-    set_weights(obj, lambda co: {"head": 1.0})
+    set_weights(obj, jaw_weights)
     # the neck: a plain column rising into the head behind the jaw
     q = Piece("neck")
     q.tag(add_capsule(q.bm, (0, 0.012, 1.485), (0, 0.008, 1.63), PR.NECK_R[0] - 0.004, PR.NECK_R[0] - 0.006, seg=20), "skin")
@@ -850,7 +865,7 @@ def build_head(target_tris=2000):
     return join([obj, neck], "head")
 
 
-def _shell(head, name, keep, thick, relax=6):
+def _shell(head, name, keep, thick, relax=6, weights=None):
     """A shell lifted off part of the head: keep(face center, region) picks the
     faces, thick(co, normal, boundary) how far each vertex stands off. Relaxed a
     little so its edge is a smooth line, not the triangles' zig-zag."""
@@ -878,6 +893,10 @@ def _shell(head, name, keep, thick, relax=6):
     coll().objects.link(obj)
     obj.data.shade_smooth()
     set_regions(obj, [R["hair"]] * len(me.polygons))
+    obj.vertex_groups.clear()
+    if weights:
+        set_weights(obj, weights)
+        return obj
     return rigid(obj, "head")
 
 
@@ -886,47 +905,89 @@ def _rise(co):
     return smooth(co.z - hairline(co), 0.0, 0.028)
 
 
+def _bumps(co, f=180):
+    return math.sin(co.x * f) * math.sin(co.y * f + 1.3) * math.sin(co.z * f + 0.7)
+
+
+# Every style has its own silhouette, so players tell apart at a distance:
+# from skin-close to a big round afro, one side swept, tall on top, long at the back.
 HAIR_STYLES = {
     # close crop, the only style worn under a helmet, cap or hat
     "crop": lambda co, n, b: 0.0025 if b else 0.0045,
+    # clipped right down and receding at the temples (HAIR_KEEP)
+    "buzz": lambda co, n, b: 0.0010 if b else 0.0019,
     # a quiff: lifted at the front of the crown, short at the sides
     "quiff": lambda co, n, b: 0.0025 if b else 0.004 + 0.034 * _rise(co) * smooth(co.z, 1.70, 1.77) * smooth(-co.y, -0.04, 0.06),
     # swept back: fuller all over, most on top
-    "swept": lambda co, n, b: 0.0025 if b else 0.004 + _rise(co) * (0.010 + 0.014 * smooth(co.z, 1.69, 1.78) + 0.006 * smooth(co.y, 0.0, 0.08)),
+    "swept": lambda co, n, b: 0.0025 if b else 0.004 + _rise(co) * (0.012 + 0.020 * smooth(co.z, 1.69, 1.78) + 0.010 * smooth(co.y, 0.0, 0.08)),
+    # side parting: heavy on one side, falling over, thin on the other
+    "parted": lambda co, n, b: 0.0025 if b else 0.004 + _rise(co) * (0.004 + 0.030 * smooth(co.x, -0.035, 0.045) * smooth(co.z, 1.67, 1.77)),
     # tight curls: a full, rounded mop with a bumpy surface
-    "curly": lambda co, n, b: 0.003 if b else 0.004 + _rise(co) * (0.022 + 0.006 * (math.sin(co.x * 180) * math.sin(co.y * 180 + 1.3) * math.sin(co.z * 180 + 0.7))),
+    "curly": lambda co, n, b: 0.003 if b else 0.004 + _rise(co) * (0.030 + 0.009 * _bumps(co, 150)),
+    # an afro: a big round crown, the widest silhouette of all
+    "afro": lambda co, n, b: 0.003 if b else 0.004 + _rise(co) * (0.062 + 0.018 * smooth(co.z, 1.70, 1.80) + 0.005 * _bumps(co, 140))
+            * (0.55 + 0.45 * smooth(co.y + 0.04, 0.0, 0.05)),
+    # high top: short at the sides, a tall flat block on top
+    "hightop": lambda co, n, b: 0.0025 if b else 0.003 + 0.052 * smooth(co.z, 1.735, 1.785) * (0.4 + 0.6 * _rise(co)),
+    # long: swept on top, the back mass hangs to the collar (_HAIR_EXTRA)
+    "long": lambda co, n, b: 0.0025 if b else 0.004 + _rise(co) * (0.012 + 0.010 * smooth(co.z, 1.69, 1.78)),
+    # a bun: pulled back flat, tied on the back of the crown (_HAIR_EXTRA)
+    "bun": lambda co, n, b: 0.0025 if b else 0.0050 + 0.004 * _rise(co),
+}
+# which of the head's hair faces a style covers (default: all of them)
+HAIR_KEEP = {"buzz": lambda c: c.z > hairline(c) + 0.006 + 0.016 * smooth(abs(c.x), 0.015, 0.05) * smooth(-c.y, -0.02, 0.05)}
+# extra volume joined to a style's shell: (centre, radii) ellipsoids, canon space
+_HAIR_EXTRA = {
+    "long": [((0, 0.040, 1.668), (0.087, 0.074, 0.104))],
+    "bun": [((0, 0.103, 1.742), (0.029, 0.026, 0.027))],
 }
 
 
-def _beard_zone(c, full):
+def _beard_zone(c, kind):
     """full: jaw, chin, lower cheeks and moustache, into the sideburns.
-    goatee: the chin and a moustache only. The lips stay clear, and the neck
-    (part of the head mesh, below and behind the jaw) is never covered."""
+    goatee: the chin. moustache: over the lip only. The lips stay
+    clear, and the neck (part of the head mesh, below and behind the jaw) is never covered."""
     if c.z < 1.568 or (c.z < 1.60 and c.y > -0.045):
         return False
-    mouth = (c.x / 0.024) ** 2 + ((c.z - 1.6135) / 0.0095) ** 2
+    mouth = (c.x / 0.024) ** 2 + ((c.z - MOUTH_Z) / 0.0095) ** 2
     if mouth < 1.0 and c.y < -0.06:
         return False
     ax = abs(c.x)
-    if full:
+    if kind == "full":
         top = 1.637 + 0.028 * smooth(ax, 0.035, 0.062)        # rises into the sideburns
         return c.z < top and c.y < 0.03
-    moustache = 1.620 < c.z < 1.640 and ax < 0.030 - (c.z - 1.620) * 0.5 and c.y < -0.065
-    chin = c.z < 1.606 and ax < 0.027 + (1.606 - c.z) * 0.5 and c.y < -0.045
-    return moustache or chin
+    if kind == "moustache":
+        return 1.619 < c.z < 1.643 and ax < 0.034 - (c.z - 1.619) * 0.6 and c.y < -0.062
+    return c.z < 1.605 and ax < 0.028 + (1.605 - c.z) * 0.5 and c.y < -0.045      # goatee: the chin
+
+
+BEARDS = {
+    "goatee": lambda co, n, b: 0.001 if b else 0.0032,
+    "full": lambda co, n, b: 0.001 if b else 0.0022 + 0.0045 * smooth(1.62 - co.z, 0.0, 0.03),
+    "moustache": lambda co, n, b: 0.0015 if b else 0.0048,
+}
 
 
 def build_hair_pieces(head):
-    """Every hairstyle and beard as its own piece (the game shows one of each)."""
+    """Every hairstyle and beard as its own piece (the game shows one of each).
+    Bald is simply no hair piece."""
     out = {}
     for style, fn in HAIR_STYLES.items():
-        out["hair_" + style] = _shell(head, "hair_" + style, lambda c, r: r == R["hair"], fn)
-    out["beard_goatee"] = _shell(head, "beard_goatee", lambda c, r: r == R["skin"] and _beard_zone(c, False),
-                                 lambda co, n, b: 0.001 if b else 0.0032)
-    out["beard_full"] = _shell(head, "beard_full", lambda c, r: r == R["skin"] and _beard_zone(c, True),
-                               lambda co, n, b: 0.001 if b else 0.0022 + 0.0045 * smooth(1.62 - co.z, 0.0, 0.03))
-    # every player wears one of these, so the scalp under it is skin: the hairline
-    # is the hair piece's smoothed edge, not the staircase of painted triangles
+        k = HAIR_KEEP.get(style, lambda c: True)
+        o = _shell(head, "hair_" + style, lambda c, r, k=k: r == R["hair"] and k(c), fn)
+        if style in _HAIR_EXTRA:
+            p = Piece("hair_x")
+            for c, r in _HAIR_EXTRA[style]:
+                p.tag(add_ellipsoid(p.bm, c, r, seg=18, rings=10), "hair")
+            x = p.to_object()
+            x.data.shade_smooth()
+            o = join([o, rigid(x, "head")], "hair_" + style)
+        out["hair_" + style] = o
+    for kind, fn in BEARDS.items():
+        out["beard_" + kind] = _shell(head, "beard_" + kind, lambda c, r, k=kind: r == R["skin"] and _beard_zone(c, k), fn,
+                                      weights=jaw_weights)
+    # every player wears one of these (or is bald), so the scalp under it is skin: the
+    # hairline is the hair piece's smoothed edge, not the staircase of painted triangles
     set_regions(head, [R["skin"]] * len(head.data.polygons))
     return out
 
@@ -940,7 +1001,9 @@ def build_hair(head):
 
 
 def build_face(head):
-    """Simple features pressed onto the head: eyes, brows and a mouth line."""
+    """Simple features pressed onto the head: dark oval eyes with a catchlight,
+    brows, and a mouth that opens: its top edge stays with the head, its bottom
+    edge and the lower lip go with the jaw."""
     deps = bpy.context.evaluated_depsgraph_get()
 
     def on_face(x, z, sink=0.003):
@@ -948,17 +1011,17 @@ def build_face(head):
         return (loc - no * sink) if ok else Vector((x, -0.09, z))
     p = Piece("face")
     for sx in (1, -1):
-        # an eye: the white set into the socket, a dark iris on it, and a lid line over it
-        e = on_face(EYE[0] * sx, EYE[1], 0.0022)
-        p.tag(add_ellipsoid(p.bm, e, (0.0130, 0.0052, 0.0068), seg=12, rings=6), "white")
-        p.tag(add_ellipsoid(p.bm, e + Vector((0.0005 * sx, -0.0040, 0.0001)), (0.0062, 0.0021, 0.0062), seg=10, rings=5), "dark")
-        p.tag(add_ellipsoid(p.bm, e + Vector((0, -0.0016, 0.0062)), (0.0140, 0.0034, 0.0016), seg=10, rings=4), "dark")
-        b = on_face(0.031 * sx, 1.713, 0.0012)
-        p.tag(add_ellipsoid(p.bm, b, (0.019, 0.0055, 0.0050), basis=Matrix.Rotation(rad(-8 * sx), 3, 'Y'), seg=10, rings=4), "hair")
-    # the mouth: a soft lower lip and a mouth line wide enough to read at a distance
-    p.tag(add_ellipsoid(p.bm, on_face(0, 1.6165, 0.0025), (0.0215, 0.0045, 0.0022), seg=12, rings=4), "dark")
-    p.tag(add_ellipsoid(p.bm, on_face(0, 1.6090, 0.0035), (0.016, 0.0055, 0.0042), seg=12, rings=5), "skin")
-    return [rigid(p.to_object(), "head")]
+        e = on_face(EYE[0] * sx, EYE[1], 0.0030)
+        p.tag(add_ellipsoid(p.bm, e, (0.0088, 0.0050, 0.0110), seg=12, rings=6), "dark")
+        p.tag(add_ellipsoid(p.bm, e + Vector((0.0028 * sx, -0.0042, 0.0038)), (0.0024, 0.0012, 0.0024), seg=6, rings=3), "white")
+        b = on_face(0.032 * sx, 1.713, 0.0016)
+        p.tag(add_ellipsoid(p.bm, b, (0.0175, 0.0055, 0.0042), basis=Matrix.Rotation(rad(-7 * sx), 3, 'Y'), seg=10, rings=4), "hair")
+    # the mouth: a dark opening, closed to a line at rest, and a soft lower lip
+    p.tag(add_ellipsoid(p.bm, on_face(0, MOUTH_Z, 0.0030), (0.0200, 0.0050, 0.0032), seg=14, rings=6), "dark")
+    p.tag(add_ellipsoid(p.bm, on_face(0, MOUTH_Z - 0.0072, 0.0038), (0.0150, 0.0055, 0.0038), seg=12, rings=5), "skin")
+    face = p.to_object()
+    set_weights(face, lambda co: jaw_weights(co) if co.z < MOUTH_Z + 0.006 else {"head": 1.0})
+    return [face]
 
 
 FINGER_OFF = (0.0265, 0.0088, -0.0088, -0.0255)      # index .. little finger, across the knuckles
@@ -1420,7 +1483,9 @@ def _split_head(o):
         bm = bmesh.new()
         bm.from_mesh(c.data)
         dl = bm.verts.layers.deform.active
-        is_head = lambda f: all(v[dl].get(g.index, 0.0) >= 0.5 for v in f.verts)
+        gj = o.vertex_groups.get("jaw")
+        on_head = lambda v: v[dl].get(g.index, 0.0) + (v[dl].get(gj.index, 0.0) if gj else 0.0)
+        is_head = lambda f: all(on_head(v) >= 0.5 for v in f.verts)
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if is_head(f) != keep_head], context='FACES')
         bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
         bm.to_mesh(c.data)

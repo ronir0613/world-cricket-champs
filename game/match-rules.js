@@ -83,23 +83,31 @@ export function dismissalText(d) {
 
 const BOWLER_WICKETS = new Set(["bowled", "caught", "lbw", "stumped", "hit wicket"]);
 
-export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format }) {
+/* superOver: a tie is settled by super overs (one over, two wickets a side;
+   the side that batted second bats first; tied again, another one). On by
+   default for T20s; for ODIs, pass it for knockouts. */
+export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format, superOver }) {
   format = format || formatFor(overs);
+  if (superOver == null) superOver = format === "T20";
   const innings = [];
   let current = null, result = null;
   const maxBalls = overs * 6;
   const perBowler = bowlerLimit(overs);
+  const limitFor = (inn) => (inn.super ? 1 : perBowler);
 
-  function startInnings(bat) {
+  function startInnings(bat, sup = 0) {
     const team = teams[bat];
+    const prev = innings[innings.length - 1];
     current = {
+      super: sup, maxBalls: sup ? 6 : maxBalls, wicketCap: sup ? 2 : wickets,
       bat, bowl: 1 - bat, runs: 0, wkts: 0, legal: 0, extras: 0, fours: 0, sixes: 0,
       extrasBy: { wides: 0, noballs: 0, byes: 0, legbyes: 0 },
       batters: team.players.map((name) => ({ name, runs: 0, balls: 0, fours: 0, sixes: 0, out: null, dismissal: null })),
       striker: 0, nonStriker: 1, next: 2,
       bowling: [], bowler: null, overBowlers: [],
       overs: [[]], freeHit: false, fow: [], partnership: { runs: 0, balls: 0 },
-      target: innings.length ? innings[0].runs + 1 : null,
+      /* the second innings of a pair chases the first */
+      target: innings.length % 2 === 1 ? prev.runs + 1 : null,
       done: false
     };
     innings.push(current);
@@ -121,7 +129,7 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format }
   const lastOverBy = (inn) => inn.overBowlers[inn.overs.length - 2] || null;
   function canBowl(inn, name) {
     if (name === lastOverBy(inn)) return "bowled the last over";
-    if (oversBy(inn, name) >= perBowler) return `has bowled ${perBowler} over${perBowler === 1 ? "" : "s"}`;
+    if (oversBy(inn, name) >= limitFor(inn)) return `has bowled ${limitFor(inn)} over${limitFor(inn) === 1 ? "" : "s"}`;
     if (!teams[inn.bowl].players.includes(name)) return "is not in the XI";
     return null;
   }
@@ -166,11 +174,11 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format }
     const inn = current;
     if (!inn) return [];
     const { main, extra } = bowlList(inn);
-    return [...main, ...extra].map(([name, kind]) => ({ name, kind, overs: oversBy(inn, name), left: perBowler - oversBy(inn, name), ok: !canBowl(inn, name), reason: canBowl(inn, name) }));
+    return [...main, ...extra].map(([name, kind]) => ({ name, kind, overs: oversBy(inn, name), left: limitFor(inn) - oversBy(inn, name), ok: !canBowl(inn, name), reason: canBowl(inn, name) }));
   }
 
   startInnings(first);
-  const allOutFor = (teamIndex) => Math.min(wickets, teams[teamIndex].players.length - 1);
+  const allOutFor = (teamIndex, inn = current) => Math.min(inn && inn.wicketCap != null ? inn.wicketCap : wickets, teams[teamIndex].players.length - 1);
 
   function ball({ runs = 0, boundary = 0, extra = null, wicket = null }) {
     const inn = current;
@@ -230,7 +238,7 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format }
       inn.fow.push({ runs: inn.runs, wkts: inn.wkts, balls: inn.legal, batter: out.name });
       inn.partnership = { runs: 0, balls: 0 };
       mark = "W";
-      if (inn.wkts < allOutFor(inn.bat) && inn.next < inn.batters.length) {
+      if (inn.wkts < allOutFor(inn.bat, inn) && inn.next < inn.batters.length) {
         /* the new batter takes the end the dismissed one was at */
         if (inn.striker === wicket.index) inn.striker = inn.next; else inn.nonStriker = inn.next;
         inn.next += 1;
@@ -248,23 +256,33 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format }
       [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
     }
     const chased = inn.target != null && inn.runs >= inn.target;
-    const inningsEnd = inn.legal >= maxBalls || inn.wkts >= allOutFor(inn.bat) || chased;
+    const inningsEnd = inn.legal >= inn.maxBalls || inn.wkts >= allOutFor(inn.bat, inn) || chased;
     if (overEnd && !inningsEnd) { inn.overs.push([]); assignBowler(inn, autoBowler(inn)); }
     if (inningsEnd) {
       inn.done = true;
       if (!overEnd && bowler.balls % 6) bowler.overRuns = 0;
-      if (innings.length === 1) startInnings(inn.bowl);
-      else { current = null; result = decide(); }
+      if (innings.length % 2 === 1) startInnings(inn.bowl, inn.super);
+      else {
+        result = decide();
+        /* level: a super over, the side that batted second batting first */
+        if (result.by === "tie" && superOver) { result = null; startInnings(inn.bat, inn.super + 1); }
+        else current = null;
+      }
     }
     return { overEnd: overEnd && !inningsEnd, inningsEnd, matchEnd: !!result, mark };
   }
 
   function decide() {
-    const [a, b] = innings;
+    const [a, b] = innings.slice(-2);
     const chasing = teams[b.bat];
+    if (b.super) {
+      if (b.runs === a.runs) return { winner: null, by: "tie", margin: 0, text: "Super over tied" };
+      const w = b.runs > a.runs ? b.bat : a.bat;
+      return { winner: w, by: "super over", margin: Math.abs(a.runs - b.runs), superOvers: b.super, text: `${teams[w].name} won the super over` };
+    }
     if (b.runs > a.runs) {
-      const left = allOutFor(b.bat) - b.wkts;
-      const balls = maxBalls - b.legal;
+      const left = allOutFor(b.bat, b) - b.wkts;
+      const balls = b.maxBalls - b.legal;
       return { winner: b.bat, by: "wickets", margin: left, ballsLeft: balls,
         text: `${chasing.name} won by ${left} wicket${left === 1 ? "" : "s"}` };
     }
@@ -280,7 +298,8 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format }
   function nrrTotals(teamIndex) {
     const t = { runsFor: 0, ballsFor: 0, runsAgainst: 0, ballsAgainst: 0 };
     for (const inn of innings) {
-      const balls = inn.wkts >= allOutFor(inn.bat) ? maxBalls : inn.legal;
+      if (inn.super) continue;                    /* super overs don't count towards NRR */
+      const balls = inn.wkts >= allOutFor(inn.bat, inn) ? maxBalls : inn.legal;
       if (inn.bat === teamIndex) { t.runsFor += inn.runs; t.ballsFor += balls; }
       else { t.runsAgainst += inn.runs; t.ballsAgainst += balls; }
     }
@@ -288,29 +307,34 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format }
   }
 
   return {
-    overs, wickets, teams, innings, ball, format, perBowler, maxBalls,
+    overs, wickets, teams, innings, ball, format, perBowler, maxBalls, superOver,
+    /* balls in this innings: the match's, or 6 in a super over */
+    ballsIn(inn = current) { return inn ? inn.maxBalls : maxBalls; },
     setBowler, eligibleBowlers, nrrTotals,
     get current() { return current; },
     get result() { return result; },
     oversText(inn) { return oversText(inn.legal); },
     /* fielders allowed outside the circle for the current (or given) over */
     maxOutside(overIndex) {
+      /* a super over takes the field rules of the last over of the match */
+      if (overIndex == null && current && current.super) return maxOutside(format, overs - 1, overs);
       const i = overIndex != null ? overIndex : current ? current.overs.length - 1 : 0;
       return maxOutside(format, i, overs);
     },
     phase(overIndex) {
+      if (overIndex == null && current && current.super) return "death";
       const i = overIndex != null ? overIndex : current ? current.overs.length - 1 : 0;
       return phaseOf(format, i, overs);
     },
     rates(inn = current) {
       if (!inn) return { crr: 0, rrr: null, need: null, ballsLeft: 0 };
-      const ballsLeft = maxBalls - inn.legal;
+      const ballsLeft = inn.maxBalls - inn.legal;
       const need = inn.target != null ? inn.target - inn.runs : null;
       return { crr: runRate(inn.runs, inn.legal), rrr: need != null ? requiredRate(need, ballsLeft) : null, need, ballsLeft };
     },
     needText(inn) {
       if (!inn || inn.target == null) return "";
-      const need = inn.target - inn.runs, left = maxBalls - inn.legal;
+      const need = inn.target - inn.runs, left = inn.maxBalls - inn.legal;
       return need > 0 ? `Need ${need} off ${left} ball${left === 1 ? "" : "s"}` : "";
     }
   };

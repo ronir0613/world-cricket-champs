@@ -14,7 +14,7 @@
    origin with the bowler towards +z; bowling clips run towards -z.
    ========================================================================== */
 import * as THREE from "three";
-import { loadRig } from "./rig.js?v=5";
+import { loadRig } from "./rig.js?v=7";
 
 const GROUPS = ["batting", "bowling", "fielding"];    /* fielding: idle and walk for the bowler between balls */
 const SWEET = new THREE.Vector3(0, -0.77, 0);   /* bat sweet spot, 0.77 m from the top-hand grip */
@@ -40,8 +40,9 @@ export function lookFor(key, team = "") {
   const dark = ["#17110c", "#17110c", "#1f1611", "#2a1c12", "#0f0b08"];
   const light = ["#17110c", "#3b2616", "#5a3c22", "#7a5530", "#a5824f"];
   return {
-    hair: pick(["crop", "crop", "quiff", "swept", "curly", "quiff", "swept"], 1),
-    beard: pick([null, null, "goatee", "full", null, "full", "goatee"], 2),
+    /* every style has its own silhouette (tools/blender/cricket_lib.py HAIR_STYLES); bald is no hair piece */
+    hair: pick(["crop", "buzz", "quiff", "swept", "parted", "curly", "afro", "hightop", "long", "bun", "bald", "crop", "quiff", "parted"], 1),
+    beard: pick([null, null, null, "goatee", "full", "moustache", null, "full", "goatee"], 2),
     hairColor: pick(LIGHT_HAIR.has(team) ? light : dark, 3),
     cap: pick([true, true, false, false, false], 4),
     /* the shape of his head (game/rig.js scales the head bone): broader or
@@ -196,12 +197,21 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
       current = "rest";
       player.play("bat_idle", { fade: 0.5 });
     }
+    /* the same after a shot: he holds the finish for a moment, then
+       relaxes with the bat down (he stood frozen in the follow-through until
+       the next ball) */
+    if (swing && swing.endAt != null && now - swing.endAt > 0.7) {
+      swing = null;
+      current = "rest";
+      player.play("bat_idle", { fade: 0.5 });
+    }
     if (swing) {
       const a = swing.action;
       const clipEnd = a.getClip().duration;
       a.time = now >= swing.contactAt
         ? Math.min(clipEnd, swing.contactT + (now - swing.contactAt))
         : swing.start + Math.max(0, now - swing.startAt - swing.delay) * swing.speed;
+      if (swing.endAt == null && now >= swing.contactAt && a.time >= clipEnd - 1e-3) swing.endAt = now;
       const k = THREE.MathUtils.clamp((now - swing.startAt) / Math.max(0.08, swing.remaining), 0, 1);
       const e = k * k * (3 - 2 * k);
       player.root.position.lerpVectors(swing.from, swing.to, e);
@@ -259,6 +269,7 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
   }
   const pivot = v();
   let info = null, mode = null, walkFrom = null;
+  let mine = null;                         /* the action this controller last started */
   /* a left-arm bowler is the same action mirrored (root scale x -1) */
   let arm = 1;
   function setArm(a) {
@@ -268,9 +279,12 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
 
   /* the nets set every clip's time themselves, so no cross-fades here */
   function setMode(name) {
-    if (mode === name) return player.action;
+    /* only trust our own bookkeeping if that clip is really the one playing:
+       a replay, a cutscene or an appeal can play another clip on him behind
+       our back, and after a Skip he stood frozen in it (facing the camera) */
+    if (mode === name && player.action === mine) return player.action;
     mode = name;
-    const a = player.play(name, { fade: 0, loop: !name.startsWith("bowl_") });
+    const a = mine = player.play(name, { fade: 0, loop: !name.startsWith("bowl_") });
     a.timeScale = 0;
     return a;
   }
@@ -340,9 +354,9 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
       if (tau < wait && !resumed) {
         /* follow-through done: he eases out of it and stands watching the batter
            (the fielding clips face +z, so turn him round) */
-        if (mode !== "follow") {
+        if (mode !== "follow" || player.action !== mine) {
           mode = "follow";
-          const a = player.play("field_ready", { fade: 0.35, loop: true });
+          const a = mine = player.play("field_ready", { fade: 0.35, loop: true });
           a.timeScale = 1;
         }
         player.root.position.set(walkFrom.x, 0, walkFrom.z);
@@ -352,9 +366,9 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
         return;
       }
       /* ball dead: turn round over his shoulder, then walk back towards the mark */
-      if (mode !== "walkback") {
+      if (mode !== "walkback" || player.action !== mine) {
         mode = "walkback";
-        const a = player.play("walk", { fade: 0.3, loop: true });
+        const a = mine = player.play("walk", { fade: 0.3, loop: true });
         a.timeScale = 1;
       }
       let k = tau - wait, from = turnFrom;

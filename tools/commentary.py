@@ -132,7 +132,7 @@ CLIPS = [
     (r"partnership is frustrating", "pace-partnership", dict(PACE, trigger="partnership")),
     (r"making a comeback", "pace-comeback", dict(PACE, trigger="comeback")),
     (r"fielding is under pressure", "pace-fielding", dict(PACE, trigger="fielding:pressure")),
-    (r"takes strike for the first time", "first-strike", dict(PACE, trigger="firstStrike")),
+    (r"takes strike for the first time", "first-strike", dict(PACE, trigger="firstStrike", player="Virat Kohli", tag="kohli")),  # the clip names Kohli
     # player lines: only while that player is involved
     (r"^virat$", "virat", dict(PLAYER, trigger="player:bat", player="Virat Kohli", tag="kohli")),
     (r"^smith$", "smith", dict(PLAYER, trigger="player:bat", player="Steve Smith")),

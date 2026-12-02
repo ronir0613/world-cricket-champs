@@ -30,11 +30,18 @@
   "accessories": [
     "cap",
     "hair_crop",
+    "hair_buzz",
     "hair_quiff",
     "hair_swept",
+    "hair_parted",
     "hair_curly",
+    "hair_afro",
+    "hair_hightop",
+    "hair_long",
+    "hair_bun",
     "beard_goatee",
-    "beard_full"
+    "beard_full",
+    "beard_moustache"
   ],
   "lods": "each piece is <piece>_LOD0/1/2; merge one outfit's meshes per LOD into one SkinnedMesh",
   "palette": {
@@ -342,6 +349,18 @@
       "outfit": "batter",
       "events": {},
       "notes": "in place; move the root at about 3.2 m/s"
+    },
+    "batter_dive": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 26,
+      "duration": 0.867,
+      "loop": false,
+      "outfit": "batter",
+      "events": {
+        "grounded": 0.5
+      },
+      "notes": "once, not looped; the bat grounds at the 'grounded' event"
     },
     "raise_bat": {
       "group": "batting",

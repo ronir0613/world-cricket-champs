@@ -568,6 +568,26 @@ BATTING = [
          Table(dict(RUN_BASE, bat=((-0.21, 0.12, 0.10), (0.05, 0.55, -0.83), (-1, 0, 0))), [(20, dict(RUN_BASE))]),
          dict(mode="bat1", bat_space="body", feet="body"), post=bat_hand_post(True), loop=True,
          notes="in place; move the root at about 3.2 m/s"),
+    # diving to make his ground: a last running stride, launch off the left
+    # foot, then flat out on his front with the bat stretched along the grass
+    # ahead of him. The hips travel 0.6 m forward inside the clip; the game
+    # keeps moving the root along the run.
+    Clip("batter_dive", "batting", 26, Table(dict(RUN_BASE, bat=((-0.21, 0.12, 0.10), (0.05, 0.55, -0.83), (-1, 0, 0))), [
+        (5, dict(hips=(0, -0.10, 0.84), pitch=30, spine=(10, 0, 0), handL=(0.16, 0.35, 0.05), handR=(-0.16, 0.35, 0.05),
+                 bat=((-0.18, 0.40, 0.02), (0.0, 0.80, -0.60), (-1, 0, 0)),
+                 footL=((0.10, 0.05, 0.0), 0, 0), footR=((-0.10, -0.45, 0.18), 0, 40))),
+        (10, dict(hips=(0, -0.30, 0.62), pitch=58, spine=(12, 0, 0), handL=(0.14, 0.62, 0.0), handR=(-0.14, 0.62, 0.0),
+                  bat=((-0.16, 0.66, -0.02), (0.0, 0.92, -0.38), (-1, 0, 0)),
+                  footL=((0.12, -0.55, 0.22), 0, 50), footR=((-0.12, -0.75, 0.30), 0, 55))),
+        (15, dict(hips=(0, -0.50, 0.28), pitch=78, spine=(8, 0, 0), handL=(0.14, 0.78, -0.12), handR=(-0.14, 0.80, -0.12),
+                  bat=((-0.14, 0.82, -0.14), (0.0, 0.99, -0.12), (-1, 0, 0)), look=(0, -6, 0.4),
+                  footL=((0.13, -0.95, 0.06), 0, 70), footR=((-0.13, -1.00, 0.08), 0, 70))),
+        (19, dict(hips=(0, -0.60, 0.22), pitch=82, spine=(6, 0, 0), handL=(0.14, 0.82, -0.14), handR=(-0.14, 0.84, -0.14),
+                  bat=((-0.14, 0.86, -0.16), (0.0, 1.0, -0.06), (-1, 0, 0)), look=(0, -6, 0.4),
+                  footL=((0.14, -1.00, 0.05), 0, 75), footR=((-0.14, -1.04, 0.06), 0, 75), _hold=True)),
+        (26, dict(hips=(0, -0.60, 0.22), pitch=82, look=(0, -6, 0.4))),
+    ]), dict(mode="bat1", bat_space="body", feet="body"), events={"grounded": 15},
+         notes="once, not looped; the bat grounds at the 'grounded' event"),
 ]
 
 

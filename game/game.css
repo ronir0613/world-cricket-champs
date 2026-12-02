@@ -300,6 +300,40 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 .g-pad .g-sh { top: -8px; }
 /* LT / RT triggers above the shoulders (held for footwork; both for a sweep) */
 .g-pad .g-sh.g-tr { top: -62px; height: 42px; background: rgba(12, 37, 88, .45); }
+/* the batting ring: one thumb, nine buttons. --a is the angle round the ring
+   (0 at the top, clockwise); shots on the left half, feet and running on the right */
+.g-pad.g-ring { width: 248px; height: 248px; --r: 92px; }
+.g-ring-track { position: absolute; left: 50%; top: 50%; width: calc(var(--r) * 2); height: calc(var(--r) * 2); margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1); border-radius: 50%; border: 2px solid rgba(255, 255, 255, .28); background: rgba(12, 37, 88, .18); pointer-events: none; }
+.g-rb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  transform: rotate(var(--a, 0deg)) translateY(calc(var(--r) * -1)) rotate(calc(var(--a, 0deg) * -1));
+}
+.g-rb b { font-size: 1.125rem; font-weight: 800; line-height: 1; }
+.g-rb span { font-size: .625rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1.05; text-align: center; }
+.g-rb:not(.g-fb-y):not(.g-fb-a):not(.g-fb-x):not(.g-fb-b) span { font-size: .6875rem; }
+/* a foot that is on for the next shot stays lit */
+.g-pad .g-rb-foot[aria-pressed="true"] { background: #ffe27a; border-color: #fff; color: var(--g-navy); }
+/* once the ball is hit the feet make way for Go back (Run stays where it is) */
+.g-rb[data-run="back"], .g-rb[data-run="dive"] { display: none; }
+.g-ring[data-phase="field"] .g-rb-foot { display: none; }
+.g-ring[data-phase="field"] .g-rb[data-run="back"], .g-ring[data-phase="field"] .g-rb[data-run="dive"] { display: flex; }
+/* the centre slides the batter across the crease: the dot shows where he stands */
+.g-rb-guard { width: 68px; height: 68px; margin: -34px 0 0 -34px; transform: none; background: rgba(12, 37, 88, .4); }
+.g-rb-guard i { position: relative; width: 44px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .45); margin-bottom: 4px; }
+.g-rb-guard i::after { content: ""; position: absolute; top: -4px; left: calc(50% + var(--g, 0) * 20px - 6px); width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.g-pad .g-rb-guard.is-down i::after, .g-pad .g-rb-guard:active i::after { background: var(--g-navy); }
 .g-view {
   position: absolute;
   left: max(28px, env(safe-area-inset-left));
@@ -328,7 +362,9 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
    instead of stacked above the shoulders (which ran up into the field view) */
 @media (max-height: 520px) {
   .m-root[data-device="touch"] .fm-mini { right: auto; left: max(16px, env(safe-area-inset-left)); top: max(96px, calc(env(safe-area-inset-top) + 82px)); width: 76px; height: 76px; padding: 3px; }
-  .g-pad { height: 196px; }
+  .g-pad:not(.g-ring) { height: 196px; }
+  /* the delivery tag goes up under the pause button, clear of the batting ring */
+  .m-root[data-device="touch"] .g-delivery { top: max(64px, calc(env(safe-area-inset-top) + 50px)); }
   .g-pad .g-sh.g-tr { top: auto; width: 82px; height: 44px; }
   .g-pad .g-sh.g-tr.g-sh-l { left: auto; right: calc(100% + 12px); bottom: 58px; }
   .g-pad .g-sh.g-tr.g-sh-r { right: calc(100% + 12px); bottom: 4px; }
