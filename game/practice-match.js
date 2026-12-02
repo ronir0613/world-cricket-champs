@@ -17,7 +17,7 @@ import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, r
 import { pickShot, shotSuit, shotGuide } from "./shots.js?v=1";
 import { buildWorld, buildBall } from "./world.js?v=18";
 import { loadRig } from "./rig.js?v=7";
-import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js?v=14";
+import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js?v=15";
 import { strokeFor, BATTER_SPOT, KITS } from "./figure.js?v=5";
 import { makeAudio, el, readSettings } from "./nets.js?v=32";
 import { ENDS, RUN_TIME, RUN_DELAY, fieldPositions, playOut, ballAtEnd, runnerZ, outOfGround, chooseRuns, throwEnd, bestGap,
@@ -2784,11 +2784,34 @@ function createSession(options) {
       legUmpire.root.rotation.y = -Math.PI / 2 * Math.sign(x);
     }
   }
+  /* the ball is dead: everyone goes back to between-balls life while the
+     commentary finishes. The bowler carries on walking back from where he is
+     (prepare() here used to snap him to the crease in his delivery pose and
+     restart the walk from there, so he stood at the crease facing the camera
+     while the scene waited); if he was fielding, his walk starts from there. */
   function resetPlayers() {
     applyHands();
     for (const b of batters) b.setManual(true);
-    bowlerW.prepare({ spin: bowlKind() === "spin", round: bowlerRound() });
+    const be = fielders[fielders.length - 1];
+    if (be && be.override && bowlerW) bowlerW.resume(bowlerW.root.rotation.y);
+    if (bowlerW && shotActor && shotActor.player === bowlerW.player) { bowlerW.resume(Math.PI); shotActor = null; }
     fielders.forEach((e) => { e.override = false; e.clip = null; });
+  }
+  /* between balls the striker relaxes: bat down, a step off his guard towards
+     square leg, facing down the pitch (he stood frozen on his mark in whatever
+     clip the ball ended with, which looked like a botched stance) */
+  function relaxStriker(model, now, dt) {
+    if (!model || !model.manual || (walkIn && walkIn.model === model) || (shotActor && shotActor.player === model.player)) return;
+    const H = strikerHand();
+    const home = { x: BATTER_SPOT.x * H, z: BATTER_SPOT.z };
+    const p = model.root.position;
+    if (Math.hypot(p.x - home.x, p.z - home.z) > 2.5) return;           /* he ran: he is somewhere else */
+    const want = { x: home.x + 0.75 * H, z: home.z + 1.1 };
+    const k = Math.min(1, dt * 1.5);
+    p.x += (want.x - p.x) * k; p.z += (want.z - p.z) * k;
+    model.root.rotation.y += Math.atan2(Math.sin(-model.root.rotation.y), Math.cos(-model.root.rotation.y)) * k;
+    const clip = model.player.action && model.player.action.getClip().name;
+    if (clip !== "bat_idle" && clip !== "walk_in") model.player.play("bat_idle", { fade: 0.4 });
   }
 
   /* ---------- HUD ---------- */
@@ -3148,7 +3171,8 @@ function createSession(options) {
          he turns briskly, not a slow spin on the spot in his crouch */
       const off = Math.abs(Math.atan2(Math.sin(Math.atan2(look.x - e.pos.x, look.z - e.pos.z) - e.yaw), Math.cos(Math.atan2(look.x - e.pos.x, look.z - e.pos.z) - e.yaw)));
       faceTo(e, look, Math.min(1, dt * (off > 1.2 ? 9 : 4)));
-      if (e.role === "keeper" && (!e.move || phase === "setup" || phase === "runup" || phase === "live")) {
+      /* the keeper crouches for the ball; between balls he stands up */
+      if (e.role === "keeper" && (phase === "setup" || phase === "runup" || phase === "live")) {
         const take = c && c.delivery && !c.fielding ? c.releaseAt + keeperTakeTime(c) - 0.4 : null;
         if (take != null && now >= take && c.result && c.result.kind !== "bowled") timedClip(e, "keeper_take", take, now);
         else loopClip(e, "keeper_crouch");
@@ -3271,6 +3295,11 @@ function createSession(options) {
          back to where the ball is met when he connects) */
       if (c.advOff) c.modelA.root.position.z -= c.advOff;
       unGuard(c.modelA);
+      /* a moment after the ball is dead (his finish held first) he relaxes */
+      if (phase === "dead" && !running && c.outcomeAt != null && now - c.outcomeAt > 1.2) {
+        if (!c.modelA.manual && !c.advOff) c.modelA.setManual(true);
+        relaxStriker(c.modelA, now, dt);
+      }
       if (!c.modelA.manual) c.modelA.update(dt, c, now);
       else c.modelA.update(dt);
       if (c.advanced && !running) {

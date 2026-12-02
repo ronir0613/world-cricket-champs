@@ -20,7 +20,7 @@
    ========================================================================== */
 import * as THREE from "three";
 import { loadRig, KITS as RIG_KITS } from "./rig.js?v=7";
-import { rigKit } from "./squad-nets.js?v=14";
+import { rigKit } from "./squad-nets.js?v=15";
 import { KITS as TEAM_KITS } from "./figure.js";
 
 /* Pose presets for the slideshow moments; any field can still be overridden. */

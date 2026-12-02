@@ -366,18 +366,27 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
         return;
       }
       /* ball dead: turn round over his shoulder, then walk back towards the mark */
-      if (mode !== "walkback" || player.action !== mine) {
-        mode = "walkback";
-        const a = mine = player.play("walk", { fade: 0.3, loop: true });
-        a.timeScale = 1;
-      }
       let k = tau - wait, from = turnFrom;
       /* taken back after an appeal or a cutscene: the turn and the walk start now, from where he is */
       if (resumed) { if (resumed.at == null) resumed.at = tau; k = tau - resumed.at; from = resumed.yaw; }
       const turn = THREE.MathUtils.smoothstep(k, 0, 0.7);
-      player.root.rotation.y = from * (1 - turn);
       const go = Math.max(0, k - 0.35);
-      player.root.position.set(walkFrom.x - Math.min(0.6, go * 0.4) * arm, 0, walkFrom.z + go * 1.2);
+      /* he stops at the top of his mark and turns to face the batter (before,
+         the walk went on past it for as long as the ball stayed dead) */
+      const markX = pivot.x + info.hipsStart.x * arm, markZ = pivot.z + info.hipsStart.z + runLeft(RUN_TIME[info.name], RUN_TIME[info.name], speed);
+      const walkLen = Math.max(0, markZ - walkFrom.z) / 1.2;
+      if (go >= walkLen) {
+        if (mode !== "atmark" || player.action !== mine) { mode = "atmark"; mine = player.play("field_idle", { fade: 0.35, loop: true }); mine.timeScale = 1; }
+        const back = THREE.MathUtils.smoothstep(go - walkLen, 0, 0.8);
+        player.root.position.set(markX, 0, markZ);
+        player.root.rotation.y = Math.PI * back;
+        player.mixer.update(dt);
+        return;
+      }
+      if (mode !== "walkback" || player.action !== mine) { mode = "walkback"; mine = player.play("walk", { fade: 0.3, loop: true }); mine.timeScale = 1; }
+      player.root.rotation.y = from * (1 - turn);
+      const f = walkLen > 0 ? go / walkLen : 1;
+      player.root.position.set(walkFrom.x + (markX - walkFrom.x) * f, 0, walkFrom.z + go * 1.2);
       player.mixer.update(dt);
       return;
     }

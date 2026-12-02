@@ -10,7 +10,7 @@ import { pickShot, shotSuit } from "./shots.js?v=1";
 import { buildWorld, buildBall } from "./world.js?v=18";
 import { createBatter } from "./batter.js?v=12";
 import { createBowler } from "./bowler.js?v=7";
-import { createSquadBatter, createSquadBowler } from "./squad-nets.js?v=14";
+import { createSquadBatter, createSquadBowler } from "./squad-nets.js?v=15";
 import { buildFigure, applyPose, batterPose, strokeFor, batterStride, batterFeet, blendFeet, bowlerPose, bowlerZ, bowlerWalk, BATTER_SPOT, KITS } from "./figure.js?v=5";
 
 const BALLS = 12;
