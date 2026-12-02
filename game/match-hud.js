@@ -4,9 +4,9 @@
    ========================================================================== */
 const HINTS = {
   bat: {
-    keyboard: [["W A S D", "Aim"], ["Q / E", "Front / back foot"], ["Shift", "Sweep"], ["Space", "Ground"], ["K", "Loft"], ["L", "Defend"], ["G", "Charge"], ["R", "Run"], ["T", "Back"], ["Esc", "Pause"]],
-    xbox: [["Left stick", "Aim"], ["LT / RT", "Front / back foot"], ["A", "Ground"], ["Y", "Loft"], ["X", "Defend"], ["B", "Charge"], ["RB", "Run"], ["LB", "Back"], ["Menu", "Pause"]],
-    ps: [["Left stick", "Aim"], ["L2 / R2", "Front / back foot"], ["✕", "Ground"], ["△", "Loft"], ["□", "Defend"], ["○", "Charge"], ["R1", "Run"], ["L1", "Back"], ["Options", "Pause"]],
+    keyboard: [["W A S D", "Aim"], ["Q / E", "Front / back foot"], ["Shift", "Sweep"], ["Space", "Ground"], ["K", "Loft"], ["L", "Defend"], ["G", "Charge"], ["R", "Run"], ["T", "Cancel run"], ["V", "Dive"], ["Esc", "Pause"]],
+    xbox: [["Left stick", "Aim"], ["LT / RT", "Front / back foot"], ["A", "Ground"], ["Y", "Loft"], ["X", "Defend"], ["B", "Charge"], ["RB", "Run"], ["LB", "Cancel run"], ["Y", "Dive (running)"], ["Menu", "Pause"]],
+    ps: [["Left stick", "Aim"], ["L2 / R2", "Front / back foot"], ["✕", "Ground"], ["△", "Loft"], ["□", "Defend"], ["○", "Charge"], ["R1", "Run"], ["L1", "Cancel run"], ["△", "Dive (running)"], ["Options", "Pause"]],
     touch: []
   },
   bowl: {
@@ -45,7 +45,7 @@ export function scorecardHtml(match, inn, teams) {
   const bowling = (inn.bowling || []).filter((b) => b.balls || b.runs).map((b) => `${b.name} ${figures(b)}`).join(" · ");
   return `
       <section class="m-card">
-        <h3>${teams[inn.bat].name} ${inn.runs}/${inn.wkts} <small>(${match.oversText(inn)} ov${inn.extras ? ` · ${inn.extras} extras` : ""})</small></h3>
+        <h3>${inn.super ? `Super over${inn.super > 1 ? ` ${inn.super}` : ""} · ` : ""}${teams[inn.bat].name} ${inn.runs}/${inn.wkts} <small>(${match.oversText(inn)} ov${inn.extras ? ` · ${inn.extras} extras` : ""})</small></h3>
         <table><thead><tr><th scope="col">Batter</th><th scope="col"></th><th scope="col">R</th><th scope="col">B</th></tr></thead><tbody>${batRows}</tbody></table>
         <p class="m-bowling">${bowling}</p>
       </section>`;

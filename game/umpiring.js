@@ -25,7 +25,7 @@
    createReviews(perInnings)      reviews left per side for the innings
    cpuWantsReview(...)            whether the CPU side asks for a review
    ========================================================================== */
-import { PITCH } from "./ball.js?v=8";
+import { PITCH } from "./ball.js?v=9";
 import { ENDS, runnerZ } from "./fielding.js?v=7";
 
 export const REVIEWS_PER_INNINGS = 1;
@@ -37,15 +37,21 @@ const TOP = PITCH.stumpHeight;
 const R = PITCH.ballRadius;
 
 /* ---------- LBW ---------- */
-export function lbwTracking(delivery, impact) {
+/* opts.hand: 1 right-hander, -1 left-hander (his leg side is -x, so the
+   sides are judged in his own frame). opts.shot: false when he offered no
+   shot, so a hit outside the line of off stump can still be out (Law 36). */
+export function lbwTracking(delivery, impact, { hand = 1, shot = true } = {}) {
+  const H = hand === -1 ? -1 : 1;
   const bounce = delivery.bounce;
-  /* pitching: outside leg (+x for the right-hander) is never out */
+  /* pitching: outside the batter's leg stump is never out */
   let pitching = "inLine";
-  if (bounce && bounce.x > HALF + R) pitching = "outsideLeg";
-  else if (bounce && bounce.x < -(HALF + R)) pitching = "outsideOff";
+  if (bounce && bounce.x * H > HALF + R) pitching = "outsideLeg";
+  else if (bounce && bounce.x * H < -(HALF + R)) pitching = "outsideOff";
   /* impact: in line with the stumps; within half a ball of the edge is the umpire's call */
   const ix = Math.abs(impact.x);
-  const impactZone = ix <= HALF - R ? "inLine" : ix <= HALF + R ? "umpiresCall" : "outside";
+  let impactZone = ix <= HALF - R ? "inLine" : ix <= HALF + R ? "umpiresCall" : "outside";
+  /* struck outside off with no shot played: the line does not save him */
+  if (!shot && impactZone !== "inLine" && impact.x * H < 0) impactZone = "noShot";
   /* where it would have gone: the delivery's own path past the batter */
   const projected = delivery.crossed ? { x: delivery.crossed.x, y: delivery.crossed.y } : { x: impact.x, y: impact.y };
   const px = Math.abs(projected.x), py = projected.y;
@@ -91,12 +97,14 @@ export function reviewPace(truth, rng) {
 
 /* ---------- run outs and stumpings ---------- */
 /* metres the batter nearer endKey has grounded past (+) or is short of (-) the crease */
-export function runOutMargin(p, endKey) {
+/* reach: how far ahead of his body the bat grounds (0.55 m running in; more
+   when he dives) - a number, or { A, B } per batter */
+export function runOutMargin(p, endKey, reachBy = 0.55) {
   const a = runnerZ(p, "A"), b = runnerZ(p, "B");
   const endZ = ENDS[endKey].stumps;
   const near = Math.abs(a.z - endZ) <= Math.abs(b.z - endZ) ? { who: "A", r: a } : { who: "B", r: b };
   /* the bat reaches about 0.55 m ahead of the body when running in */
-  const reach = 0.55;
+  const reach = typeof reachBy === "number" ? reachBy : (reachBy[near.who] ?? 0.55);
   const margin = endKey === "A" ? ENDS.A.crease - (near.r.z - reach) : (near.r.z + reach) - ENDS.B.crease;
   return { who: near.who, margin };
 }

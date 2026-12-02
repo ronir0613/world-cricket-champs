@@ -23,8 +23,8 @@
    pre.update(now, dt)           every frame while pre.busy
    ========================================================================== */
 import * as THREE from "three";
-import { loadRig } from "./rig.js?v=5";
-import { rigKit } from "./squad-nets.js?v=10";
+import { loadRig } from "./rig.js?v=7";
+import { rigKit, lookFor } from "./squad-nets.js?v=14";
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const ease = (k) => k * k * (3 - 2 * k);
@@ -325,6 +325,11 @@ export function createPrematch({ scene, teams, skins, lod = 0, farLod = 1, dugou
     ]);
     const group = new THREE.Group();
     group.add(presenter.root, guest.root, capA.root, capB.root);
+    /* each of the four his own hair and face, the same every match */
+    presenter.setLook(lookFor("toss~presenter"));
+    guest.setLook(lookFor("toss~guest"));
+    capA.setLook(lookFor(teams[0].captain || `${teams[0].short}~captain`, teams[0].short));
+    capB.setLook(lookFor(teams[1].captain || `${teams[1].short}~captain`, teams[1].short));
     wearArmband(capA, teams[0].kit.trim || "#f2c230");
     wearArmband(capB, teams[1].kit.trim || "#f2c230");
     const mic = makeMic(), coin = makeCoin();
@@ -344,7 +349,7 @@ export function createPrematch({ scene, teams, skins, lod = 0, farLod = 1, dugou
       p.action = p.player.play(p.clip, { fade: 0 });
       p.action.time = Math.random() * 2;
     }
-    return { group, people, mic, coin, coinState: { mode: "held" }, talk: null };
+    return { group, people, mic, coin, coinState: { mode: "held" }, talk: null, talkT0: 0 };
   }
   async function startToss() {
     toss = toss || await buildToss();
@@ -352,6 +357,7 @@ export function createPrematch({ scene, teams, skins, lod = 0, farLod = 1, dugou
     for (const p of Object.values(toss.people)) { p.pos.copy(p.home); p.turn = null; }
     toss.coinState = { mode: "held" };
     toss.talk = null;
+    for (const p of Object.values(toss.people)) p.player.setTalking(false);
     return toss;
   }
   function endToss() { if (toss) toss.group.visible = false; }
@@ -362,6 +368,16 @@ export function createPrematch({ scene, teams, skins, lod = 0, farLod = 1, dugou
   function updateToss(now, dt) {
     if (!toss || !toss.group.visible) return;
     const P = toss.people;
+    /* who is speaking: the presenter introduces the toss into his microphone
+       until the coin goes up; at the interview he asks, the captain answers,
+       and back again. The jaw (game/rig.js setTalking) moves while they speak */
+    const asked = toss.talk != null ? (toss.talk === 0 ? P.capA : P.capB) : null;
+    let speaker = toss.coinState.mode === "held" ? P.presenter : null;
+    if (asked) {
+      const s = (now - toss.talkT0) % 8;
+      speaker = s < 2.3 ? P.presenter : s > 2.7 ? asked : null;
+    }
+    for (const p of Object.values(P)) p.player.setTalking(p === speaker);
     for (const p of Object.values(P)) {
       const yaw = p.turn != null ? p.turn : p.yaw;
       p.player.root.position.copy(p.pos);
@@ -450,10 +466,13 @@ export function createPrematch({ scene, teams, skins, lod = 0, farLod = 1, dugou
       P.presenter.turn = faceP; P.presenter.player.root.rotation.y = faceP;
       cap.turn = Math.atan2(P.presenter.pos.x - cap.home.x, P.presenter.pos.z - cap.home.z) * 0.55 + Math.PI / 2 * 0.45;
       toss.talk = info.winner === 1 ? 1 : 0;
-      const mid = cap.home.clone().lerp(P.presenter.pos, 0.5);
+      toss.talkT0 = now;
+      /* a waist-up two-shot that favours the captain, easing in, so the faces
+         (and who is talking) read even on a phone */
+      const mid = cap.home.clone().lerp(P.presenter.pos, 0.4);
       return { at(t) {
         const k = ease(clamp01((t - t0) / 5));
-        return { pos: V3(mid.x + 4.0 - k * 0.5, 1.6, mid.z + 0.35 * dir), look: V3(mid.x, 1.35, mid.z), fov: 30 };
+        return { pos: V3(mid.x + 3.1 - k * 0.7, 1.62, mid.z + 0.45 * dir), look: V3(mid.x, 1.48, mid.z), fov: 26 };
       } };
     }
     /* "wide": the four of them in the middle, the camera easing in */

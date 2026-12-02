@@ -350,7 +350,7 @@ export function flyHit(start, speed, launch, angle) {
 }
 
 /* Resolve the batter's input against a delivery.
-   input: { pressTime (s from release, or null), shot, aim: {x, y}, advanced }
+   input: { pressTime (s from release, or null), shot, aim: {x, y}, advanced, guard }
    advanced: the batter came down the track - easier to get to a spinner (wider
    timing windows, more carry on a loft), harder against pace; a miss leaves
    him out of his ground (result.stranded) for the keeper to stump.
@@ -363,7 +363,10 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
   /* everything below is worked out for the batter's own hand (off side -x),
      then the direction is turned back to the world for a left-hander */
   const H = input.hand === -1 ? -1 : 1;
-  const bp = H === 1 ? plan : { ...plan, at: { ...plan.at, x: -plan.at.x } };
+  /* input.guard: how far (m) the batter has moved across his crease, in his own
+     frame (+ towards leg): the ball's line relative to him moves the other way */
+  const g = input.guard || 0;
+  const bp = H === 1 && !g ? plan : { ...plan, at: { ...plan.at, x: plan.at.x * H - g } };
 
   if (input.pressTime == null) {
     const strandedLeave = !!input.advanced;

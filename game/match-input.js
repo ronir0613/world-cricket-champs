@@ -10,12 +10,14 @@
    Batting: W A S D (or the arrows / stick) aim, screen-relative, and two keys
    together give the diagonals. Space or J ground shot, K lofted, L defend.
    Hold Q for the front foot, E for the back foot (neither: from the length),
-   Shift (or Q + E) for the sweep family; on a pad LT / RT / both.
+   Shift (or Q + E) for the sweep family; on a pad LT / RT / both. On touch
+   the feet are tapped on for the next shot instead of held, and the centre
+   of the ring slides the batter across the crease (state.guard).
    ========================================================================== */
 const AIM_KEYS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
 
 export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions, onDevice = () => {} }) {
-  const state = { keys: new Set(), held: new Set(), shift: false, touchAim: null, padAim: { x: 0, y: 0 }, padMods: { front: false, back: false }, touchMods: { foot: null, special: false }, device: coarse ? "touch" : "keyboard" };
+  const state = { keys: new Set(), held: new Set(), shift: false, touchAim: null, padAim: { x: 0, y: 0 }, padMods: { front: false, back: false }, touchMods: { foot: null, special: false }, guard: 0, device: coarse ? "touch" : "keyboard" };
   ui.dataset.device = state.device;
   const call = (name, ...args) => { if (actions[name]) actions[name](...args); };
 
@@ -66,6 +68,7 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
       else if (key === "l") call("shot", "defend", t);
       else if (key === "r") call("run");
       else if (key === "t") call("back");
+      else if (key === "v") call("dive");
       else if (key === "g") call("advance");
     } else {
       if (key === " ") { event.preventDefault(); call("bowl"); }
@@ -136,17 +139,50 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     el.addEventListener("pointercancel", endTouchAim);
   }
   const touchLayer = ui.querySelector(".g-touch");
+  /* touch footwork is tapped on, not held (a thumb can't hold a foot and play
+     a shot): it lasts for the next shot, both feet on means the sweep family */
   const touchHeld = new Set();
   const syncTouchMods = () => {
     const f = touchHeld.has("front"), k = touchHeld.has("back");
     state.touchMods.special = f && k;
     state.touchMods.foot = f && !k ? "front" : k && !f ? "back" : null;
+    touchLayer.querySelectorAll("[data-mod]").forEach((b) => b.setAttribute("aria-pressed", String(touchHeld.has(b.dataset.mod))));
   };
+  function clearFeet() { if (touchHeld.size) { touchHeld.clear(); syncTouchMods(); } }
+  /* the centre of the ring slides the batter across his crease: -1 (screen
+     left) to 1 (screen right); a drag moves him, a double tap centres him */
+  const guardBtn = touchLayer.querySelector("[data-guard]");
+  const showGuard = () => { if (guardBtn) guardBtn.style.setProperty("--g", state.guard.toFixed(3)); };
+  function setGuard(v) { state.guard = Math.max(-1, Math.min(1, v)); showGuard(); }
+  let guardDrag = null, guardTapAt = 0;
+  if (guardBtn) {
+    guardBtn.addEventListener("pointerdown", (event) => {
+      try { guardBtn.setPointerCapture(event.pointerId); } catch (e) { /* not a live pointer */ }
+      guardDrag = { id: event.pointerId, x: event.clientX, from: state.guard, moved: false };
+    });
+    guardBtn.addEventListener("pointermove", (event) => {
+      if (!guardDrag || event.pointerId !== guardDrag.id) return;
+      const dx = event.clientX - guardDrag.x;
+      if (!guardDrag.moved && Math.abs(dx) < 6) return;
+      guardDrag.moved = true;
+      setGuard(guardDrag.from + dx / 40);
+    });
+    const endGuard = (event) => {
+      if (!guardDrag || event.pointerId !== guardDrag.id) return;
+      if (!guardDrag.moved && event.type === "pointerup") {
+        const now = performance.now();
+        if (now - guardTapAt < 350) { setGuard(0); guardTapAt = 0; } else guardTapAt = now;
+      }
+      guardDrag = null;
+      guardBtn.classList.remove("is-down");
+    };
+    guardBtn.addEventListener("pointerup", endGuard);
+    guardBtn.addEventListener("pointercancel", endGuard);
+  }
   const release = (event) => {
     const b = event.target.closest && event.target.closest("button");
     if (!b) return;
     b.classList.remove("is-down");
-    if (b.dataset.mod && event.type !== "pointerout") { touchHeld.delete(b.dataset.mod); syncTouchMods(); }
   };
   ["pointerup", "pointercancel", "pointerleave", "pointerout"].forEach((t) => touchLayer.addEventListener(t, release));
   touchLayer.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -157,10 +193,12 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     b.classList.add("is-down");
     if (navigator.vibrate && event.pointerType === "touch") navigator.vibrate(8);
     setDevice(event.pointerType === "mouse" ? "keyboard" : "touch");
-    if (b.dataset.mod) { touchHeld.add(b.dataset.mod); syncTouchMods(); return; }
+    if (b.dataset.guard) return;
+    if (b.dataset.mod) { if (touchHeld.has(b.dataset.mod)) touchHeld.delete(b.dataset.mod); else touchHeld.add(b.dataset.mod); syncTouchMods(); return; }
     if (b.dataset.shot) call("shot", b.dataset.shot, actions.pressTime());
     else if (b.dataset.run === "run") call("run");
     else if (b.dataset.run === "back") call("back");
+    else if (b.dataset.run === "dive") call("dive");
     else if (b.dataset.adv) call("advance");
     else if (b.dataset.bowl === "go") call("bowl");
     else if (b.dataset.bowl === "type") call("variation", 1);
@@ -242,5 +280,5 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("keyup", onKeyUp, true);
   }
-  return { state, currentAim, mods, pollPad, setDevice, dispose, get device() { return state.device; } };
+  return { state, currentAim, mods, pollPad, setDevice, dispose, clearFeet, setGuard, get device() { return state.device; } };
 }

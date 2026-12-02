@@ -19,8 +19,8 @@
    not paint on it. Ask for as: "dataURL" to get a string for an <img>.
    ========================================================================== */
 import * as THREE from "three";
-import { loadRig, KITS as RIG_KITS } from "./rig.js?v=5";
-import { rigKit } from "./squad-nets.js?v=10";
+import { loadRig, KITS as RIG_KITS } from "./rig.js?v=7";
+import { rigKit } from "./squad-nets.js?v=14";
 import { KITS as TEAM_KITS } from "./figure.js";
 
 /* Pose presets for the slideshow moments; any field can still be overridden. */

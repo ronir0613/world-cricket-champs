@@ -19,7 +19,7 @@ const RIG = new URL("../assets/players/rig/", import.meta.url).href;
 const PROPS = new URL("../assets/props/", import.meta.url).href;
 const loader = new GLTFLoader();
 /* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
-const ASSET_V = "?v=4";
+const ASSET_V = "?v=6";
 
 export const KITS = {
   blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#14213d", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },
@@ -101,7 +101,8 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   }
   /* accessories: the cap, a hairstyle and a beard, each its own small mesh on the
      same skeleton, shown or hidden per player (setLook). A fielder wears his cap
-     by default; anything under a helmet, cap or hat keeps to the close crop. */
+     by default; anything under a helmet, cap or hat keeps to the close crop
+     (or stays bald). */
   const acc = {};
   for (const name of rig.manifest.accessories || []) {
     if (!byName[`${name}_LOD0`]) continue;
@@ -122,7 +123,7 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   const look = { cap: role === "fielder", hair: "crop", beard: null, hairColor: null, face: null };
   const headgear = () => role === "batter" || role === "keeper" || role === "umpire" || (role === "fielder" && look.cap);
   function showLook() {
-    const hair = headgear() || !acc[`hair_${look.hair}`] ? "hair_crop" : `hair_${look.hair}`;
+    const hair = look.hair === "bald" ? null : headgear() || !acc[`hair_${look.hair}`] ? "hair_crop" : `hair_${look.hair}`;
     const on = new Set([hair, look.beard ? `beard_${look.beard}` : null, role === "fielder" && look.cap ? "cap" : null]);
     for (const [name, meshes] of Object.entries(acc)) meshes.forEach((m, k) => { m.visible = on.has(name) && k === lodNow; });
   }
@@ -155,10 +156,34 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
      is laid on after each mixer step, however the mixer is driven */
   const headBone = bones.head || null;
   const headRest = headBone ? headBone.scale.clone() : null;
+  /* the mouth: the jaw bone (lower lip, chin, jaw line, beard) hinges open about
+     its own X axis. setMouth(0..1) holds it; setTalking(true) runs a speech
+     rhythm (syllables in phrases, short pauses) until switched off */
+  const jaw = bones.jaw || null;
+  const jawRest = jaw ? jaw.quaternion.clone() : null;
+  const JAW_OPEN = -0.21;                 /* radians at full open (about 12 degrees) */
+  const mouth = { held: 0, talking: false, t: Math.random() * 10, now: 0, seed: Math.random() * 6.283 };
+  const _qJaw = new THREE.Quaternion(), _xAxis = new THREE.Vector3(1, 0, 0);
+  function speech(t, s) {
+    const syll = Math.max(0, Math.sin(t * 25.1 + s)) ** 0.7;                         /* ~4 syllables a second */
+    const stress = 0.55 + 0.45 * Math.sin(t * 7.3 + s * 2.1);
+    const phrase = Math.sin(t * 1.9 + s * 0.7) + 0.6 * Math.sin(t * 0.83 + s);     /* pauses between phrases */
+    return syll * stress * THREE.MathUtils.smoothstep(phrase, -0.9, -0.4);
+  }
+  function poseJaw(dt) {
+    if (!jaw) return;
+    mouth.t += dt;
+    const want = mouth.talking ? speech(mouth.t, mouth.seed) : mouth.held;
+    /* the jaw eases towards its target, a little faster opening than closing */
+    const rate = want > mouth.now ? 28 : 16;
+    mouth.now += (want - mouth.now) * Math.min(1, dt * rate);
+    jaw.quaternion.copy(jawRest).multiply(_qJaw.setFromAxisAngle(_xAxis, JAW_OPEN * mouth.now));
+  }
   const step = mixer.update.bind(mixer);
   mixer.update = (dt) => {
     step(dt);
     if (headBone && look.face) headBone.scale.set(headRest.x * look.face.w, headRest.y * look.face.h, headRest.z * look.face.d);
+    poseJaw(dt);
     return mixer;
   };
   let current = null;
@@ -171,8 +196,14 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     action.reset();
     action.setLoop(looping ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
     action.clampWhenFinished = !looping;
-    if (current && current !== action && fade > 0) action.crossFadeFrom(current, fade, false);
-    else if (current && current !== action) current.stop();
+    const fadeFrom = current && current !== action && fade > 0 ? current : null;
+    /* only two clips ever count: the new one and the one it fades from. Any
+       other still running (a clamped one-shot, a fade cut short, a clip
+       another controller started on the same player) is stopped; before,
+       they kept their full weight and the pose became a blend of five clips
+       (the bowler stood off his feet, turned 70° away) */
+    for (const a of mixer._actions) if (a !== action && a !== fadeFrom && (a.isRunning() || a.enabled && a.getEffectiveWeight() > 0)) a.stop();
+    if (fadeFrom) action.crossFadeFrom(fadeFrom, fade, false);
     action.play();
     current = action;
     return action;
@@ -182,7 +213,8 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     get action() { return current; },
     setLod(i) { lodNow = i; lods.forEach((m, k) => { m.visible = k === i; }); showLook(); },
     setKit(k) { kitNow = k; applyPalette(); },
-    /* { hair: crop|quiff|swept|curly, beard: null|goatee|full, cap: bool (fielders), hairColor,
+    /* { hair: crop|buzz|quiff|swept|parted|curly|afro|hightop|long|bun|bald,
+         beard: null|goatee|full|moustache, cap: bool (fielders), hairColor,
          face: { w, h, d } head-shape scales near 1 } */
     setLook(next = {}) {
       const colour = look.hairColor;
@@ -195,6 +227,10 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
       }
     },
     get look() { return { ...look }; },
+    /* mouth open 0..1 (held until changed), or a running speech rhythm */
+    setMouth(open) { mouth.held = Math.max(0, Math.min(1, open)); },
+    setTalking(on) { mouth.talking = !!on; },
+    get talking() { return mouth.talking; },
     update(dt) { mixer.update(dt); }
   };
 }

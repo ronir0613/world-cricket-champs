@@ -282,10 +282,11 @@ export function createDirector({
   const on = {
     ballStart(p) {
       const s = snap(p);
+      /* his walk-in line, held back until he is out in the middle: the next
+         ball after he comes in, at either end */
       if (kohliIntro) {
-        const k = s.striker && !s.striker.out && KOHLI.test(s.striker.name);
-        if (k) { line(kohliIntro, "Kohli on strike for the first time", { ttl: 6, valid: onStrike(KOHLI) }); kohliIntro = null; }
-        else if (!atCrease(s, KOHLI)) kohliIntro = null;
+        if (atCrease(s, KOHLI)) { line(kohliIntro, "Kohli out in the middle", { ttl: 6, valid: () => !!(latest && atCrease(latest, KOHLI)) }); kohliIntro = null; }
+        else kohliIntro = null;
       }
       if (!innStats) innStats = newStats(s);
       ball = { said: null, shot: null, contact: false };
@@ -300,9 +301,12 @@ export function createDirector({
       }
     },
     firstStrike(p) {
+      /* the clip talks about Virat Kohli: it is his line only (it used to play
+         for every other batter instead, so it named Kohli with him nowhere) */
       const name = nameOf(p.batter ?? p.name);
-      if (KOHLI.test(name) || commentary.busy || usedCount("first-strike") >= (oversPer > 10 ? 2 : 1)) return;
-      if (chance(0.35)) line("first-strike", `first strike: ${name}`, { ttl: 4 });
+      if (!KOHLI.test(name) || commentary.busy || usedCount("first-strike") >= (oversPer > 10 ? 2 : 1)) return;
+      if (kohliIntro) return;                      /* his walk-in line is still to come */
+      if (chance(0.5)) line("first-strike", `first strike: ${name}`, { ttl: 4, valid: onStrike(KOHLI) });
     },
     contact(p) {
       if (!ball) ball = { said: null };
@@ -381,17 +385,23 @@ export function createDirector({
       else tryLengthy("lengthy-04-pressure", s, 0.45, "field changed");
     },
     bowlerSideChanged(p) { tryLengthy("lengthy-05-modern-t20", snap(p), 0.5, "bowler changed sides"); },
+    /* he is walking out to the middle: the held "here's Virat" line goes now */
+    batterWalkIn(p) {
+      if (!kohliIntro || !KOHLI.test(nameOf(p.batter ?? p.name))) return;
+      line(kohliIntro, "Kohli walking out", { ttl: 8 });
+      kohliIntro = null;
+    },
     batterIn(p) {
       const s = snap(p);
       if (innStats) innStats.partnershipFrom = { legal: s.legal, runs: s.runs };
       if (!KOHLI.test(nameOf(p.batter ?? p.name))) return;
       const chasing = p.chasing ?? (typeof p.innings === "number" ? p.innings >= 1 && s.chasing : s.chasing);
       const slug = chasing ? "kohli-in-chase" : "kohli-in-first";
-      /* "here's Virat Kohli" is said as he takes guard: at the non-striker's end
-         it waits until he first faces (the next ballStart with him on strike) */
-      const striker = s.striker && KOHLI.test(s.striker.name);
-      if (s.inn && s.striker && !striker) { kohliIntro = slug; return; }
-      line(slug, chasing ? "Kohli in to chase" : "Kohli in, first innings", { ttl: 15, valid: s.inn ? onStrike(KOHLI) : undefined });
+      /* "here's Virat Kohli" goes with him walking out: at the start of an
+         innings that is the walk-out itself; after a wicket it waits for the
+         next ball (the event fires while the fielders are still celebrating) */
+      if (p.afterWicket) { kohliIntro = slug; return; }
+      line(slug, chasing ? "Kohli in to chase" : "Kohli in, first innings", { ttl: 15, valid: s.inn ? () => !!(latest && atCrease(latest, KOHLI)) : undefined });
     },
     matchEnd(p) {
       const slug = endClip(p);

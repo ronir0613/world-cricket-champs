@@ -70,7 +70,7 @@ function pick(rng, weights) {
 /* how hard the batting side is going: 1 = normal */
 function aggression(match, inn, phase) {
   const fmt = match.format;
-  const ballsLeft = match.maxBalls - inn.legal;
+  const ballsLeft = (match.ballsIn ? match.ballsIn(inn) : match.maxBalls) - inn.legal;
   const inHand = match.wickets - inn.wkts;
   let a = 1;
   if (inn.target != null) {

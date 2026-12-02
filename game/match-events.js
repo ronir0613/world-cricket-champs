@@ -16,6 +16,7 @@
      overEnd         { over, runRate, requiredRate }
      inningsEnd      {}                 matchEnd { result }
      batterIn        { batter, chasing }
+     batterWalkIn    { batter }                      the new batter walking out to the middle after a wicket
      fieldChanged    { preset, legGap } bowlerSideChanged { side }
    ========================================================================== */
 export function createEvents() {
