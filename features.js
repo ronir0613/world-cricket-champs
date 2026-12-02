@@ -574,7 +574,7 @@ async function launchDrill(drillId, level, button) {
 let matchModule = null;
 async function launchMatch(level, button, favourite) {
   try {
-    matchModule = matchModule || await import("./game/practice-match.js?v=43");
+    matchModule = matchModule || await import("./game/practice-match.js?v=45");
     matchModule.startPracticeMatch({
       level,
       teamCode: favourite ? favourite.code : "IND",
@@ -599,7 +599,7 @@ window.startQuickMatch = async function startQuickMatch() {
   const picked = document.querySelector("#quickMatchPage input[name=qmDifficulty]:checked");
   try {
     if (typeof showLoading === "function") showLoading("Quick Match");
-    matchModule = matchModule || await import("./game/practice-match.js?v=43");
+    matchModule = matchModule || await import("./game/practice-match.js?v=45");
     matchModule.startPracticeMatch({
       mode: "quick",
       teamCode: user,
@@ -618,21 +618,51 @@ window.startQuickMatch = async function startQuickMatch() {
   }
 };
 /* ---------- CWC27: your fixture in the 3D match ---------- */
-window.startCwcMatch = async function startCwcMatch({ teamCode, oppCode, overs, startHour, knockout, label, difficulty, onComplete, onExit }) {
+window.startCwcMatch = async function startCwcMatch({ teamCode, oppCode, overs, startHour, knockout, label, difficulty, onComplete, onExit, cwc, resume }) {
   const picked = document.querySelector("#quickMatchPage input[name=qmDifficulty]:checked");
   const diff = QM_LEVELS[difficulty] ? difficulty : picked ? picked.value : "Medium";
   try {
     if (typeof showLoading === "function") showLoading("CWC27");
-    matchModule = matchModule || await import("./game/practice-match.js?v=43");
+    matchModule = matchModule || await import("./game/practice-match.js?v=45");
     matchModule.startPracticeMatch({
       mode: "quick", teamCode, oppCode, overs, format: "ODI", startHour, knockout, label, noRestart: true,
-      level: QM_LEVELS[diff] || "Domestic", difficulty: diff,
+      level: QM_LEVELS[diff] || "Domestic", difficulty: diff, cwc, resume,
       onComplete,
       onExit() { if (onExit) onExit(); }
     });
   } catch (error) {
     console.error(error);
     showToast("The match couldn't start on this device.");
+  }
+};
+/* ---------- A match left part-way: Continue from Home ---------- */
+const MATCH_SAVE_KEY = "world-cricket-champs-match-in-progress";
+function readMatchSave() {
+  try { const s = JSON.parse(localStorage.getItem(MATCH_SAVE_KEY) || "null"); return s && s.v === 1 && Array.isArray(s.log) ? s : null; } catch (_) { return null; }
+}
+window.matchInProgress = readMatchSave;
+window.discardSavedMatch = function discardSavedMatch() { try { localStorage.removeItem(MATCH_SAVE_KEY); } catch (_) { /* ignore */ } };
+if (typeof window.refreshHomeResume === "function") window.refreshHomeResume();
+window.resumeSavedMatch = async function resumeSavedMatch() {
+  const saved = readMatchSave();
+  if (!saved) return false;
+  const o = saved.options || {};
+  const home = () => { showPage(homeMenu, "Home | World Cricket Champs"); };
+  try {
+    if (o.cwc) {
+      if (typeof showLoading === "function") showLoading("CWC27");
+      const ok = window.CWC27 && await window.CWC27.resumeFixture(saved);
+      if (!ok) { showToast("That CWC27 match can't be continued any more."); window.discardSavedMatch(); home(); }
+      return !!ok;
+    }
+    if (typeof showLoading === "function") showLoading(o.mode === "quick" ? "Quick Match" : "Practice match");
+    matchModule = matchModule || await import("./game/practice-match.js?v=45");
+    matchModule.startPracticeMatch({ ...o, resume: saved, onExit: home });
+    return true;
+  } catch (error) {
+    console.error(error);
+    showToast("The match couldn't be continued on this device.");
+    return false;
   }
 };
 /* ---------- Player movement lab ---------- */

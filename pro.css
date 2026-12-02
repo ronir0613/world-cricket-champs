@@ -113,7 +113,7 @@ html[data-skin="pro"] :is(.eyebrow, .cwc-eyebrow, .hub-tile-kicker, .dashboard-c
    HOME HUB
    ========================================================================== */
 .pro-hub { display: none; }
-html[data-skin="pro"] .home-menu > :not(.pro-hub) { display: none !important; }
+html[data-skin="pro"] .home-menu > :not(.pro-hub):not(.home-resume) { display: none !important; }
 html[data-skin="pro"] .home { align-content: center; padding-top: 12px; padding-bottom: 48px; }
 html[data-skin="pro"] .home-menu { width: min(100%, 1480px); }
 html[data-skin="pro"] .pro-hub {

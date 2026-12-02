@@ -103,6 +103,11 @@ function check(frames) {
           if (off > tol) add("facing", q.who, f.t, f.phase, `face ${off.toFixed(0)}° off (${q.clip})`);
         }
       }
+      /* the bowler between balls and on his run-up: only his own clips (the
+         "standing at the crease facing the camera" glitch was a fielding or
+         cutscene clip still on him during the next ball) */
+      if (q.role === "bowler" && (f.phase === "setup" || f.phase === "runup") && !/^(field_idle|bowler_run|bowl_fast|bowl_spin)$/.test(q.clip || ""))
+        add("bowler", q.who, f.t, f.phase, `"${q.clip}" on him during the next ball`);
       /* ball watching once it is hit */
       if (f.phase === "field" && f.ball && (q.role === "fielder" || q.role === "keeper") && q.gaze != null) {
         const off = angleTo(q.gaze, { x: q.hx, z: q.hz }, f.ball);
