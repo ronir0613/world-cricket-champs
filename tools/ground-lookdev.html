@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ground lookdev</title>
+<style>
+  body { margin: 0; background: #111; color: #eee; font: 14px system-ui, sans-serif; }
+  .bar { display: flex; gap: 12px; padding: 8px 12px; align-items: center; flex-wrap: wrap; }
+  canvas { display: block; width: 100vw; height: calc(100vh - 44px); }
+</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }</script>
+</head>
+<body>
+<div class="bar">
+  <label>Ground <select id="venue"><option value="">WCC Arena</option></select></label>
+  <label>View <select id="view"><option>broadcast</option><option>overview</option><option>pavilion</option><option>square</option><option>game</option><option>sky</option></select></label>
+  <label>Hour <input id="hour" type="range" min="6" max="23" step="0.5" value="14"></label>
+</div>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from "three";
+import { buildWorld } from "../game/world.js?v=34";
+import { GROUNDS } from "../game/grounds.js?v=24";
+for (const id of Object.keys(GROUNDS)) document.querySelector("#venue").append(new Option(id, id));
+const canvas = document.querySelector("#c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 1600);
+const VIEWS = {
+  broadcast: [[0.6, 14, 62], [0, 2, -20], 30],
+  overview: [[120, 85, 125], [0, 0, 10], 55],
+  pavilion: [[40, 4, 10], [-90, 8, 10], 60],
+  square: [[0, 3, 10], [0, 12, 120], 70],
+  game: [[0.6, 9.5, 47], [0.1, 1.1, 12], 34],
+  sky: [[0, 12, 60], [0, 120, -900], 50]
+};
+let world = null;
+function build() {
+  if (world) world.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  world = buildWorld(renderer, { pixelRatio: 1, shadows: false, shadowSize: 1024, segments: 96 }, { venue: venue.value || undefined, title: "IND v AUS" });
+  world.setTimeOfDay(+hour.value);
+  draw();
+}
+function draw() {
+  let [p, l, fov] = VIEWS[view.value];
+  const g = GROUNDS[venue.value];
+  if (view.value === "overview" && g && g.still) p = [g.still[1] * 0.71, g.still[0] + 5, g.still[1] * 0.73];
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.fov = fov; camera.updateProjectionMatrix();
+  camera.position.set(...p); camera.lookAt(...l);
+  world.update(1, 0.016);
+  renderer.render(world.scene, camera);
+}
+const venue = document.querySelector("#venue"), view = document.querySelector("#view"), hour = document.querySelector("#hour");
+const q = new URLSearchParams(location.search);
+if (q.get("venue")) venue.value = q.get("venue");
+if (q.get("view")) view.value = q.get("view");
+if (q.get("hour")) hour.value = q.get("hour");
+venue.onchange = build; view.onchange = draw; hour.oninput = () => { world.setTimeOfDay(+hour.value); draw(); };
+window.lookdev = { set(v, vw, hr) { if (v != null) venue.value = v; if (vw) view.value = vw; if (hr != null) hour.value = hr; build(); } };
+build();
+</script>
+</body>
+</html>

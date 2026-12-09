@@ -569,7 +569,7 @@
     window.startCwcMatch({
       teamCode: seasonMod.toSquad(selectedTeam.code), oppCode: seasonMod.toSquad(opp), overs, startHour: f.start, difficulty: chosenLevel(),
       knockout: f.stage === "Semi-Finals" || f.stage === "Final", label: `CWC27 · Match ${f.no} · ${f.group || f.stage}`,
-      cwc: { no: f.no },
+      cwc: { no: f.no }, venue: f.venue,
       onComplete(match) { s.record(f.no, match, overs); },
       onExit() { renderRoute(); }
     }).finally(() => { button.disabled = false; });

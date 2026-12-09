@@ -1,21 +1,23 @@
 /* ==========================================================================
-   A look at the game's own stadium for the Venue guide: a still for the
+   A look at the game's grounds for the Venue guide: a still for each
    venue card, and a live view that slowly circles the ground and can be
-   dragged to look around.
+   dragged to look around. venue: a CWC27 ground id (grounds.js), or none
+   for the WCC Arena.
    ========================================================================== */
 import * as THREE from "three";
-import { buildWorld } from "./world.js?v=18";
+import { buildWorld } from "./world.js?v=34";
+import { GROUNDS } from "./grounds.js?v=24";
 
 const QUALITY = { pixelRatio: 1, shadows: false, shadowSize: 1024, segments: 64 };
 const CENTRE = new THREE.Vector3(0, 6, 10);
 
-function makeView(width, height) {
+function makeView(width, height, venue) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(width, height, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  const world = buildWorld(renderer, QUALITY);
+  const world = buildWorld(renderer, QUALITY, venue ? { venue, title: "CWC27" } : {});
   const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 1500);
   return { renderer, world, camera };
 }
@@ -26,39 +28,108 @@ function place(camera, angle, height, distance) {
   camera.lookAt(CENTRE);
 }
 
-function dispose(view) {
-  view.world.scene.traverse((obj) => {
+function disposeWorld(world) {
+  world.scene.traverse((obj) => {
     if (obj.geometry) obj.geometry.dispose();
     const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
     for (const m of mats) { for (const key of ["map", "emissiveMap"]) if (m[key]) m[key].dispose(); m.dispose(); }
   });
+}
+function dispose(view) {
+  disposeWorld(view.world);
   view.renderer.dispose();
   view.renderer.forceContextLoss();
 }
 
-let stillPromise = null;
-/* A JPEG of the ground from high in the corner of the stand. */
-export function stadiumStill() {
-  if (!stillPromise) stillPromise = new Promise((resolve) => {
-    const view = makeView(960, 540);
-    place(view.camera, 2.5, 22, 74);
-    view.world.update(3, 0);
-    view.renderer.render(view.world.scene, view.camera);
-    const url = view.renderer.domElement.toDataURL("image/jpeg", 0.86);
-    dispose(view);
-    resolve(url);
-  });
-  return stillPromise;
+/* One renderer for all the stills: its shaders compile once and are reused
+   from ground to ground. Let go a little after the last still is made. */
+let stillRenderer = null, stillIdle = 0, pending = 0;
+function stillView(venue) {
+  clearTimeout(stillIdle);
+  if (!stillRenderer) {
+    stillRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    stillRenderer.setPixelRatio(1);
+    stillRenderer.setSize(720, 405, false);
+    stillRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    stillRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  }
+  const world = buildWorld(stillRenderer, QUALITY, venue ? { venue, title: "CWC27" } : {});
+  return { renderer: stillRenderer, world, camera: new THREE.PerspectiveCamera(42, 720 / 405, 0.5, 1500) };
+}
+function releaseStillRenderer() {
+  clearTimeout(stillIdle);
+  stillIdle = setTimeout(() => {
+    if (pending || !stillRenderer) return;
+    stillRenderer.dispose();
+    stillRenderer.forceContextLoss();
+    stillRenderer = null;
+  }, 4000);
+}
+
+/* A JPEG of the ground from high in the corner of the stand. Stills are
+   made one at a time (each needs its own ground built) and kept. */
+const stills = new Map();
+let queue = Promise.resolve();
+/* kept between visits (small JPEGs, about 60 KB each); a new version
+   prefix when the grounds change, and older ones are cleared */
+const STILL_PREFIX = "wcc-ground-still-v12-";
+const STILL_KEY = (venue) => STILL_PREFIX + (venue || "arena");
+/* never let the stills crowd out the game's saves: a fixed share of storage */
+const STILL_BUDGET = 2000000;
+function storedStills() {
+  let n = 0;
+  for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key.startsWith(STILL_PREFIX)) n += localStorage.getItem(key).length; }
+  return n;
+}
+let swept = false;
+function sweepOldStills() {
+  if (swept) return;
+  swept = true;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith("wcc-ground-still-") && !key.startsWith(STILL_PREFIX)) localStorage.removeItem(key);
+    }
+  } catch (_) { /* storage blocked */ }
+}
+export function stadiumStill(venue = "") {
+  if (!stills.has(venue)) {
+    /* kept between visits, so the guide opens instantly next time */
+    sweepOldStills();
+    let kept = null;
+    try { kept = localStorage.getItem(STILL_KEY(venue)); } catch (_) { /* storage blocked */ }
+    if (kept) { stills.set(venue, Promise.resolve(kept)); return stills.get(venue); }
+    pending++;
+    const job = queue.then(() => new Promise((resolve) => {
+      /* let the page paint between grounds */
+      setTimeout(() => {
+        const view = stillView(venue);
+        /* high outside the ground; a giant bowl sets its own height to see over its roof */
+        const [h, d] = (GROUNDS[venue] && GROUNDS[venue].still) || [82, 165];
+        place(view.camera, 1.2, h, d);
+        view.world.update(3, 0);
+        view.renderer.render(view.world.scene, view.camera);
+        const url = view.renderer.domElement.toDataURL("image/jpeg", 0.72);
+        disposeWorld(view.world);
+        if (!--pending) releaseStillRenderer();
+        try { if (storedStills() + url.length < STILL_BUDGET) localStorage.setItem(STILL_KEY(venue), url); } catch (_) { /* full or blocked: fine */ }
+        resolve(url);
+      }, 30);
+    }));
+    queue = job.catch(() => {});
+    stills.set(venue, job);
+  }
+  return stills.get(venue);
 }
 
 /* Live view inside `host`. Returns { destroy }. */
-export function mountStadiumView(host) {
+export function mountStadiumView(host, venue, name = "the WCC Arena") {
   const rect = host.getBoundingClientRect();
-  const view = makeView(Math.max(320, rect.width), Math.max(200, rect.height));
+  const view = makeView(Math.max(320, rect.width), Math.max(200, rect.height), venue);
   const canvas = view.renderer.domElement;
   canvas.className = "venue-3d-canvas";
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", "3D view of the WCC Arena. Drag to look around.");
+  canvas.setAttribute("aria-label", `3D view of ${name}. Drag to look around.`);
   host.appendChild(canvas);
 
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;

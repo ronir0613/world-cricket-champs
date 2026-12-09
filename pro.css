@@ -523,3 +523,6 @@ html[data-skin="pro"] .theme-choice { display: none; }
   html[data-skin="pro"] .pro-logo span { font-size: .625rem; }
   html[data-skin="pro"] .pro-logo b { font-size: 1rem; }
 }
+
+/* the venue page caption sits on the 3D ground: keep its country line light */
+html[data-skin="pro"] .venue-hero-copy .venue-country { color: #dbe3ef; }
