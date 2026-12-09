@@ -933,6 +933,14 @@ HAIR_STYLES = {
     "long": lambda co, n, b: 0.0025 if b else 0.004 + _rise(co) * (0.012 + 0.010 * smooth(co.z, 1.69, 1.78)),
     # a bun: pulled back flat, tied on the back of the crown (_HAIR_EXTRA)
     "bun": lambda co, n, b: 0.0025 if b else 0.0050 + 0.004 * _rise(co),
+    # shoulder length: full on top with a side parting, falling past the jaw on both
+    # sides of the face and down the back (_HAIR_EXTRA). Story cast only, never a player
+    "shoulder": lambda co, n, b: 0.003 if b else 0.005 + _rise(co) * (0.010 + 0.012 * smooth(co.z, 1.70, 1.79)
+                                                                       + 0.006 * smooth(co.x, -0.02, 0.05)),
+    # a bob: full and rounded, cut level with the jaw all round (_HAIR_EXTRA). Story cast only
+    "bob": lambda co, n, b: 0.003 if b else 0.006 + _rise(co) * (0.016 + 0.010 * smooth(co.z, 1.70, 1.79)),
+    # long fall: sleek with a centre parting, down past the shoulders (_HAIR_EXTRA). Story cast only
+    "longfall": lambda co, n, b: 0.003 if b else 0.004 + _rise(co) * (0.008 + 0.008 * smooth(co.z, 1.71, 1.79)),
 }
 # which of the head's hair faces a style covers (default: all of them)
 HAIR_KEEP = {"buzz": lambda c: c.z > hairline(c) + 0.006 + 0.016 * smooth(abs(c.x), 0.015, 0.05) * smooth(-c.y, -0.02, 0.05)}
@@ -940,6 +948,16 @@ HAIR_KEEP = {"buzz": lambda c: c.z > hairline(c) + 0.006 + 0.016 * smooth(abs(c.
 _HAIR_EXTRA = {
     "long": [((0, 0.040, 1.668), (0.087, 0.074, 0.104))],
     "bun": [((0, 0.103, 1.742), (0.029, 0.026, 0.027))],
+    # the back fall, then a curtain each side over the ear, down past the jaw
+    "shoulder": [((0, 0.030, 1.650), (0.097, 0.078, 0.122)),
+                 ((0.074, -0.006, 1.622), (0.024, 0.046, 0.118)),
+                 ((-0.074, -0.006, 1.622), (0.024, 0.046, 0.118))],
+    "bob": [((0, 0.030, 1.668), (0.100, 0.082, 0.100)),
+            ((0.076, -0.004, 1.668), (0.025, 0.062, 0.102)),
+            ((-0.076, -0.004, 1.668), (0.025, 0.062, 0.102))],
+    "longfall": [((0, 0.036, 1.600), (0.094, 0.074, 0.168)),
+                 ((0.073, -0.004, 1.590), (0.022, 0.046, 0.158)),
+                 ((-0.073, -0.004, 1.590), (0.022, 0.046, 0.158))],
 }
 
 

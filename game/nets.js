@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js?v=9";
 import { pickShot, shotSuit } from "./shots.js?v=1";
-import { buildWorld, buildBall } from "./world.js?v=34";
+import { buildWorld, buildBall } from "./world.js?v=36";
 import { createBatter } from "./batter.js?v=12";
 import { createBowler } from "./bowler.js?v=7";
 import { createSquadBatter, createSquadBowler } from "./squad-nets.js?v=15";

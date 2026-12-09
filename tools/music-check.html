@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Story Mode music check</title>
+<style>
+  :root { color-scheme: dark; --ink: #eef1f6; --muted: #a8b0bf; --line: rgba(255,255,255,.14); --accent: #7fe0b0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px max(16px, 5vw) 64px; color: var(--ink); background: #0b1220; font: 16px/1.5 "Barlow", system-ui, sans-serif; }
+  h1 { margin: 0; font: 800 2rem/1.1 "Barlow Condensed", sans-serif; text-transform: uppercase; }
+  .lede { max-width: 62ch; margin: 8px 0 24px; color: var(--muted); }
+  .mood { margin: 0 0 16px; padding: 16px 20px; border: 1px solid var(--line); background: #101a2e; }
+  .mood h2 { margin: 0; font: 800 1.25rem/1.2 "Barlow Condensed", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+  .mood > p { margin: 2px 0 12px; color: var(--muted); font-size: .9375rem; }
+  .track { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .track label { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }
+  .track input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .track audio { width: 100%; }
+  .facts { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: .875rem; }
+  .facts b { color: var(--ink); font-weight: 600; }
+  .warn { color: #ffb37a; }
+  .none { margin: 0; color: var(--muted); }
+  .out { margin-top: 24px; }
+  .out h2 { margin: 0 0 8px; font: 800 1.25rem "Barlow Condensed", sans-serif; text-transform: uppercase; }
+  textarea { width: 100%; min-height: 220px; padding: 12px; border: 1px solid var(--line); color: var(--ink); background: #070c18; font: 14px/1.4 ui-monospace, monospace; }
+  button { min-height: 44px; margin-top: 8px; padding: 0 16px; border: 0; color: #0f1c33; background: var(--accent); font: 700 1rem "Barlow", sans-serif; cursor: pointer; }
+  button:focus-visible, input:focus-visible, audio:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1>Story Mode music check</h1>
+<p class="lede">Listen to each candidate and pick one per mood. Loudness and the loop seam are measured for you; the level is set so every mood plays at the same loudness. Copy the result back to Claude, or into assets/story-music/tracks.json.</p>
+<main id="moods"></main>
+<section class="out">
+  <h2>Your picks</h2>
+  <textarea id="result" readonly aria-label="Picks as JSON"></textarea>
+  <button type="button" id="copy">Copy picks</button>
+</section>
+<script type="module">
+const USES = {
+  home: "The Story Mode hub.", warm: "Family and friends: the kitchen, the bakery, the boundary.",
+  drive: "Training, hope, getting the call.", tension: "The agent and the podcast.",
+  low: "Twelfth man, and why Mum stopped.", triumph: "Wins and the England ending.", bignight: "Roses night at Headingley."
+};
+const TARGET_DB = -20;          /* every mood's average loudness */
+const base = "../assets/story-music/";
+const m = await (await fetch(base + "tracks.json", { cache: "no-store" })).json();
+const picks = { ...m.moods };
+const measured = {};
+const ctx = new AudioContext();
+
+async function measure(id) {
+  if (measured[id]) return measured[id];
+  const t = m.tracks[id];
+  const res = await fetch(base + t.file);
+  if (!res.ok) return (measured[id] = { missing: true });
+  const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+  const ch = buf.getChannelData(0);
+  const rms = (from, to) => { let s = 0; for (let i = from; i < to; i++) s += ch[i] * ch[i]; return Math.sqrt(s / Math.max(1, to - from)); };
+  const db = (x) => 20 * Math.log10(Math.max(1e-6, x));
+  let total = 0; for (let i = 0; i < ch.length; i += 8) total += ch[i] * ch[i];
+  const loud = db(Math.sqrt(total / (ch.length / 8)));
+  const w = Math.round(buf.sampleRate * 0.15);
+  const seam = Math.abs(db(rms(ch.length - w, ch.length)) - db(rms(0, w)));
+  const gain = Math.min(1, Math.pow(10, (TARGET_DB - loud) / 20));
+  return (measured[id] = { seconds: buf.duration, loud, seam, gain: Math.round(gain * 100) / 100 });
+}
+
+function render() {
+  const host = document.querySelector("#moods");
+  host.innerHTML = Object.keys(USES).map((mood) => {
+    const list = (m.candidates && m.candidates[mood]) || [];
+    return `<section class="mood" aria-labelledby="h-${mood}">
+      <h2 id="h-${mood}">${mood}</h2><p>${USES[mood]}</p>
+      ${list.length ? list.map((id) => {
+        const t = m.tracks[id];
+        return `<div class="track" data-id="${id}">
+          <label><input type="radio" name="${mood}" value="${id}" ${picks[mood] === id ? "checked" : ""}> ${t.title}</label>
+          <audio controls preload="none" src="${base + t.file}"></audio>
+          <p class="facts" data-facts>Measuring…</p>
+        </div>`;
+      }).join("") : `<p class="none">No candidates yet.</p>`}
+    </section>`;
+  }).join("");
+  host.addEventListener("change", (e) => { if (e.target.name) { picks[e.target.name] = e.target.value; output(); } });
+  for (const el of host.querySelectorAll(".track")) {
+    measure(el.dataset.id).then((r) => {
+      const f = el.querySelector("[data-facts]");
+      if (r.missing) { f.innerHTML = `<span class="warn">Not downloaded yet.</span> ${m.tracks[el.dataset.id].artist}, ${m.tracks[el.dataset.id].licence}.`; return; }
+      const mins = `${Math.floor(r.seconds / 60)}:${String(Math.round(r.seconds % 60)).padStart(2, "0")}`;
+      f.innerHTML = `${m.tracks[el.dataset.id].artist} · ${m.tracks[el.dataset.id].licence} · <b>${mins}</b> · loudness <b>${r.loud.toFixed(1)} dB</b> · level set to <b>${r.gain}</b> · loop seam <b class="${r.seam > 6 ? "warn" : ""}">${r.seam.toFixed(1)} dB${r.seam > 6 ? ", may jump when it loops" : ", smooth"}</b>`;
+      output();
+    }).catch(() => { el.querySelector("[data-facts]").textContent = "Couldn't read this file."; });
+  }
+  output();
+}
+function output() {
+  const gains = Object.fromEntries(Object.values(picks).filter(Boolean).map((id) => [id, measured[id] && measured[id].gain]));
+  document.querySelector("#result").value = JSON.stringify({ moods: picks, gains }, null, 2);
+}
+document.querySelector("#copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(document.querySelector("#result").value); document.querySelector("#copy").textContent = "Copied"; }
+  catch (_) { document.querySelector("#result").select(); }
+});
+render();
+</script>
+</body>
+</html>

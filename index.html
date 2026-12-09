@@ -22,7 +22,8 @@
   <link rel="stylesheet" href="shell.css?v=2">
   <!-- Pro look (default). Remove this line to drop it; Settings > Display > Style switches styles. -->
   <link rel="stylesheet" href="pro.css?v=8">
-  <link rel="stylesheet" href="game/game.css?v=22">
+  <link rel="stylesheet" href="game/game.css?v=23">
+  <link rel="stylesheet" href="story.css?v=3">
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }</script>
 </head>
 <body>
@@ -520,6 +521,183 @@
       </footer>
     </section>
 
+    <section id="storyCreatePage" class="career-flow-page story-page" aria-labelledby="storyCreateTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-story-back="modes"><span class="btn-back-icon" aria-hidden="true"></span>Career</button>
+        <div>
+          <p class="eyebrow">Story Mode · Chapter 1</p>
+          <h1 id="storyCreateTitle">Jake Marlow</h1>
+        </div>
+      </header>
+      <div class="create-layout">
+        <form id="storyCreateForm" class="create-form" novalidate>
+          <p class="story-intro">19, from Accrington. Plays for Accrington Cricket Club in the Lancashire League. Choose how he plays.</p>
+          <fieldset class="choice-group">
+            <legend>Role</legend>
+            <div class="choice-grid choice-grid-4">
+              <label class="choice-tile"><input type="radio" name="storyRole" value="Batter" checked><span class="choice-title">Batter</span><span class="choice-copy">Bats at 3</span></label>
+              <label class="choice-tile"><input type="radio" name="storyRole" value="Bowler"><span class="choice-title">Bowler</span><span class="choice-copy">Takes wickets</span></label>
+              <label class="choice-tile"><input type="radio" name="storyRole" value="All-rounder"><span class="choice-title">All-rounder</span><span class="choice-copy">Bats and bowls</span></label>
+              <label class="choice-tile"><input type="radio" name="storyRole" value="Wicketkeeper"><span class="choice-title">Wicketkeeper</span><span class="choice-copy">Gloves and runs</span></label>
+            </div>
+          </fieldset>
+          <div class="create-row">
+            <fieldset class="choice-group">
+              <legend>Batting hand</legend>
+              <div class="segmented">
+                <label><input type="radio" name="storyHand" value="Right-hand bat" checked><span>Right</span></label>
+                <label><input type="radio" name="storyHand" value="Left-hand bat"><span>Left</span></label>
+              </div>
+            </fieldset>
+            <label class="settings-field" for="storyNumber">Shirt number
+              <input id="storyNumber" name="storyNumber" type="number" inputmode="numeric" min="1" max="99" value="27">
+            </label>
+          </div>
+          <p id="storyNumberError" class="field-error" role="alert" hidden>Pick a number from 1 to 99.</p>
+          <label class="settings-field" for="storyBowling">Bowling style
+            <select id="storyBowling" name="storyBowling">
+              <option>Doesn't bowl</option>
+              <option>Right-arm fast</option>
+              <option>Right-arm medium</option>
+              <option>Right-arm off spin</option>
+              <option>Right-arm leg spin</option>
+              <option>Left-arm fast</option>
+              <option>Left-arm orthodox spin</option>
+            </select>
+          </label>
+          <button class="cwc-primary" type="submit">Start the story <span aria-hidden="true">→</span></button>
+        </form>
+        <aside class="player-card" aria-label="Jake Marlow's card">
+          <div class="player-card-top">
+            <span class="player-card-flag" aria-hidden="true"><img src="assets/flags/ENG.svg" alt=""></span>
+            <span class="player-card-ovr"><strong data-story="createOvr">62</strong><span>Overall</span></span>
+          </div>
+          <span class="player-card-number" data-story="createNumber" aria-hidden="true">27</span>
+          <div class="player-card-identity">
+            <span class="player-card-country">Accrington · Lancashire</span>
+            <span class="player-card-name">Jake Marlow</span>
+            <span class="player-card-role" data-story="createRole">Batter · Right-hand bat</span>
+          </div>
+          <dl class="player-skills" data-story="createSkills"></dl>
+        </aside>
+      </div>
+    </section>
+    <section id="storyHubPage" class="career-flow-page story-page" aria-labelledby="storyHubTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-story-back="modes"><span class="btn-back-icon" aria-hidden="true"></span>Career</button>
+        <div>
+          <p class="eyebrow" data-story="hubEyebrow">Story Mode · Chapter 1</p>
+          <h1 id="storyHubTitle">Accrington to Old Trafford</h1>
+        </div>
+      </header>
+      <div class="story-hub">
+        <section class="player-card player-card-hub" aria-label="Jake Marlow">
+          <div class="player-card-top">
+            <span class="player-card-flag" aria-hidden="true"><img src="assets/flags/ENG.svg" alt=""></span>
+            <span class="player-card-ovr"><strong data-story="hubOvr">62</strong><span>Overall</span></span>
+          </div>
+          <span class="player-card-number" data-story="hubNumber" aria-hidden="true">27</span>
+          <div class="player-card-identity">
+            <span class="player-card-country" data-story="hubClub">Accrington · Lancashire</span>
+            <span class="player-card-name">Jake Marlow</span>
+            <span class="player-card-role" data-story="hubRole">Batter</span>
+          </div>
+          <dl class="player-skills" data-story="hubSkills"></dl>
+        </section>
+        <section class="hub-tile story-next" aria-labelledby="storyNextTitle">
+          <span class="hub-tile-kicker" data-story="nextKicker">Up next</span>
+          <h2 id="storyNextTitle" data-story="nextTitle">Cup final night</h2>
+          <p class="hub-tile-meta" data-story="nextMeta"></p>
+          <ul class="story-goals" data-story="nextGoals" hidden></ul>
+          <button class="cwc-primary story-go" type="button" data-story="go">Play scene <span aria-hidden="true">→</span></button>
+        </section>
+        <section class="hub-tile story-road" aria-labelledby="storyRoadTitle">
+          <span class="hub-tile-kicker">Chapter 1</span>
+          <h2 id="storyRoadTitle">Your journey</h2>
+          <ol class="road-steps" data-story="road"></ol>
+        </section>
+        <section class="hub-tile story-standing" aria-labelledby="storyStandingTitle">
+          <span class="hub-tile-kicker">Standing</span>
+          <h2 id="storyStandingTitle" class="sr-only">Followers and personality</h2>
+          <div class="story-followers"><strong data-story="followers">640</strong><span>Followers</span></div>
+          <div class="story-trait">
+            <span class="story-trait-label">Personality: <b data-story="trait">Balanced</b></span>
+            <div class="story-trait-bar" data-story="traitBar" role="img" aria-label="Personality"></div>
+          </div>
+        </section>
+        <section class="hub-tile story-people" aria-labelledby="storyPeopleTitle">
+          <span class="hub-tile-kicker">Relationships</span>
+          <h2 id="storyPeopleTitle" class="sr-only">Relationships</h2>
+          <dl class="story-rel" data-story="rel"></dl>
+        </section>
+        <div class="story-links" aria-label="Story pages">
+          <button class="hub-link" type="button" data-story-open="phone">
+            <span class="hub-link-name">Phone</span>
+            <span class="hub-link-copy">Messages, feed and mail.</span>
+            <span class="hub-link-badge" data-story="phoneBadge" hidden>0 new</span>
+          </button>
+          <button class="hub-link" type="button" data-story-open="training">
+            <span class="hub-link-name">Training</span>
+            <span class="hub-link-copy" data-story="trainCopy">Build your skills.</span>
+          </button>
+          <button class="hub-link" type="button" data-story-open="results">
+            <span class="hub-link-name">Results</span>
+            <span class="hub-link-copy">Matches and objectives.</span>
+          </button>
+        </div>
+      </div>
+      <footer class="hub-footer">
+        <span>Saved on this device.</span>
+        <button class="btn-back" type="button" data-story="restart">Restart the story</button>
+      </footer>
+      <details class="story-credits" data-story="credits" hidden>
+        <summary>Music credits</summary>
+        <ul data-story="creditList"></ul>
+      </details>
+    </section>
+    <section id="storyPhonePage" class="career-flow-page career-subpage story-page" aria-labelledby="storyPhoneTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-story-back="hub"><span class="btn-back-icon" aria-hidden="true"></span>Story</button>
+        <div>
+          <p class="eyebrow">Story Mode</p>
+          <h1 id="storyPhoneTitle">Phone</h1>
+        </div>
+      </header>
+      <div class="story-phone">
+        <div class="segmented story-phone-tabs" role="tablist" aria-label="Phone apps">
+          <button type="button" role="tab" data-phone-tab="messages" aria-selected="true">Messages</button>
+          <button type="button" role="tab" data-phone-tab="feed" aria-selected="false">Feed</button>
+          <button type="button" role="tab" data-phone-tab="mail" aria-selected="false">Mail</button>
+        </div>
+        <ol class="story-phone-list" data-story="phoneList" role="tabpanel" aria-live="polite"></ol>
+        <button class="cwc-primary" type="button" data-story="phoneDone" hidden>Continue the story <span aria-hidden="true">→</span></button>
+      </div>
+    </section>
+    <section id="storyTrainingPage" class="career-flow-page career-subpage story-page" aria-labelledby="storyTrainingTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-story-back="hub"><span class="btn-back-icon" aria-hidden="true"></span>Story</button>
+        <div>
+          <p class="eyebrow">Story Mode</p>
+          <h1 id="storyTrainingTitle">Training</h1>
+        </div>
+      </header>
+      <div class="story-training">
+        <p class="story-note" data-story="trainNote"></p>
+        <p class="story-points"><strong data-story="points">0</strong> training points</p>
+        <ul class="story-skill-list" data-story="trainList"></ul>
+        <button class="cwc-primary" type="button" data-story="trainDone" hidden>Continue the story <span aria-hidden="true">→</span></button>
+      </div>
+    </section>
+    <section id="storyResultsPage" class="career-flow-page career-subpage story-page" aria-labelledby="storyResultsTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-story-back="hub"><span class="btn-back-icon" aria-hidden="true"></span>Story</button>
+        <div>
+          <p class="eyebrow">Story Mode</p>
+          <h1 id="storyResultsTitle">Results</h1>
+        </div>
+      </header>
+      <ol class="story-results" data-story="results"></ol>
+    </section>
     <section id="careerSchedulePage" class="career-flow-page career-subpage" aria-labelledby="careerScheduleTitle" hidden>
       <header class="page-header">
         <button class="btn-back" type="button" data-back-to-hub><span class="btn-back-icon" aria-hidden="true"></span>Hub</button>
@@ -1420,6 +1598,7 @@
       musicVolume = Math.max(0, Math.min(1, Number(musicVolumeInput.value) / 100));
       musicVolumeValue.textContent = `${Math.round(musicVolume * 100)}%`;
       try { localStorage.setItem(musicVolumeStorageKey, String(musicVolume)); } catch (_) { /* Storage may be unavailable. */ }
+      announceMusic();
       if (!crossfadeStarted) {
         activeMusic.volume = musicVolume;
         standbyMusic.volume = 0;
@@ -1448,6 +1627,8 @@
       musicEnabled = enabled;
       try { localStorage.setItem(musicEnabledStorageKey, String(enabled)); } catch (_) { /* Storage may be unavailable. */ }
       syncMusicControls();
+      announceMusic();
+      if (enabled && musicHeld) return;
       if (enabled) {
         try { activeMusic.volume = musicVolume; await activeMusic.play(); }
         catch (_) {
@@ -1515,8 +1696,19 @@
       });
     });
 
-    /* Gameplay silences the menu music; it comes back when you leave. */
-    window.addEventListener("wcc:game-start", () => {
+    /* Gameplay silences the menu music; it comes back when you leave.
+       Story Mode holds it too (its own music plays on the story pages). */
+    let musicHeld = false;
+    const announceMusic = () => window.dispatchEvent(new CustomEvent("wcc:music-settings", { detail: { enabled: musicEnabled, volume: musicVolume } }));
+    window.wccMusicSettings = () => ({ enabled: musicEnabled, volume: musicVolume });
+    window.addEventListener("wcc:music-hold", () => { musicHeld = true; fadeMenuMusic(); });
+    window.addEventListener("wcc:music-release", async () => {
+      musicHeld = false;
+      if (!musicEnabled || document.documentElement.classList.contains("game-on")) return;
+      try { activeMusic.volume = musicVolume; await activeMusic.play(); } catch (_) { /* The browser may block audio. */ }
+    });
+    window.addEventListener("wcc:game-start", () => fadeMenuMusic());
+    function fadeMenuMusic() {
       [music, nextMusic].forEach((player) => {
         if (player.paused) return;
         const from = player.volume;
@@ -1527,9 +1719,9 @@
           if (k >= 1) { clearInterval(timer); player.pause(); }
         }, 40);
       });
-    });
+    }
     window.addEventListener("wcc:game-end", async () => {
-      if (!musicEnabled) return;
+      if (!musicEnabled || musicHeld) return;
       try { activeMusic.volume = musicVolume; await activeMusic.play(); } catch (_) { /* The browser may block audio. */ }
     });
 
@@ -1627,8 +1819,8 @@
       const cwcTeam = window.CWC27 && window.CWC27.savedTeam();
       document.querySelector("#homeCwcFlag").innerHTML = cwcTeam ? flagImg(cwcTeam.flag) : "";
       document.querySelector("#homeCwcResumeText").textContent = cwcTeam ? `Continue as ${cwcTeam.name}` : "Pick your team";
-      const career = readCareer();
-      document.querySelector("#homeCareerMeta").textContent = career ? `Story Mode · ${career.country.teamName}` : "Story Mode";
+      const storyNow = window.StoryMode && window.StoryMode.summary();
+      document.querySelector("#homeCareerMeta").textContent = storyNow ? `Story Mode · ${storyNow.title}` : "Story Mode";
       refreshResume();
     }
     /* a match left part-way: Continue or Discard */
@@ -1705,6 +1897,7 @@
     });
 
     storyModeButton.addEventListener("click", () => {
+      if (window.StoryMode) { window.StoryMode.open(); return; }
       if (readCareer()) openHub();
       else openCountryPicker();
     });
@@ -2202,10 +2395,11 @@
     });
 
   </script>
-  <script src="features.js?v=68"></script>
-  <script src="shell.js?v=7"></script>
+  <script src="features.js?v=70"></script>
+  <script type="module" src="story-ui.js?v=5"></script>
+  <script src="shell.js?v=8"></script>
   <script src="presentation.js?v=2"></script>
   <!-- Pro layout behaviour. Remove together with pro.css to drop Pro. -->
-  <script src="pro.js?v=3"></script>
+  <script src="pro.js?v=4"></script>
 </body>
 </html>

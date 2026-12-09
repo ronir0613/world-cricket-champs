@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { PITCH } from "./ball.js?v=9";
-import { GROUNDS, buildGround } from "./grounds.js?v=24";
+import { GROUNDS, buildGround } from "./grounds.js?v=25";
 
 function canvasTexture(width, height, draw, repeat) {
   const canvas = document.createElement("canvas");
@@ -963,7 +963,9 @@ export function buildWorld(renderer, quality, labels = {}) {
       const fills = ["#12357a", "#15945e", "#0f1c33", "#e6e9ef"];
       for (let i = 0; i < 16; i++) { ctx.fillStyle = fills[i % fills.length]; ctx.fillRect((i * w) / 16, 0, w / 16, h); }
       ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.font = "bold 30px Arial"; ctx.textBaseline = "middle";
-      for (let i = 0; i < 16; i++) if (i % 4 !== 3) ctx.fillText("WORLD CRICKET CHAMPS", (i * w) / 16 + 4, h / 2, w / 16 - 8);
+      /* labels.boards: a ground's own sponsors (Story Mode's invented brands), else the game's name */
+      const ads = Array.isArray(labels.boards) && labels.boards.length ? labels.boards.map((t) => String(t).toUpperCase()) : null;
+      for (let i = 0; i < 16; i++) if (ads || i % 4 !== 3) ctx.fillText(ads ? ads[i % ads.length] : "WORLD CRICKET CHAMPS", (i * w) / 16 + 4, h / 2, w / 16 - 8);
     }, [-4, 1]), side: THREE.BackSide, roughness: 0.7 }));
   boards.position.y = 0.45;
   scene.add(boards);

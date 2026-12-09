@@ -19,7 +19,7 @@ const RIG = new URL("../assets/players/rig/", import.meta.url).href;
 const PROPS = new URL("../assets/props/", import.meta.url).href;
 const loader = new GLTFLoader();
 /* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
-const ASSET_V = "?v=6";
+const ASSET_V = "?v=8";
 
 export const KITS = {
   blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#14213d", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },
@@ -213,7 +213,7 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     get action() { return current; },
     setLod(i) { lodNow = i; lods.forEach((m, k) => { m.visible = k === i; }); showLook(); },
     setKit(k) { kitNow = k; applyPalette(); },
-    /* { hair: crop|buzz|quiff|swept|parted|curly|afro|hightop|long|bun|bald,
+    /* { hair: crop|buzz|quiff|swept|parted|curly|afro|hightop|long|bun|shoulder|bob|longfall (story cast)|bald,
          beard: null|goatee|full|moustache, cap: bool (fielders), hairColor,
          face: { w, h, d } head-shape scales near 1 } */
     setLook(next = {}) {

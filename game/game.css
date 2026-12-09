@@ -892,3 +892,63 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 /* "Space" on Skip buttons, for keyboard players only */
 .cs-key { display: none; margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .18); font: 700 .6875rem/1.3 var(--g-display); letter-spacing: .04em; text-transform: uppercase; }
 [data-device="keyboard"] .cs-key { display: inline-block; }
+
+/* ---------- Story Mode: objectives chip and the simulation ticker ---------- */
+.m-goals {
+  position: absolute;
+  top: max(212px, calc(env(safe-area-inset-top) + 198px)); /* below the field minimap */
+  right: max(16px, env(safe-area-inset-right));
+  display: grid;
+  gap: 2px;
+  max-width: min(300px, 42vw);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--g-display);
+  font-size: .9375rem;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+.m-goals[hidden] { display: none; }
+.m-goals li { display: flex; align-items: center; gap: 8px; padding: 5px 10px; color: #fff; background: rgba(12, 37, 88, .88); }
+.m-goals li i { flex: none; width: 12px; height: 12px; border: 2px solid #c9d6ef; border-radius: 50%; }
+.m-goals li small { margin-left: auto; color: #c9d6ef; font-size: .75rem; letter-spacing: .08em; }
+.m-goals li.is-done i { border-color: #7fe0b0; background: #7fe0b0; }
+.m-goals li.is-missed { color: #c9d6ef; }
+.m-goals li.is-missed i { border-color: #e98b8b; }
+.m-goals-final { position: static; max-width: none; margin: 4px 0 12px; }
+.m-goals-final li { background: rgba(12, 37, 88, .06); color: var(--g-ink); }
+.m-goals-final li small { color: var(--g-muted); }
+.m-goals-final li.is-missed { color: var(--g-muted); }
+.m-sim {
+  position: absolute;
+  left: 50%;
+  bottom: max(40px, calc(env(safe-area-inset-bottom) + 24px));
+  z-index: 20;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: min(520px, calc(100vw - 32px));
+  padding: 14px 24px 16px;
+  color: #fff;
+  background: rgba(12, 37, 88, .92);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .35);
+  font-family: var(--g-display);
+  text-align: center;
+  text-transform: uppercase;
+  transform: translateX(-50%);
+  animation: g-fade .3s ease both;
+}
+.m-sim[hidden] { display: none; }
+.m-sim .g-kicker { margin: 0; color: #7fe0b0; }
+.m-sim h2 { margin: 0; font-size: 2rem; font-weight: 800; line-height: 1; }
+.m-sim h2 small { color: #c9d6ef; font-size: .55em; }
+.m-sim ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: .9375rem; font-weight: 700; letter-spacing: .03em; color: #c9d6ef; }
+.m-sim li.is-out { color: #ffb4b4; }
+.m-sim li.is-boundary { color: #fff; }
+.m-sim .g-btn { min-height: 36px; color: #fff; border-color: rgba(255, 255, 255, .6); background: transparent; }
+.m-root .sr-only, .m-goals .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 700px) {
+  .m-goals { top: auto; bottom: max(150px, calc(env(safe-area-inset-bottom) + 136px)); font-size: .8125rem; }
+}

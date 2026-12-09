@@ -190,7 +190,7 @@ function renderPips() {
 
 /* ---------- Tabs ---------- */
 const TABS = ["home", "career", "cwc27", "quick-match", "store", "trophies"];
-const SECTION_TAB = { homeMenu: "home", careerModesPage: "career", storyTeamSelectPage: "career", careerCreatePage: "career", careerHubPage: "career", careerSchedulePage: "career", careerTrainingPage: "career", careerInboxPage: "career", careerStatsPage: "career", quickMatchPage: "quick-match", teamSheetPage: "quick-match", kitPage: "store", trophyPage: "trophies" };
+const SECTION_TAB = { homeMenu: "home", careerModesPage: "career", storyTeamSelectPage: "career", careerCreatePage: "career", careerHubPage: "career", careerSchedulePage: "career", careerTrainingPage: "career", careerInboxPage: "career", careerStatsPage: "career", storyCreatePage: "career", storyHubPage: "career", storyPhonePage: "career", storyTrainingPage: "career", storyResultsPage: "career", quickMatchPage: "quick-match", teamSheetPage: "quick-match", kitPage: "store", trophyPage: "trophies" };
 const SECTION_SEEN = { netsPage: "nets", venuesPage: "venues" };
 
 function currentTab() {
@@ -621,6 +621,8 @@ function renderTourStep() {
 }
 function startTour() {
   if (!splashEl.hidden) return;
+  /* never over a match or a story scene, and never pull the player off a page they chose */
+  if (document.documentElement.classList.contains("game-on") || document.querySelector(".story-screen")) return;
   if (cwcAppEl.classList.contains("is-active")) window.CWC27.close();
   showPage(homeMenu, "Home | World Cricket Champs");
   tourIndex = 0;

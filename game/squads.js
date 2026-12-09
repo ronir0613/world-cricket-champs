@@ -44,6 +44,11 @@ const LEFT_ARM = new Set([
   "Dunith Wellalage", "Dilshan Madushanka",
   "Mustafizur Rahman", "Nasum Ahmed", "Shoriful Islam"
 ]);
+/* a custom player's hands (Story Mode's fictional squads) */
+export function registerHands(name, hand = "R", arm = "R") {
+  if (hand === "L") LEFT_BAT.add(name); else LEFT_BAT.delete(name);
+  if (arm === "L") LEFT_ARM.add(name); else LEFT_ARM.delete(name);
+}
 export const batHand = (name) => (LEFT_BAT.has(name) ? "L" : "R");
 export const bowlArm = (name) => (LEFT_ARM.has(name) ? "L" : "R");
 
@@ -276,6 +281,16 @@ export function nameQualifier(slot, { name, players, captain, keeper } = {}) {
   SQUADS[slot] = team(slot, name || base.name, squad, squad.slice(0, 11).map((p) => p.name),
     { captain: captain || (players ? squad[0].name : base.captain), keeper: k, placeholder: !players });
   return SQUADS[slot];
+}
+
+/* a team from any 11+ player records (Story Mode's club and county sides):
+   players [{ name, role, bat, bowl, bowling, skin, hand, arm }], XI first */
+export function buildTeam(code, name, players, { captain, keeper } = {}) {
+  const squad = players.map((p) => ({ bat: 40, bowl: 0, bowling: "none", role: "batter", skin: SKIN_TONES[2], hand: "R", arm: "R", ...p }));
+  squad.forEach((p) => registerHands(p.name, p.hand, p.arm));
+  const k = keeper || (squad.find((p) => p.role === "keeper") || squad[0]).name;
+  squad.forEach((p) => { p.keeper = p.name === k; });
+  return { ...team(code, name, squad, squad.slice(0, 11).map((p) => p.name), { captain: captain || squad[0].name, keeper: k }), short: code };
 }
 
 /* "Virat Kohli" -> "V. Kohli" for tight spaces on the HUD */

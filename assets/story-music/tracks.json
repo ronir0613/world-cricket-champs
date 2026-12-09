@@ -1,0 +1,118 @@
+{
+  "note": "moods: the track each mood plays (pick on tools/music-check.html). gain: 0..1, measured so every mood plays at about -20 dB. Files re-encoded to 128 kbps.",
+  "tracks": {
+    "sentinel": {
+      "file": "sentinel.mp3",
+      "title": "Sentinel",
+      "artist": "Scott Buckley",
+      "licence": "CC BY 4.0",
+      "url": "https://www.scottbuckley.com.au/library/sentinel/",
+      "source": "https://www.scottbuckley.com.au/library/wp-content/uploads/2024/04/Sentinel.mp3",
+      "gain": 0.71
+    },
+    "clear-skies": {
+      "file": "clear-skies.mp3",
+      "title": "Clear Skies",
+      "artist": "Scott Buckley",
+      "licence": "CC BY 4.0",
+      "url": "https://www.scottbuckley.com.au/library/clear-skies",
+      "source": "https://www.scottbuckley.com.au/library/wp-content/uploads/2024/02/ClearSkies.mp3",
+      "gain": 0.83
+    },
+    "sanctum": {
+      "file": "sanctum.mp3",
+      "title": "Sanctum",
+      "artist": "Scott Buckley",
+      "licence": "CC BY 4.0",
+      "url": "https://scottbuckley.com.au/library/sanctum",
+      "source": "http://www.scottbuckley.com.au/wp-content/audio/sb_sanctum.mp3",
+      "gain": 0.49
+    },
+    "chronicle": {
+      "file": "chronicle.mp3",
+      "title": "Chronicle",
+      "artist": "Scott Buckley",
+      "licence": "CC BY 4.0",
+      "url": "https://scottbuckley.com.au/library/chronicle",
+      "source": "http://www.scottbuckley.com.au/library/wp-content/uploads/2018/04/chronicle.mp3",
+      "gain": 1
+    },
+    "tears": {
+      "file": "tears-of-a-distant-sun.mp3",
+      "title": "Tears of a Distant Sun",
+      "artist": "Scott Buckley",
+      "licence": "CC BY 4.0",
+      "url": "https://www.scottbuckley.com.au/library/tears-of-a-distant-sun/",
+      "source": "http://www.scottbuckley.com.au/wp-content/audio/sb_tearsofadistantsun.mp3",
+      "gain": 0.53
+    },
+    "home-was-you": {
+      "file": "home-was-you.mp3",
+      "title": "Home Was You",
+      "artist": "Scott Buckley",
+      "licence": "CC BY 4.0",
+      "url": "https://www.scottbuckley.com.au/library/home-was-you/",
+      "source": "https://www.scottbuckley.com.au/library/wp-content/uploads/2026/07/HomeWasYou.mp3",
+      "gain": 0.73
+    },
+    "amberlight": {
+      "file": "amberlight.mp3",
+      "title": "Amberlight",
+      "artist": "Scott Buckley",
+      "licence": "CC BY 4.0",
+      "url": "https://www.scottbuckley.com.au/library/amberlight/",
+      "source": "https://www.scottbuckley.com.au/library/wp-content/uploads/2025/03/Amberlight.mp3",
+      "gain": 0.84
+    },
+    "simplicity": {
+      "file": "simplicity.mp3",
+      "title": "Simplicity",
+      "artist": "Scott Buckley",
+      "licence": "CC BY 4.0",
+      "url": "https://www.scottbuckley.com.au/library/simplicity/",
+      "source": "https://www.scottbuckley.com.au/library/wp-content/uploads/2024/03/Simplicity.mp3",
+      "gain": 0.66
+    }
+  },
+  "candidates": {
+    "home": [
+      "clear-skies",
+      "amberlight",
+      "simplicity"
+    ],
+    "warm": [
+      "home-was-you",
+      "amberlight",
+      "simplicity",
+      "clear-skies"
+    ],
+    "drive": [
+      "clear-skies",
+      "tears"
+    ],
+    "tension": [
+      "chronicle"
+    ],
+    "low": [
+      "tears",
+      "chronicle"
+    ],
+    "triumph": [
+      "sanctum",
+      "clear-skies"
+    ],
+    "bignight": [
+      "sentinel",
+      "sanctum"
+    ]
+  },
+  "moods": {
+    "home": "clear-skies",
+    "warm": "home-was-you",
+    "drive": "clear-skies",
+    "tension": "chronicle",
+    "low": "tears",
+    "triumph": "sanctum",
+    "bignight": "sentinel"
+  }
+}

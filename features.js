@@ -283,6 +283,8 @@ const welcomeDialog = document.querySelector("#welcomeDialog");
 
 function maybeWelcome() {
   if (storeGet(WELCOMED_KEY, false) || readStoredNametag()) return;
+  /* never over a match or a story scene: ask once it ends */
+  if (document.documentElement.classList.contains("game-on")) { window.addEventListener("wcc:game-end", () => window.setTimeout(maybeWelcome, 600), { once: true }); return; }
   document.querySelector("#welcomeTeam").innerHTML = teamOptions(storeGet(FAVOURITE_KEY, ""));
   document.querySelector("#welcomeNameError").hidden = true;
   welcomeDialog.showModal();
@@ -357,7 +359,7 @@ const ARENA = {
   known: "The game's own ground, built for World Cricket Champs. Two packed tiers wrap the field, with an LED ribbon between them, a big screen behind the striker and the scoreboard at the far end. The crowd jumps up for every four and six."
 };
 let arenaView = null;
-const venuePreview = () => import("./game/venue-preview.js?v=20");
+const venuePreview = () => import("./game/venue-preview.js?v=23");
 function closeArenaView() { if (arenaView) { arenaView.destroy(); arenaView = null; } }
 
 function arenaCard() {
@@ -586,7 +588,7 @@ async function launchDrill(drillId, level, button) {
   button.disabled = true;
   if (drillId === "match") { launchMatch(level, button, favourite); return; }
   try {
-    netsModule = netsModule || await import("./game/nets.js?v=37");
+    netsModule = netsModule || await import("./game/nets.js?v=39");
     netsModule.startNets({
       drill: drillId,
       level,
@@ -608,7 +610,7 @@ async function launchDrill(drillId, level, button) {
 let matchModule = null;
 async function launchMatch(level, button, favourite) {
   try {
-    matchModule = matchModule || await import("./game/practice-match.js?v=52");
+    matchModule = matchModule || await import("./game/practice-match.js?v=54");
     matchModule.startPracticeMatch({
       level,
       teamCode: favourite ? favourite.code : "IND",
@@ -633,7 +635,7 @@ window.startQuickMatch = async function startQuickMatch() {
   const picked = document.querySelector("#quickMatchPage input[name=qmDifficulty]:checked");
   try {
     if (typeof showLoading === "function") showLoading("Quick Match");
-    matchModule = matchModule || await import("./game/practice-match.js?v=52");
+    matchModule = matchModule || await import("./game/practice-match.js?v=54");
     matchModule.startPracticeMatch({
       mode: "quick",
       teamCode: user,
@@ -657,10 +659,28 @@ window.startCwcMatch = async function startCwcMatch({ teamCode, oppCode, overs, 
   const diff = QM_LEVELS[difficulty] ? difficulty : picked ? picked.value : "Medium";
   try {
     if (typeof showLoading === "function") showLoading("CWC27");
-    matchModule = matchModule || await import("./game/practice-match.js?v=52");
+    matchModule = matchModule || await import("./game/practice-match.js?v=54");
     matchModule.startPracticeMatch({
       mode: "quick", teamCode, oppCode, overs, format: "ODI", startHour, knockout, label, noRestart: true,
       level: QM_LEVELS[diff] || "Domestic", difficulty: diff, cwc, venue, resume,
+      onComplete,
+      onExit() { if (onExit) onExit(); }
+    });
+  } catch (error) {
+    console.error(error);
+    showToast("The match couldn't start on this device.");
+  }
+};
+/* ---------- Story Mode: a hero-only match (game/story) ---------- */
+window.startStoryMatch = async function startStoryMatch({ teams, story, overs, startHour, label, level, difficulty, venue, boards, onComplete, onExit }) {
+  const picked = document.querySelector("#quickMatchPage input[name=qmDifficulty]:checked");
+  const diff = QM_LEVELS[difficulty] ? difficulty : picked ? picked.value : "Medium";
+  try {
+    if (typeof showLoading === "function") showLoading("Story Mode");
+    matchModule = matchModule || await import("./game/practice-match.js?v=54");
+    matchModule.startPracticeMatch({
+      mode: "quick", teams, story, overs, format: overs > 20 ? "ODI" : "T20", startHour, label, noRestart: true,
+      level: level || QM_LEVELS[diff] || "Domestic", difficulty: diff, venue, boards, backLabel: "Story Mode",
       onComplete,
       onExit() { if (onExit) onExit(); }
     });
@@ -690,7 +710,7 @@ window.resumeSavedMatch = async function resumeSavedMatch() {
       return !!ok;
     }
     if (typeof showLoading === "function") showLoading(o.mode === "quick" ? "Quick Match" : "Practice match");
-    matchModule = matchModule || await import("./game/practice-match.js?v=52");
+    matchModule = matchModule || await import("./game/practice-match.js?v=54");
     matchModule.startPracticeMatch({ ...o, resume: saved, onExit: home });
     return true;
   } catch (error) {
@@ -715,7 +735,7 @@ async function openLab() {
   button.disabled = true;
   button.firstChild.textContent = "Loading players… ";
   try {
-    const module = await import("./game/movement-lab.js?v=10");
+    const module = await import("./game/movement-lab.js?v=12");
     const favourite = FEATURE_TEAMS.find((team) => team.code === storeGet(FAVOURITE_KEY, ""));
     lab = await module.startLab(labEl("labStage"), { kit: favourite ? favourite.code : "IND" });
     button.hidden = true;

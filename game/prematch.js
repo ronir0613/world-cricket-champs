@@ -23,7 +23,7 @@
    pre.update(now, dt)           every frame while pre.busy
    ========================================================================== */
 import * as THREE from "three";
-import { loadRig } from "./rig.js?v=7";
+import { loadRig } from "./rig.js?v=9";
 import { rigKit, lookFor } from "./squad-nets.js?v=15";
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
