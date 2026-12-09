@@ -23,9 +23,27 @@ const VENUES = [
   { id: "johannesburg", name: "The Wanderers Stadium", city: "Johannesburg", country: "South Africa", flag: "assets/flags/ZA.svg", photo: "assets/photos/johannesburg.jpg", capacity: "About 28,000", pitch: "Pace and bounce", known: "Nicknamed the Bullring. The ground sits high above sea level, so the ball carries through to the keeper." },
   { id: "cape-town", name: "Newlands", city: "Cape Town", country: "South Africa", flag: "assets/flags/ZA.svg", photo: "assets/photos/cape-town.jpg", capacity: "About 25,000", pitch: "True surface, early seam", known: "One of the most scenic grounds in world cricket, with Table Mountain rising behind the stands." },
   { id: "durban", name: "Kingsmead", city: "Durban", country: "South Africa", flag: "assets/flags/ZA.svg", photo: "assets/photos/durban.jpg", capacity: "About 25,000", pitch: "Swing in humid air", known: "A short walk from the Indian Ocean. Sea breezes and humidity help the ball swing." },
+  { id: "centurion", name: "SuperSport Park", city: "Centurion", country: "South Africa", flag: "assets/flags/ZA.svg", capacity: "About 22,000", pitch: "Even bounce, runs on offer", known: "Famous for its grass banks, where fans spread out picnics all day between Johannesburg and Pretoria." },
   { id: "harare", name: "Harare Sports Club", city: "Harare", country: "Zimbabwe", flag: "assets/flags/ZW.svg", photo: "assets/photos/harare.jpg", capacity: "About 10,000", pitch: "Good for batting", known: "A leafy, tree-lined ground in the heart of the city and Zimbabwe's main Test venue." },
   { id: "bulawayo", name: "Queens Sports Club", city: "Bulawayo", country: "Zimbabwe", flag: "assets/flags/ZW.svg", photo: "assets/photos/bulawayo.jpg", capacity: "About 13,000", pitch: "Slow and low", known: "Zimbabwe's second Test ground, in the country's second-largest city." },
-  { id: "windhoek", name: "Wanderers Cricket Ground", city: "Windhoek", country: "Namibia", flag: "assets/flags/na.svg", photo: "assets/photos/windhoek.jpg", capacity: "Boutique ground", pitch: "Quick outfield at altitude", known: "The home of Namibian cricket, set in the capital's highlands. Hosts the Super Series." }
+  { id: "windhoek", name: "Wanderers Cricket Ground", city: "Windhoek", country: "Namibia", flag: "assets/flags/na.svg", photo: "assets/photos/windhoek.jpg", capacity: "Boutique ground", pitch: "Quick outfield at altitude", known: "The home of Namibian cricket, set in the capital's highlands. Hosts the Super Series." },
+  /* grounds from round the world: in the guide only, not CWC27 hosts */
+  { id: "lords", name: "Lord's", city: "London", country: "England", flag: "assets/flags/ENG.svg", capacity: "About 31,000", pitch: "Slope across the square", known: "The home of cricket. A red-brick pavilion with twin turrets faces a white media pod, and the ground falls away by more than two metres from one side to the other.", world: true },
+  { id: "mcg", name: "Melbourne Cricket Ground", city: "Melbourne", country: "Australia", flag: "assets/flags/AU.svg", capacity: "About 100,000", pitch: "Big field, true bounce", known: "A colossal three-tier bowl of four different stands, the members' side with its glass boxes and cream facade, giant screens on the end roofs and six floodlight towers. Nowhere holds a bigger cricket crowd outside India.", world: true },
+  { id: "eden", name: "Eden Gardens", city: "Kolkata", country: "India", flag: "assets/flags/IN.svg", capacity: "About 68,000", pitch: "Turns late, low bounce", known: "A steep, packed bowl under white tented roofs. When it is full, the noise is like nowhere else in the game.", world: true },
+  { id: "ahmedabad", name: "Narendra Modi Stadium", city: "Ahmedabad", country: "India", flag: "assets/flags/IN.svg", capacity: "About 132,000", pitch: "Red and black soil", known: "The largest cricket ground in the world. Three vast tiers circle the field, lit by a ring of lights along the roof instead of towers.", world: true },
+  { id: "wankhede", name: "Wankhede Stadium", city: "Mumbai", country: "India", flag: "assets/flags/IN.svg", capacity: "About 33,000", pitch: "Bounce and sea breeze", known: "Tall stands under white sails, a short walk from the Arabian Sea, with the city's towers crowding round.", world: true },
+  { id: "chepauk", name: "M. A. Chidambaram Stadium", city: "Chennai", country: "India", flag: "assets/flags/IN.svg", capacity: "About 38,000", pitch: "Slow, turns from day two", known: "Chepauk, by the Bay of Bengal. Stands of yellow seats under wavy white membrane roofs, palms all round, and an evening sea breeze that helps the quicks.", world: true },
+  { id: "galle", name: "Galle International Stadium", city: "Galle", country: "Sri Lanka", flag: "assets/flags/LK.svg", capacity: "About 35,000", pitch: "Spins from day one", known: "Wedged between an old Dutch sea fort and the Indian Ocean. Fans watch from the ramparts, with a lighthouse beyond.", world: true },
+  { id: "dharamsala", name: "HPCA Stadium", city: "Dharamsala", country: "India", flag: "assets/flags/IN.svg", capacity: "About 23,000", pitch: "Pace and carry at altitude", known: "Perhaps the most beautiful ground in Asia, nearly 1,500 metres up with the snow peaks of the Himalayas behind.", world: true },
+  { id: "queenstown", name: "John Davies Oval", city: "Queenstown", country: "New Zealand", flag: "assets/flags/NZ.svg", capacity: "Boutique ground", pitch: "Good for batting", known: "Grass banks by a lake, framed by jagged mountains. A ground made for picnics in the sun.", world: true },
+  { id: "basin", name: "Basin Reserve", city: "Wellington", country: "New Zealand", flag: "assets/flags/NZ.svg", capacity: "About 11,600", pitch: "Seam in the wind", known: "A Test ground in the middle of a traffic roundabout. Grass banks, a heritage stand and green hills over the rooftops.", world: true },
+  { id: "kensington", name: "Kensington Oval", city: "Bridgetown", country: "Barbados", flag: "assets/flags/bb.svg", capacity: "About 28,000", pitch: "Pace and carry", known: "Island colour on every stand, a party stand behind the bowler and the Caribbean Sea just beyond the palms.", world: true },
+  { id: "adelaide", name: "Adelaide Oval", city: "Adelaide", country: "Australia", flag: "assets/flags/AU.svg", capacity: "About 53,500", pitch: "Batting paradise", known: "Sweeping sail roofs, a grassy hill under fig trees and cathedral spires beyond the scoreboard end.", world: true },
+  { id: "sharjah", name: "Sharjah Cricket Stadium", city: "Sharjah", country: "United Arab Emirates", flag: "assets/flags/ae.svg", capacity: "About 27,000", pitch: "Slow, low, spin friendly", known: "Has hosted more one-day internationals than any other ground. Arched stands, desert beyond and a minaret on the skyline.", world: true },
+  { id: "dubai", name: "Dubai International Stadium", city: "Dubai", country: "United Arab Emirates", flag: "assets/flags/ae.svg", capacity: "About 25,000", pitch: "Slows under lights", known: "A modern bowl lit by a ring of lights round its roof, with the desert city and its towers beyond.", world: true },
+  { id: "pallekele", name: "Pallekele Stadium", city: "Kandy", country: "Sri Lanka", flag: "assets/flags/LK.svg", capacity: "About 35,000", pitch: "Seam early, spin late", known: "In a green valley near Kandy: grass banks, tea bushes up the hillsides and misty hills all round.", world: true },
+  { id: "lahore", name: "Gaddafi Stadium", city: "Lahore", country: "Pakistan", flag: "assets/flags/PK.svg", capacity: "About 27,000", pitch: "Flat, good for batting", known: "An enclosed bowl wrapped in terracotta arches, with green seats and domes and minarets on the city skyline.", world: true }
 ];
 
 const LOADING_TIPS = [
@@ -62,7 +80,7 @@ const ACHIEVEMENTS = [
   { id: "toss", title: "Heads or tails", copy: "Take part in a coin toss." },
   { id: "quick-match", title: "Match ready", copy: "Set up a Quick Match." },
   { id: "kit", title: "Kitted out", copy: "Save a custom kit." },
-  { id: "venues", title: "Ground tour", copy: "Visit every venue in the guide." },
+  { id: "venues", title: "Ground tour", copy: "Visit every CWC27 host venue in the guide." },
   { id: "nav", title: "Pro controls", copy: "Move around with the keys or a controller." }
 ];
 const ACHIEVEMENT_KEY = "world-cricket-champs-achievements";
@@ -330,21 +348,22 @@ const venuesPage = document.querySelector("#venuesPage");
 const VISITED_KEY = "world-cricket-champs-venues-visited";
 let venuesReturn = "home";
 
-/* The game's own 3D ground leads the guide: a rendered still on the card,
-   and a live view you can look around on its page. */
+/* Every venue is shown as the game builds it: a rendered still on its
+   card, and a live 3D view you can look around on its page. The game's
+   own ground, the WCC Arena, leads the guide. */
 const ARENA = {
   name: "WCC Arena", city: "Home ground", tag: "3D stadium · Playable in Practice Nets",
   capacity: "58,000", tiers: "Two, under a full roof", lights: "Four towers",
   known: "The game's own ground, built for World Cricket Champs. Two packed tiers wrap the field, with an LED ribbon between them, a big screen behind the striker and the scoreboard at the far end. The crowd jumps up for every four and six."
 };
 let arenaView = null;
-const venuePreview = () => import("./game/venue-preview.js?v=5");
+const venuePreview = () => import("./game/venue-preview.js?v=20");
 function closeArenaView() { if (arenaView) { arenaView.destroy(); arenaView = null; } }
 
 function arenaCard() {
   return `
     <button class="venue-card venue-card-arena" type="button" data-arena>
-      <span class="venue-photo"><img id="arenaStill" alt="" hidden></span>
+      <span class="venue-photo"><img data-still="" alt="" hidden></span>
       <span class="venue-card-copy">
         <span class="venue-country">${ARENA.city}</span>
         <b>${ARENA.name}</b>
@@ -354,12 +373,17 @@ function arenaCard() {
     </button>`;
 }
 
-function loadArenaStill() {
-  venuePreview().then((m) => m.stadiumStill()).then((url) => {
-    const img = document.querySelector("#arenaStill");
-    if (!img) return;
-    img.src = url;
-    img.hidden = false;
+/* the stills are made one by one; each card fills in as its ground is ready */
+function loadStills() {
+  venuePreview().then((m) => {
+    for (const id of ["", ...VENUES.map((v) => v.id)]) {
+      m.stadiumStill(id).then((url) => {
+        const img = document.querySelector(`#venueGrid img[data-still="${id}"]`);
+        if (!img) return;
+        img.src = url;
+        img.hidden = false;
+      }).catch(() => {});
+    }
   }).catch(() => {});
 }
 
@@ -388,6 +412,7 @@ function showArena() {
   document.querySelector("#venueGrid").hidden = true;
   detail.hidden = false;
   venuesPage.scrollTop = 0;
+  detail.dataset.shown = "";
   detail.querySelector("[data-venue-list]").focus();
   venuePreview().then((m) => {
     const host = document.querySelector("#arenaView");
@@ -397,17 +422,20 @@ function showArena() {
 
 function renderVenueGrid() {
   const visited = storeGet(VISITED_KEY, []);
-  document.querySelector("#venueGrid").innerHTML = arenaCard() + VENUES.map((venue) => `
+  const card = (venue) => `
     <button class="venue-card" type="button" data-venue="${venue.id}">
-      <span class="venue-photo"><img src="${venue.photo}" alt="" loading="lazy"></span>
+      <span class="venue-photo"><img data-still="${venue.id}" alt="" hidden></span>
       <span class="venue-card-copy">
         <span class="venue-country"><img src="${venue.flag}" alt="">${venue.city}, ${venue.country}</span>
         <b>${venue.name}</b>
         <span class="venue-pitch">${venue.pitch}</span>
       </span>
       ${visited.includes(venue.id) ? '<span class="venue-visited">Visited</span>' : ""}
-    </button>`).join("");
-  loadArenaStill();
+    </button>`;
+  document.querySelector("#venueGrid").innerHTML =
+    `<h2 class="venue-group">CWC27 hosts</h2>` + arenaCard() + VENUES.filter((v) => !v.world).map(card).join("") +
+    `<h2 class="venue-group">Grounds of the world</h2>` + VENUES.filter((v) => v.world).map(card).join("");
+  loadStills();
 }
 
 function showVenue(id) {
@@ -417,30 +445,36 @@ function showVenue(id) {
   const visited = new Set(storeGet(VISITED_KEY, []));
   visited.add(id);
   storeSet(VISITED_KEY, [...visited]);
-  if (visited.size >= VENUES.length) unlockAchievement("venues");
+  if (VENUES.every((v) => v.world || visited.has(v.id))) unlockAchievement("venues");
   const detail = document.querySelector("#venueDetail");
   detail.innerHTML = `
-    <div class="venue-hero">
-      <img src="${venue.photo}" alt="${venue.name} in ${venue.city}">
+    <div class="venue-hero venue-hero-3d">
+      <div class="venue-3d" id="venueView"></div>
       <div class="venue-hero-copy">
         <span class="venue-country"><img src="${venue.flag}" alt="">${venue.city}, ${venue.country}</span>
         <h2>${venue.name}</h2>
+        <span class="venue-3d-hint">Drag to look around</span>
       </div>
     </div>
     <div class="venue-facts">
       <div><dt>Capacity</dt><dd>${venue.capacity}</dd></div>
       <div><dt>Pitch</dt><dd>${venue.pitch}</dd></div>
-      <div><dt>Host nation</dt><dd>${venue.country}</dd></div>
+      <div><dt>${venue.world ? "Country" : "Host nation"}</dt><dd>${venue.country}</dd></div>
     </div>
     <p class="venue-known">${venue.known}</p>
     <div class="venue-actions">
       <button class="btn-back" type="button" data-venue-list><span class="btn-back-icon" aria-hidden="true"></span>All venues</button>
-      <button class="cwc-primary venue-play" type="button" data-venue-play="${venue.id}">Play a Quick Match here <span aria-hidden="true">→</span></button>
+      ${venue.world ? "" : `<button class="cwc-primary venue-play" type="button" data-venue-play="${venue.id}">Play a Quick Match here <span aria-hidden="true">→</span></button>`}
     </div>`;
+  detail.dataset.shown = venue.id;
   document.querySelector("#venueGrid").hidden = true;
   detail.hidden = false;
   venuesPage.scrollTop = 0;
   detail.querySelector("[data-venue-list]").focus();
+  venuePreview().then((m) => {
+    const host = document.querySelector("#venueView");
+    if (host && !detail.hidden) arenaView = m.mountStadiumView(host, venue.id, venue.name);
+  }).catch(() => {});
 }
 
 function showVenueList(focusId) {
@@ -472,7 +506,7 @@ venuesPage.addEventListener("click", (event) => {
   const card = event.target.closest("[data-venue]");
   if (card) { showVenue(card.dataset.venue); return; }
   const list = event.target.closest("[data-venue-list]");
-  if (list) { showVenueList(document.querySelector("[data-venue-play]")?.dataset.venuePlay); return; }
+  if (list) { showVenueList(document.querySelector("#venueDetail").dataset.shown); return; }
   const play = event.target.closest("[data-venue-play]");
   if (play) {
     openQuickMatch();
@@ -482,7 +516,7 @@ venuesPage.addEventListener("click", (event) => {
 });
 
 document.querySelector("#backFromVenues").addEventListener("click", () => {
-  if (!document.querySelector("#venueDetail").hidden && venuesReturn !== "quick-match") { showVenueList(document.querySelector("[data-venue-play]")?.dataset.venuePlay); return; }
+  if (!document.querySelector("#venueDetail").hidden && venuesReturn !== "quick-match") { showVenueList(document.querySelector("#venueDetail").dataset.shown); return; }
   closeArenaView();
   if (venuesReturn === "cwc") { window.CWC27.open(); return; }
   if (venuesReturn === "quick-match") { showPage(quickMatchPage, "Quick Match | World Cricket Champs"); renderQmStep(); return; }
@@ -552,7 +586,7 @@ async function launchDrill(drillId, level, button) {
   button.disabled = true;
   if (drillId === "match") { launchMatch(level, button, favourite); return; }
   try {
-    netsModule = netsModule || await import("./game/nets.js?v=32");
+    netsModule = netsModule || await import("./game/nets.js?v=37");
     netsModule.startNets({
       drill: drillId,
       level,
@@ -574,7 +608,7 @@ async function launchDrill(drillId, level, button) {
 let matchModule = null;
 async function launchMatch(level, button, favourite) {
   try {
-    matchModule = matchModule || await import("./game/practice-match.js?v=46");
+    matchModule = matchModule || await import("./game/practice-match.js?v=52");
     matchModule.startPracticeMatch({
       level,
       teamCode: favourite ? favourite.code : "IND",
@@ -599,7 +633,7 @@ window.startQuickMatch = async function startQuickMatch() {
   const picked = document.querySelector("#quickMatchPage input[name=qmDifficulty]:checked");
   try {
     if (typeof showLoading === "function") showLoading("Quick Match");
-    matchModule = matchModule || await import("./game/practice-match.js?v=46");
+    matchModule = matchModule || await import("./game/practice-match.js?v=52");
     matchModule.startPracticeMatch({
       mode: "quick",
       teamCode: user,
@@ -618,15 +652,15 @@ window.startQuickMatch = async function startQuickMatch() {
   }
 };
 /* ---------- CWC27: your fixture in the 3D match ---------- */
-window.startCwcMatch = async function startCwcMatch({ teamCode, oppCode, overs, startHour, knockout, label, difficulty, onComplete, onExit, cwc, resume }) {
+window.startCwcMatch = async function startCwcMatch({ teamCode, oppCode, overs, startHour, knockout, label, difficulty, onComplete, onExit, cwc, venue, resume }) {
   const picked = document.querySelector("#quickMatchPage input[name=qmDifficulty]:checked");
   const diff = QM_LEVELS[difficulty] ? difficulty : picked ? picked.value : "Medium";
   try {
     if (typeof showLoading === "function") showLoading("CWC27");
-    matchModule = matchModule || await import("./game/practice-match.js?v=46");
+    matchModule = matchModule || await import("./game/practice-match.js?v=52");
     matchModule.startPracticeMatch({
       mode: "quick", teamCode, oppCode, overs, format: "ODI", startHour, knockout, label, noRestart: true,
-      level: QM_LEVELS[diff] || "Domestic", difficulty: diff, cwc, resume,
+      level: QM_LEVELS[diff] || "Domestic", difficulty: diff, cwc, venue, resume,
       onComplete,
       onExit() { if (onExit) onExit(); }
     });
@@ -656,7 +690,7 @@ window.resumeSavedMatch = async function resumeSavedMatch() {
       return !!ok;
     }
     if (typeof showLoading === "function") showLoading(o.mode === "quick" ? "Quick Match" : "Practice match");
-    matchModule = matchModule || await import("./game/practice-match.js?v=46");
+    matchModule = matchModule || await import("./game/practice-match.js?v=52");
     matchModule.startPracticeMatch({ ...o, resume: saved, onExit: home });
     return true;
   } catch (error) {
@@ -681,7 +715,7 @@ async function openLab() {
   button.disabled = true;
   button.firstChild.textContent = "Loading players… ";
   try {
-    const module = await import("./game/movement-lab.js?v=5");
+    const module = await import("./game/movement-lab.js?v=10");
     const favourite = FEATURE_TEAMS.find((team) => team.code === storeGet(FAVOURITE_KEY, ""));
     lab = await module.startLab(labEl("labStage"), { kit: favourite ? favourite.code : "IND" });
     button.hidden = true;

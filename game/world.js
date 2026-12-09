@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { PITCH } from "./ball.js?v=9";
+import { GROUNDS, buildGround } from "./grounds.js?v=24";
 
 function canvasTexture(width, height, draw, repeat) {
   const canvas = document.createElement("canvas");
@@ -27,33 +28,50 @@ function noise(ctx, w, h, amount, alpha) {
 }
 
 /* The whole ground as one picture over the outfield disc (radius R, centred on
-   the origin; the strip runs along z from -1.5 to 21.62). A cricket ground, not
-   a football pitch: the mower runs end to end, so the bands run along the
-   pitch, soft-edged and close in tone; the square round the strip is cut finer
-   and a touch paler; the run-ups are worn; the fielding circle is a dashed
-   white line 30 yards from each set of stumps. */
+   the origin; the strip runs along z from -1.5 to 21.62). No mowing stripes:
+   an even, well-kept outfield whose green drifts a little from place to
+   place, as real turf does, with fine grain on top. The square is the one
+   cut finer and paler, with the faint brown lines of strips used earlier in
+   the season beside today's pitch; the run-ups are worn; the fielding
+   circle is a dashed white line 30 yards from each set of stumps. */
 function groundTexture(R) {
   const S = 2048;
+  let seed = 4242;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   return canvasTexture(S, S, (ctx, w, h) => {
     const ppm = w / (2 * R);
     const px = (x) => (x + R) * ppm, py = (z) => (z + R) * ppm;
-    ctx.fillStyle = "#46913d"; ctx.fillRect(0, 0, w, h);
-    /* mowing bands, 4.6 m wide, along the pitch; each band shades a little
-       across its width, as the grass lies one way then the other */
-    const band = 4.6 * ppm;
-    for (let i = 0, x0 = px(-1.525 - 4.6 * 30); x0 < w; i++, x0 += band) {
-      const g = ctx.createLinearGradient(x0, 0, x0 + band, 0);
-      const [a, b] = i % 2 ? ["#4f9c44", "#4a963f"] : ["#3f8538", "#43893a"];
-      g.addColorStop(0, a); g.addColorStop(0.5, b); g.addColorStop(1, a);
-      ctx.fillStyle = g; ctx.fillRect(x0, 0, band + 1, h);
+    ctx.fillStyle = "#47923e"; ctx.fillRect(0, 0, w, h);
+    /* soft patches, broad then smaller: lusher and drier turf */
+    const blot = (x, y, r, rgba) => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, rgba); g.addColorStop(1, rgba.replace(/[\d.]+\)$/, "0)"));
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    for (const [n, r0, r1, a] of [[110, 10, 28, 0.09], [480, 3, 9, 0.07], [1800, 0.6, 2.2, 0.05]]) {
+      for (let i = 0; i < n; i++) {
+        const lush = rnd() < 0.5;
+        blot(rnd() * w, rnd() * h, (r0 + rnd() * (r1 - r0)) * ppm, lush ? `rgba(38,110,40,${a})` : `rgba(150,170,80,${a})`);
+      }
     }
-    /* the square: finer bands across it, a shade paler and drier */
-    const sq = { x0: -12, x1: 12, z0: -8, z1: 28 };
+    /* a touch greener out by the rope, where fewer feet go */
+    const edge = ctx.createRadialGradient(w / 2, h / 2, R * 0.55 * ppm, w / 2, h / 2, R * ppm);
+    edge.addColorStop(0, "rgba(30,100,35,0)"); edge.addColorStop(1, "rgba(30,100,35,0.10)");
+    ctx.fillStyle = edge; ctx.fillRect(0, 0, w, h);
+    /* the square: cut close, paler and a little dry */
+    const sq = { x0: -11, x1: 11, z0: -7, z1: 27 };
     ctx.save();
-    ctx.beginPath(); ctx.rect(px(sq.x0), py(sq.z0), (sq.x1 - sq.x0) * ppm, (sq.z1 - sq.z0) * ppm); ctx.clip();
-    for (let i = 0, x = sq.x0; x < sq.x1; i++, x += 3.05) {
-      ctx.fillStyle = i % 2 ? "#5aa24c" : "#529a46";
-      ctx.fillRect(px(x), py(sq.z0), 3.05 * ppm + 1, (sq.z1 - sq.z0) * ppm);
+    ctx.filter = `blur(${(0.9 * ppm).toFixed(1)}px)`;                 /* soft edges, no ruled line */
+    ctx.fillStyle = "rgba(150,185,90,0.2)";
+    ctx.fillRect(px(sq.x0), py(sq.z0), (sq.x1 - sq.x0) * ppm, (sq.z1 - sq.z0) * ppm);
+    ctx.filter = "none";
+    /* old strips: faint worn lines where earlier pitches were */
+    for (const x of [-9.15, -6.1, -3.05, 3.05, 6.1, 9.15]) {
+      if (rnd() < 0.3) continue;
+      const g = ctx.createLinearGradient(px(x - 1.5), 0, px(x + 1.5), 0);
+      const k = (0.07 + rnd() * 0.1).toFixed(2);
+      g.addColorStop(0, "rgba(170,150,90,0)"); g.addColorStop(0.5, `rgba(170,150,90,${k})`); g.addColorStop(1, "rgba(170,150,90,0)");
+      ctx.fillStyle = g; ctx.fillRect(px(x - 1.5), py(sq.z0 + 3), 3 * ppm, (sq.z1 - sq.z0 - 6) * ppm);
     }
     ctx.restore();
     /* worn patches: the bowlers' run-ups and the ends of the strip */
@@ -80,8 +98,25 @@ function groundTexture(R) {
     ctx.closePath();
     ctx.stroke();
     ctx.setLineDash([]);
-    noise(ctx, w, h, 220000, 0.07);
+    noise(ctx, w, h, 260000, 0.06);
   });
+}
+
+/* fine grass grain, tiled every 1.5 m, as a bump map: the turf has texture
+   up close instead of going smooth */
+function grassGrain() {
+  const t = canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = "#808080"; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9000; i++) {
+      const v = Math.random() < 0.5 ? 40 : 215;
+      ctx.strokeStyle = `rgba(${v},${v},${v},${0.25 + Math.random() * 0.3})`;
+      ctx.lineWidth = 1;
+      const x = Math.random() * w, y = Math.random() * h, a = Math.random() * Math.PI * 2, l = 2 + Math.random() * 4;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+    }
+  }, [1, 1]);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
 }
 
 /* Pitch: worn strip with creases painted at both ends. */
@@ -165,7 +200,8 @@ function seatTexture({ rows, cols, seat, seatAlt, fill, seed, bob = false, repea
       /* concrete step, then the seat row on it */
       ctx.fillStyle = r % 2 ? "#3a404a" : "#353b45"; ctx.fillRect(0, r * rh, w, rh);
       for (let c = 3; c < cols - 3; c++) {
-        ctx.fillStyle = (c + r) % 7 === 0 ? seatAlt : seat;
+        /* seat: one colour with every seventh in seatAlt, or a palette mixed seat by seat */
+        ctx.fillStyle = Array.isArray(seat) ? seat[(((c * 73856093) ^ (r * 19349663)) >>> 0) % seat.length] : (c + r) % 7 === 0 ? seatAlt : seat;
         ctx.fillRect(c * cw + 1, r * rh + rh * 0.25, cw - 2, rh * 0.6);
       }
     }
@@ -678,16 +714,18 @@ function boundaryLife(quality, labels = {}) {
   }
 
   /* ---------- the spidercam over the square, slung from four roof corners ---------- */
+  /* labels.spider: false for a ground without one, or its anchors [{ a (degrees), r, h }] */
   const spider = new THREE.Group();
   block(spider, mat("#1b1f26", 0.4), 0.6, 0.5, 0.6, 0, -0.25, 0);
   drum(spider, mat("#0b0d10", 0.3), 0.12, 0.3, 0, -0.6, 0.15);
-  live.add(spider);
-  const anchors = [0.75, 2.4, 3.9, 5.55].map((a) => new THREE.Vector3(Math.sin(a) * 104, 44, Math.cos(a) * 104));
+  const anchors = labels.spider === false ? []
+    : Array.isArray(labels.spider) ? labels.spider.map(({ a, r, h }) => new THREE.Vector3(Math.sin(a * Math.PI / 180) * r, h, Math.cos(a * Math.PI / 180) * r))
+    : [0.75, 2.4, 3.9, 5.55].map((a) => new THREE.Vector3(Math.sin(a) * 104, 44, Math.cos(a) * 104));
   const cableGeo = new THREE.BufferGeometry();
-  cableGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(anchors.length * 6), 3));
+  cableGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(Math.max(1, anchors.length) * 6), 3));
   const cables = new THREE.LineSegments(cableGeo, new THREE.LineBasicMaterial({ color: "#20242b", transparent: true, opacity: 0.55 }));
   cables.frustumCulled = false;
-  live.add(cables);
+  if (anchors.length) live.add(spider, cables);
 
   /* ---------- the fielding side's reserves warming up near their dugout ---------- */
   const warm = [...Array(rich ? 4 : 2)].map((_, k) => {
@@ -780,7 +818,7 @@ function boundaryLife(quality, labels = {}) {
     spider.position.set(Math.sin(time * 0.07) * 22, 23 + Math.sin(time * 0.11) * 4, 10 + Math.cos(time * 0.05) * 20);
     const cp = cableGeo.attributes.position.array;
     anchors.forEach((a, k) => { cp.set([a.x, a.y, a.z, spider.position.x, spider.position.y, spider.position.z], k * 6); });
-    cableGeo.attributes.position.needsUpdate = true;
+    if (anchors.length) cableGeo.attributes.position.needsUpdate = true;
     /* the rail camera tracks along its 16 m of rail */
     const s = Math.sin(time * 0.13) * 7;
     dolly.position.set(Math.sin(railA) * RAIL_R + Math.cos(railA) * s, 0.1, Math.cos(railA) * RAIL_R - Math.sin(railA) * s);
@@ -857,7 +895,13 @@ function lookPair(hours) {
   return [LOOKS.night, LOOKS.night, 0];
 }
 
+/* what grounds.js needs from here to paint its stands and screens */
+const KIT = { canvasTexture, noise, seatTexture, screenTexture, lampTexture, ribbonTexture };
+
+/* labels.venue: a CWC27 ground (grounds.js); without one, the WCC Arena */
 export function buildWorld(renderer, quality, labels = {}) {
+  const design = GROUNDS[labels.venue] || null;
+  if (design) labels = { ...labels, spider: design.spider || false };
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog("#cfdceb", 220, 700);
   const sky = skyDome();
@@ -881,7 +925,10 @@ export function buildWorld(renderer, quality, labels = {}) {
 
   /* Outfield */
   const grass = groundTexture(BOWL.inner + 0.5);
-  const field = new THREE.Mesh(new THREE.CircleGeometry(BOWL.inner + 0.5, quality.segments), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 }));
+  const grain = grassGrain();
+  grain.repeat.set((BOWL.inner + 0.5) * 2 / 1.5, (BOWL.inner + 0.5) * 2 / 1.5);
+  const field = new THREE.Mesh(new THREE.CircleGeometry(BOWL.inner + 0.5, quality.segments), new THREE.MeshStandardMaterial({ map: grass, bumpMap: grain, bumpScale: 0.6, roughness: 0.95 }));
+  if (design && design.grass) field.material.color.set(design.grass);
   field.rotation.x = -Math.PI / 2;
   field.receiveShadow = true;
   scene.add(field);
@@ -922,7 +969,7 @@ export function buildWorld(renderer, quality, labels = {}) {
   scene.add(boards);
   /* behind the boards: a darker, worn apron up to the stands, and a tall LED band at their foot */
   const apron = new THREE.Mesh(new THREE.RingGeometry(PITCH.boundary + 4.2, BOWL.inner + 0.4, quality.segments, 1),
-    new THREE.MeshStandardMaterial({ color: "#3a7232", roughness: 0.95 }));
+    new THREE.MeshStandardMaterial({ color: (design && design.apron) || "#3a7232", roughness: 0.95 }));
   apron.rotation.x = -Math.PI / 2;
   apron.position.y = 0.02;
   apron.receiveShadow = true;
@@ -941,6 +988,18 @@ export function buildWorld(renderer, quality, labels = {}) {
   const led = new THREE.Mesh(new THREE.CylinderGeometry(BOWL.inner - 0.8, BOWL.inner - 0.8, 1.0, quality.segments * 2, 1, true),
     new THREE.MeshStandardMaterial({ map: ledTex, emissive: "#ffffff", emissiveMap: ledTex, emissiveIntensity: 0.6, roughness: 0.5, side: THREE.BackSide }));
   led.position.y = 0.5;
+  /* a small ground has a white picket fence at the foot of its banks instead */
+  if (design && design.fence === "picket") {
+    const pickets = canvasTexture(256, 64, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#f4f4ef";
+      for (let x = 0; x < w; x += 16) { ctx.fillRect(x + 3, 8, 9, h - 8); ctx.beginPath(); ctx.moveTo(x + 3, 9); ctx.lineTo(x + 7.5, 1); ctx.lineTo(x + 12, 9); ctx.fill(); }
+      ctx.fillRect(0, 18, w, 5); ctx.fillRect(0, h - 18, w, 5);
+    }, [Math.round(Math.PI * 2 * (BOWL.inner - 0.8) / 4), 1]);
+    led.material = new THREE.MeshStandardMaterial({ map: pickets, transparent: true, alphaTest: 0.5, roughness: 0.7, side: THREE.DoubleSide });
+    led.scale.y = 1.1;
+    led.position.y = 0.55;
+  }
   scene.add(led);
   /* the boards are LED: every few seconds the adverts step round a panel */
   const boardTex = boards.material.map;
@@ -955,7 +1014,7 @@ export function buildWorld(renderer, quality, labels = {}) {
     if (step !== boardStep) { boardStep = step; boardTex.offset.x = (step % 16) / 16; ledTex.offset.x = ((step * 5) % 12) / 12; }
   }
 
-  const bowl = stadium(quality, labels);
+  const bowl = design ? buildGround(design, quality, labels, KIT) : stadium(quality, labels);
   scene.add(bowl.group);
 
   const stumpMat = new THREE.MeshStandardMaterial({ color: "#f3efe6", roughness: 0.5 });
@@ -988,8 +1047,10 @@ export function buildWorld(renderer, quality, labels = {}) {
     const [a, b, t] = lookPair(hours);
     sky.paint(mixColour(new THREE.Color(), a.top, b.top, t), mixColour(new THREE.Color(), a.horizon, b.horizon, t), mixColour(new THREE.Color(), a.below, b.below, t));
     mixColour(scene.fog.color, a.fog, b.fog, t);
-    scene.fog.near = mix(a.fogNear, b.fogNear, t);
-    scene.fog.far = mix(a.fogFar, b.fogFar, t);
+    /* air: hazy by the sea (below 1), clear at altitude (above 1) */
+    const air = (design && design.air) || 1;
+    scene.fog.near = mix(a.fogNear, b.fogNear, t) * air;
+    scene.fog.far = mix(a.fogFar, b.fogFar, t) * air;
     mixColour(hemi.color, a.skyFill, b.skyFill, t);
     mixColour(hemi.groundColor, a.groundFill, b.groundFill, t);
     hemi.intensity = mix(a.fill, b.fill, t);
@@ -1002,6 +1063,7 @@ export function buildWorld(renderer, quality, labels = {}) {
     bowl.headMat.emissiveIntensity = mix(a.heads, b.heads, t);
     const beam = mix(a.floods, b.floods, t) * 0.3;
     for (const f of floods) f.intensity = beam;
+    if (bowl.setNight) bowl.setNight(mix(a.floods, b.floods, t));
   }
 
   /* change the strip's condition (a new match, or a new pitch) */

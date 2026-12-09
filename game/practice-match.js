@@ -15,7 +15,7 @@
 import * as THREE from "three";
 import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, mirrorPlan } from "./ball.js?v=9";
 import { pickShot, shotSuit, shotGuide } from "./shots.js?v=1";
-import { buildWorld, buildBall } from "./world.js?v=18";
+import { buildWorld, buildBall } from "./world.js?v=34";
 import { loadRig } from "./rig.js?v=7";
 import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js?v=15";
 import { strokeFor, BATTER_SPOT, KITS } from "./figure.js?v=5";
@@ -79,7 +79,7 @@ export function currentPracticeMatch() { return active; }
    Starting the match again with options.resume replays the log through the
    rules engine and picks up at the next ball. A finished match clears it. */
 export const SAVE_KEY = "world-cricket-champs-match-in-progress";
-const SAVE_OPTIONS = ["mode", "level", "difficulty", "teamCode", "oppCode", "overs", "wickets", "format", "startHour", "knockout", "label", "noRestart", "pitch", "cwc"];
+const SAVE_OPTIONS = ["mode", "level", "difficulty", "teamCode", "oppCode", "overs", "wickets", "format", "startHour", "knockout", "label", "noRestart", "pitch", "cwc", "venue"];
 export function savedMatch() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
@@ -267,6 +267,8 @@ function createSession(options) {
   const pitchKind = PITCHES[options.pitch] ? options.pitch : (() => { const r = Math.random(); return r < 0.35 ? "hard" : r < 0.65 ? "dry" : r < 0.82 ? "dusty" : "dead"; })();
   const pitchInfo = setPitch(pitchKind);
   labels.pitch = pitchKind;
+  /* the ground: a CWC27 fixture plays at its own venue (game/grounds.js) */
+  if (options.venue) labels.venue = options.venue;
   labels.teamColors = teams.map((t) => (t.kit && t.kit.shirt) || "#1f5fbf");
   const { scene, strikerStumps, bowlerStumps, update: updateWorld, cheer: crowdCheer, setTimeOfDay, setScreens, dugouts, setBattingDugout } = buildWorld(renderer, quality, labels);
   if (setTimeOfDay && START_HOUR != null) setTimeOfDay(START_HOUR);
