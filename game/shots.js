@@ -17,7 +17,7 @@
      foot     "front" | "back" | null (null: from the length of the ball)
      special  the sweep family (sweep, reverse sweep, paddle, scoop)
      plan     contactPlan(delivery) in batter space ({ front, at })
-   -> { clip, label, angle, front, family, shot }
+   -> { clip, label, angle, front, family, shot, auto }  auto: no direction held
    shotSuit(info, plan, delivery) -> 0.4..1, how well the stroke suits the ball.
    ========================================================================== */
 
@@ -119,7 +119,7 @@ export function pickShot({ aim, shot = "ground", foot = null, special = false, p
   if (shot === "defend") {
     const front = foot ? foot === "front" : plan.front;
     const angle = sector ? Math.max(-0.7, Math.min(0.7, sector.angle * 0.35)) : plan.at.x * 0.6;
-    return { clip: front ? "forward_defence" : "back_defence", label: front ? "Forward defence" : "Back-foot defence", angle, front, family: "defend", shot };
+    return { clip: front ? "forward_defence" : "back_defence", label: front ? "Forward defence" : "Back-foot defence", angle, front, family: "defend", shot, auto: !sector };
   }
   /* sweeps and scoops are played down on one knee: always front foot */
   const front = special ? true : foot ? foot === "front" : plan.front;
@@ -130,7 +130,7 @@ export function pickShot({ aim, shot = "ground", foot = null, special = false, p
   if (!special && !front && entry.clip === "pull" && plan.at.y > 1.2) entry = { ...entry, clip: "hook", label: shot === "loft" ? "Hook" : "Hook along the ground", family: "hook" };
   /* a stick held between two sectors nudges the stroke that way (half the difference) */
   const nudge = sector ? wrap(sector.angle - sector.centre) * 0.5 : 0;
-  return { clip: entry.clip, label: entry.label, angle: wrap(entry.angle + nudge), front, family: entry.family, shot };
+  return { clip: entry.clip, label: entry.label, angle: wrap(entry.angle + nudge), front, family: entry.family, shot, auto: !sector };
 }
 
 /* How well the chosen stroke suits this ball (on top of ball.js's own

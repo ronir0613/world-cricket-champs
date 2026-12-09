@@ -13,8 +13,8 @@
    Rules: game/match-rules.js. Fielding and running: game/fielding.js.
    ========================================================================== */
 import * as THREE from "three";
-import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, mirrorPlan } from "./ball.js?v=9";
-import { pickShot, shotSuit, shotGuide } from "./shots.js?v=1";
+import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, mirrorPlan } from "./ball.js?v=10";
+import { pickShot, shotSuit, shotGuide } from "./shots.js?v=2";
 import { buildWorld, buildBall } from "./world.js?v=36";
 import { loadRig } from "./rig.js?v=9";
 import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js?v=15";
@@ -1510,7 +1510,7 @@ function createSession(options) {
     const shift = (c.guard || 0) * H;
     const planB = { ...planW, at: { ...planW.at, x: planW.at.x * H - shift } };
     const info = pickShot({ aim, shot, foot, special, plan: planB });
-    c.result = resolveShot(c.delivery, { pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family,
+    c.result = resolveShot(c.delivery, { pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, auto: info.auto,
       suit: shotSuit(info, planB, c.delivery), hand: H, advanced: !!c.advanced, guard: shift }, level, rng, { field: true });
     c.plan = c.result.plan;
     c.strokeInfo = info;

@@ -288,6 +288,20 @@ export function mirrorPlan(delivery, hand = 1) {
 /* How long the swing takes from button press to the bat meeting the ball. */
 export const SWING_LEAD = { ground: 0.17, loft: 0.2, defend: 0.12 };
 
+/* Shot rewards. With no direction held the game plays with the line, but only
+   a controlled push (AUTO_POWER): choosing the direction yourself is what earns
+   a full-blooded stroke. Timing quality falls off smoothly from dead centre
+   (1) to the edge of the "ok" window (TIMING_FLOOR), so nearer is always better. */
+export const AUTO_POWER = 0.86;
+const TIMING_FLOOR = 0.55;
+function timingQuality(size, ok) {
+  const f = Math.min(1, size / ok);
+  return 1 - (1 - TIMING_FLOOR) * Math.pow(f, 1.4);
+}
+/* a lofted hit's speed off the bat: steep in quality, so only a near-perfect
+   stroke clears the rope in the air; a good one is a contest in the deep */
+const loftSpeed = (q) => 12 + 27 * Math.pow(q, 4);
+
 /* Direction of a shot in the field: angle from straight down the ground
    (+z) towards the leg side (+x), in radians. */
 function aimAngle(aim, contactX) {
@@ -389,9 +403,10 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
   }
 
   let angle = input.angle != null ? input.angle : aimAngle(input.aim, bp.at.x);
-  const timingQ = grade === "perfect" ? 1 : grade === "good" ? 0.82 : 0.55;
+  const timingQ = timingQuality(size, ok);
   const suit = suitability(input.shot, angle, bp.at, plan.front) * (input.suit ?? 1);
-  const quality = Math.max(0.1, Math.min(1, timingQ * suit + rng.range(-0.05, 0.05) + (input.advanced && delivery.spin && input.shot === "loft" ? 0.12 : 0)));
+  const power = input.auto && input.shot !== "defend" ? AUTO_POWER : 1;
+  const quality = Math.max(0.1, Math.min(1, timingQ * suit * power + rng.range(-0.04, 0.04) + (input.advanced && delivery.spin && input.shot === "loft" ? 0.08 : 0)));
 
   /* Timing pulls the ball round: early goes to leg, late goes to off. */
   angle += -error / ok * 0.45;
@@ -439,7 +454,7 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
   } else if (input.shot === "loft") {
     /* timing decides the distance, smoothly: a perfect or good loft clears the
        rope, a bit off is a contest in the deep, a mistimed one goes straight up */
-    speed = 12 + 27 * quality + rng.range(-1, 1);
+    speed = loftSpeed(quality) + rng.range(-1, 1);
     launch = quality < 0.58 ? rng.range(0.95, 1.1) : 0.44 + (1 - quality) * 0.35 + rng.range(-0.03, 0.03);
   } else {
     speed = 10 + 25 * quality + rng.range(-3, 2.5);
@@ -457,6 +472,8 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
     /* the match decides catches and runs with its fielders */
   } else if (input.shot === "loft" && !(flight.overRope && flight.overRope.inAir) && land && land.dist > 18 && quality < 0.62) {
     out = rng() < 0.75;
+  } else if (input.shot === "loft" && !(flight.overRope && flight.overRope.inAir) && land && land.dist > 40 && quality < 0.9) {
+    out = rng() < 0.35;                           /* held in the deep */
   } else if (input.shot === "ground" && launch > 0.12 && land && land.dist > 7 && land.dist < 32) {
     out = rng() < 0.4;
   }

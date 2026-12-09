@@ -25,7 +25,7 @@
    createReviews(perInnings)      reviews left per side for the innings
    cpuWantsReview(...)            whether the CPU side asks for a review
    ========================================================================== */
-import { PITCH } from "./ball.js?v=9";
+import { PITCH } from "./ball.js?v=10";
 import { ENDS, runnerZ } from "./fielding.js?v=7";
 
 export const REVIEWS_PER_INNINGS = 1;

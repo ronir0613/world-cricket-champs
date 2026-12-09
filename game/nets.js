@@ -5,8 +5,8 @@
    Loaded on demand from features.js, so the menus never pay for Three.js.
    ========================================================================== */
 import * as THREE from "three";
-import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js?v=9";
-import { pickShot, shotSuit } from "./shots.js?v=1";
+import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js?v=10";
+import { pickShot, shotSuit } from "./shots.js?v=2";
 import { buildWorld, buildBall } from "./world.js?v=36";
 import { createBatter } from "./batter.js?v=12";
 import { createBowler } from "./bowler.js?v=7";
@@ -577,7 +577,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     const planB = contactPlan(ballCtx.delivery, foot ? foot === "front" : null);
     const info = pickShot({ aim, shot, foot, special, plan: planB });
     ballCtx.press = { shot, tau, aim, stroke: info };
-    resolveNow({ pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, suit: shotSuit(info, planB, ballCtx.delivery) });
+    resolveNow({ pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, auto: info.auto, suit: shotSuit(info, planB, ballCtx.delivery) });
     ballCtx.plan = ballCtx.result.plan;
     const result = ballCtx.result;
     const contactAt = result.grade === "miss" || result.kind === "beaten" || result.kind === "bowled"

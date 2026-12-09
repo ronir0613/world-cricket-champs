@@ -7,7 +7,7 @@
    z = 20.12, off side -x for the right-handed batter. Times are seconds from
    the moment the bat meets the ball.
    ========================================================================== */
-import { PITCH, sampleAt } from "./ball.js?v=9";
+import { PITCH, sampleAt } from "./ball.js?v=10";
 
 /* The two ends. "ground" is where a batter stands when he is home. */
 export const ENDS = {
