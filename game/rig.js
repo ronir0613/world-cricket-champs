@@ -179,11 +179,46 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     mouth.now += (want - mouth.now) * Math.min(1, dt * rate);
     jaw.quaternion.copy(jawRest).multiply(_qJaw.setFromAxisAngle(_xAxis, JAW_OPEN * mouth.now));
   }
+  /* where he looks: setLookAt(point, weight) each frame turns the neck and
+     head (on top of whatever the clip does) towards a point in the world,
+     usually the ball. Called with nothing, or not called in a frame, the turn
+     eases back to the clip's own head. The face points along +Z in the rest
+     pose (root at the origin, unturned); that is measured once per bone. */
+  const gaze = { at: new THREE.Vector3(), want: 0, w: 0, fresh: false, saved: [] };
+  const GAZE = [[bones.neck, 0.35, 0.55], [headBone, 1, 0.95]].filter(([b]) => b)
+    .map(([bone, share, max]) => {
+      const q = bone.getWorldQuaternion(new THREE.Quaternion()).invert();
+      return { bone, share, max, fwd: new THREE.Vector3(0, 0, 1).applyQuaternion(q).normalize() };
+    });
+  const _gp = new THREE.Vector3(), _gf = new THREE.Vector3(), _gq = new THREE.Quaternion(), _gi = new THREE.Quaternion();
+  function poseGaze(dt) {
+    const want = gaze.fresh ? gaze.want : 0;
+    gaze.fresh = false;
+    if (dt > 0) gaze.w += (want - gaze.w) * Math.min(1, dt * 7);
+    if (gaze.w < 0.01) return;
+    for (const g of GAZE) {
+      const b = g.bone;
+      b.parent.updateWorldMatrix(true, false);
+      _gp.copy(gaze.at);
+      b.parent.worldToLocal(_gp).sub(b.position).normalize();
+      _gf.copy(g.fwd).applyQuaternion(b.quaternion);
+      _gq.setFromUnitVectors(_gf, _gp);
+      /* each bone turns at most `max` radians, and only its share of the way */
+      const ang = 2 * Math.acos(Math.min(1, Math.abs(_gq.w)));
+      const k = Math.min(1, ang > 1e-4 ? g.max / ang : 1) * g.share * gaze.w;
+      _gi.identity().slerp(_gq, k);
+      b.quaternion.premultiply(_gi);
+    }
+  }
   const step = mixer.update.bind(mixer);
   mixer.update = (dt) => {
+    /* the clips may not key every bone every frame: undo last frame's gaze first */
+    for (const [i, g] of GAZE.entries()) if (gaze.saved[i]) g.bone.quaternion.copy(gaze.saved[i]);
     step(dt);
     if (headBone && look.face) headBone.scale.set(headRest.x * look.face.w, headRest.y * look.face.h, headRest.z * look.face.d);
     poseJaw(dt);
+    GAZE.forEach((g, i) => { (gaze.saved[i] ||= new THREE.Quaternion()).copy(g.bone.quaternion); });
+    poseGaze(dt);
     return mixer;
   };
   let current = null;
@@ -230,6 +265,13 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     /* mouth open 0..1 (held until changed), or a running speech rhythm */
     setMouth(open) { mouth.held = Math.max(0, Math.min(1, open)); },
     setTalking(on) { mouth.talking = !!on; },
+    /* look at a world point this frame (weight 0..1); skip a frame and he looks away */
+    setLookAt(point, weight = 1) {
+      if (!point) { gaze.fresh = false; return; }
+      gaze.at.set(point.x, point.y ?? 1.5, point.z);
+      gaze.want = weight;
+      gaze.fresh = true;
+    },
     get talking() { return mouth.talking; },
     update(dt) { mixer.update(dt); }
   };

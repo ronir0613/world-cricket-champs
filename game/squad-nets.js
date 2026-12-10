@@ -89,6 +89,10 @@ function pickStroke(bat) {
   return STROKES[bat.stroke] || STROKES.straight;
 }
 
+/* the backlift: the straight drive's opening frames, up to frame 10 (bat lifted,
+   weight forward a touch, front foot still down), eased in over `rise` seconds */
+const BACKLIFT = { clip: "straight_drive", peak: 10 / 30, rise: 0.45 };
+
 /* Pose a player at one moment of a clip with the root at the origin, run fn, restore. */
 function sampleClip(player, name, time, fn) {
   const saved = { p: player.root.position.clone(), r: player.root.rotation.y };
@@ -135,6 +139,7 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
   }
   let lastBat = null, current = "stance", leaveAt = null;
   let swing = null;                       /* { action, contactAt, from, to, yaw, startAt } */
+  let backlift = null;                    /* { action, t0 } while the bat is up waiting for the ball */
   const target = new THREE.Vector3(home.x, 0, home.z);
   let targetYaw = 0;
 
@@ -144,14 +149,17 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     const contactT = info(s.clip).events.contact;
     const remaining = Math.max(0.05, bat.contactAt - now);
     /* start late enough to finish the backlift in time, at most 2.4x speed */
-    const start = Math.max(0, contactT - remaining * 2.4);
-    const speed = remaining >= contactT ? 1 : (contactT - start) / remaining;
+    let start = Math.max(0, contactT - remaining * 2.4);
+    /* from a held backlift the stroke picks up with the bat already up, not from the stance */
+    if (current === "backlift") start = Math.max(start, Math.min(BACKLIFT.peak, contactT * 0.45));
+    const span = contactT - start;
+    const speed = remaining >= span ? 1 : span / remaining;
     const action = player.play(s.clip, { fade: Math.min(0.12, remaining * 0.5), loop: false });
     /* the clip's time is set every frame (timeScale 0; the mixer still runs the
        fade), so the bat is exactly at its contact frame when the ball arrives */
     action.timeScale = 0;
     action.time = start;
-    const delay = remaining > contactT ? remaining - contactT : 0;
+    const delay = Math.max(0, remaining - span);
     /* turn towards the aimed direction (a little), then shift so the sweet spot meets the ball */
     /* worked out as for a right-hander (mirrored back below) */
     const aimR = (bat.aim || 0) * hand;
@@ -191,6 +199,14 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     if (bat !== lastBat) {
       lastBat = bat;
       if (bat.phase === "swing") startSwing(bat, ctx && ctx.plan, now);
+      else if (bat.phase === "backlift" && rig.clips[BACKLIFT.clip]) {
+        /* the trigger and backlift: the opening frames of the straight drive
+           (weight shifts, bat lifts), eased in and held until the shot */
+        swing = null; current = "backlift";
+        backlift = { action: player.play(BACKLIFT.clip, { fade: 0.15, loop: false }), t0: now };
+        backlift.action.timeScale = 0;
+        backlift.action.time = 0;
+      }
       else if (bat.phase === "leave") { swing = null; current = "leave"; leaveAt = now; player.play("leave", { fade: 0.15, loop: false }); }
       else if (current !== "stance" && (bat.phase === "stance" || bat.phase === "recover")) {
         swing = null; current = "stance"; player.play("stance", { fade: 0.45 });
@@ -210,6 +226,10 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
       current = "rest";
       player.play("bat_idle", { fade: 0.5 });
     }
+    if (backlift && current === "backlift") {
+      const k = THREE.MathUtils.clamp((now - backlift.t0) / BACKLIFT.rise, 0, 1);
+      backlift.action.time = BACKLIFT.peak * k * k * (3 - 2 * k);
+    } else backlift = null;
     if (swing) {
       const a = swing.action;
       const clipEnd = a.getClip().duration;

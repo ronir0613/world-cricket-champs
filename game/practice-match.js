@@ -1236,7 +1236,7 @@ function createSession(options) {
         e.spot = s.name; e.name = names[i];
         const k = Math.min(1, 18 / far);
         e.pos.set(s.x + (cur.x - s.x) * k, 0, s.z + (cur.z - s.z) * k);
-        e.move = { from: e.pos.clone(), to: new THREE.Vector3(s.x, 0, s.z), t0, t1: t0 + Math.max(0.6, Math.min(far, 18) / 6) };
+        e.move = { from: e.pos.clone(), to: new THREE.Vector3(s.x, 0, s.z), t0, t1: t0 + Math.max(0.8, Math.min(far, 18) / 4.2) };
         return;
       }
       e.pos.set(s.x, 0, s.z);
@@ -3079,9 +3079,11 @@ function createSession(options) {
     try { window.dispatchEvent(new CustomEvent("wcc:practice-match-complete", { detail: { level, result: res.text, won } })); } catch (_) { /* optional */ }
   }
 
+  let umpireSignalUntil = 0;
   function umpireSignal(name) {
     if (!umpire) return;
     umpire.play(name, { fade: 0.2, loop: false });
+    umpireSignalUntil = clock.game + 2.4;          /* the signal's own head (the not-out shake) wins */
     later(2.2, () => umpire && umpire.play("umpire_idle", { fade: 0.4 }));
   }
 
@@ -3299,9 +3301,68 @@ function createSession(options) {
   /* ---------- players per frame ---------- */
   let clockDt = 0;
   let hitStopUntil = 0;           /* a well-struck ball: time nearly stops for a moment */
+  /* idles start at each player's own point in the loop and run at his own
+     pace, so eleven fielders don't breathe and shift their weight in step */
+  const PHASED = new Set(["field_idle", "field_ready", "keeper_crouch"]);
   function loopClip(e, name, scale = 1) {
-    if (e.clip !== name) { e.action = e.player.play(name, { fade: 0.18 }); e.clip = name; }
-    e.action.timeScale = scale;
+    if (e.seed == null) e.seed = Math.random();
+    if (e.clip !== name) {
+      e.action = e.player.play(name, { fade: 0.18 }); e.clip = name;
+      if (PHASED.has(name)) e.action.time = e.seed * e.action.getClip().duration;
+    }
+    e.action.timeScale = scale * (PHASED.has(name) ? 0.88 + 0.24 * e.seed : 1);
+  }
+  /* A run from A to B that must arrive at t1: he gets up to speed over the
+     first strides and eases down at the end (to a stop, or still moving into
+     a pickup or a catch), instead of gliding at one speed from a standing
+     start. Returns the fraction of the way covered and the speed now. */
+  function runProfile(m, now, endFrac) {
+    const T = Math.max(0.05, m.t1 - m.t0), D = m.from.distanceTo(m.to);
+    if (!m.prof) {
+      const ta = Math.min(0.45, T * 0.35), td = Math.min(0.35, T * 0.3);
+      const vmax = D / Math.max(0.05, T - ta / 2 - td * (1 - endFrac) / 2);
+      m.prof = { ta, td, vmax, vend: vmax * endFrac };
+    }
+    const { ta, td, vmax, vend } = m.prof;
+    const u = THREE.MathUtils.clamp(now - m.t0, 0, T);
+    let d, v;
+    if (u < ta) { d = vmax * u * u / (2 * ta); v = vmax * u / ta; }
+    else if (u < T - td) { d = vmax * (u - ta / 2); v = vmax; }
+    else { const x = u - (T - td); d = vmax * (T - td - ta / 2) + vmax * x - (vmax - vend) * x * x / (2 * td); v = vmax - (vmax - vend) * x / td; }
+    return { k: D > 1e-4 ? Math.min(1, d / D) : 1, speed: v, vmax };
+  }
+  /* The walk-in: as the bowler runs in, everyone fielding away from the bat
+     walks a few paces in towards the striker, and strolls back to his mark
+     once the ball is dead. Close catchers and the keeper stay put. */
+  const WALK_IN_RATE = 1.3;                  /* m/s, a brisk walk */
+  function walkInDir(e) {
+    const H = strikerHand();
+    const dx = BATTER_SPOT.x * H - e.base.x, dz = BATTER_SPOT.z - e.base.z, d = Math.hypot(dx, dz);
+    return d > 1e-3 ? { x: dx / d, z: dz / d, d } : { x: 0, z: 0, d: 0 };
+  }
+  function updateWalkInFielder(e, now, dt) {
+    if (e.walkIn == null) e.walkIn = 0;
+    if (e.role !== "fielder" || !e.base) { e.walkIn = 0; return 0; }
+    const dir = walkInDir(e);
+    const c = ballCtx;
+    const span = dir.d > 15 ? 1.6 + 1.6 * (e.seed ?? 0.5) : 0;
+    let want;
+    if ((phase === "runup" || phase === "live") && c) want = span * THREE.MathUtils.smoothstep(now - c.releaseAt, -2.4, -0.3);
+    else if (phase === "field") want = e.walkIn;       /* the ball is in play: he stays where he is */
+    else want = 0;
+    const step = THREE.MathUtils.clamp(want - e.walkIn, -WALK_IN_RATE * dt, WALK_IN_RATE * dt);
+    e.walkIn += step;
+    return dt > 0 ? step / dt : 0;
+  }
+  /* the walk-in is only drawn on top of his spot; the moment he has to go
+     somewhere (a chase, a catch, a throw to take) it becomes where he is */
+  function bakeWalkIn(e) {
+    if (!e.walkIn || e.walkIn < 0.01 || !e.base) { e.walkIn = 0; return; }
+    const dir = walkInDir(e);
+    const off = new THREE.Vector3(dir.x * e.walkIn, 0, dir.z * e.walkIn);
+    e.pos.add(off);
+    if (e.move && !e.move.baked) e.move.from.add(off);
+    e.walkIn = 0;
   }
   function timedClip(e, name, at, now) {
     if (e.clip !== name) { e.action = e.player.play(name, { fade: 0.1, loop: false }); e.clip = name; e.action.timeScale = 0; }
@@ -3322,6 +3383,9 @@ function createSession(options) {
   function updateFielder(e, now, dt) {
     const c = ballCtx;
     const ballLive = c && phase !== "setup";
+    if (e.move && !e.move.baked) { bakeWalkIn(e); e.move.baked = true; }
+    else if ((e.timed || e.override) && e.walkIn) bakeWalkIn(e);
+    let gazeAt = null, gazeW = 0;
     if (e.timed && now >= e.timed.at && e.catchPose) {
       /* the catch: on the spot the hands meet the ball, turning square to it */
       const cp = e.catchPose;
@@ -3340,11 +3404,14 @@ function createSession(options) {
       timedClip(e, e.timed.name, e.timed.at, now);
       if (e.face) faceTo(e, e.face(), Math.min(1, dt * 8));
     } else if (e.move && now >= e.move.t0 && now < e.move.t1) {
-      const k = (now - e.move.t0) / (e.move.t1 - e.move.t0);
+      /* into a pickup or a catch he is still moving at the end; anywhere else he pulls up */
+      const { k, speed, vmax } = runProfile(e.move, now, e.timed ? 0.45 : 0);
       e.pos.lerpVectors(e.move.from, e.move.to, k);
-      const speed = e.move.from.distanceTo(e.move.to) / Math.max(0.05, e.move.t1 - e.move.t0);
       faceTo(e, e.move.to, Math.min(1, dt * 10));
-      loopClip(e, "run", Math.min(2.2, Math.max(0.8, speed / 3.2)));
+      /* a short stroll is a walk; anything quicker is a run, its stride matched to the speed */
+      if (vmax < 2.4) loopClip(e, "walk", THREE.MathUtils.clamp(speed / 1.2, 0.6, 1.8));
+      else loopClip(e, "run", THREE.MathUtils.clamp(speed / 3.2, 0.75, 2.2));
+      if (ballLive && phase === "field") { gazeAt = ball.ball.position; gazeW = 0.7; }
     } else if (c && c.appealAt != null && now >= c.appealAt && now - c.appealAt < 3.2 && !c.fielding && appealsWith(e)) {
       /* the appeal: the keeper and the close catchers go up with the bowler,
          each a beat apart, turned to the umpire */
@@ -3361,16 +3428,27 @@ function createSession(options) {
       /* a long way round (just jogged back to his spot, back to the batter):
          he turns briskly, not a slow spin on the spot in his crouch */
       const off = Math.abs(Math.atan2(Math.sin(Math.atan2(look.x - e.pos.x, look.z - e.pos.z) - e.yaw), Math.cos(Math.atan2(look.x - e.pos.x, look.z - e.pos.z) - e.yaw)));
-      faceTo(e, look, Math.min(1, dt * (off > 1.2 ? 9 : 4)));
+      const walkV = updateWalkInFielder(e, now, dt);
+      if (walkV < -0.3 && e.walkIn > 0.4) {
+        /* strolling back to his mark: he turns and walks there */
+        faceTo(e, { x: e.base.x, z: e.base.z }, Math.min(1, dt * 5));
+      } else faceTo(e, look, Math.min(1, dt * (off > 1.2 ? 9 : 4)));
       /* the keeper crouches for the ball; between balls he stands up */
       if (e.role === "keeper" && (phase === "setup" || phase === "runup" || phase === "live")) {
         const take = c && c.delivery && !c.fielding ? c.releaseAt + keeperTakeTime(c) - 0.4 : null;
         if (take != null && now >= take && c.result && c.result.kind !== "bowled") timedClip(e, "keeper_take", take, now);
         else loopClip(e, "keeper_crouch");
-      } else loopClip(e, phase === "runup" || phase === "live" ? "field_ready" : "field_idle");
+      } else if (Math.abs(walkV) > 0.3) loopClip(e, "walk", THREE.MathUtils.clamp(Math.abs(walkV) / 1.2, 0.7, 1.3));
+      else loopClip(e, phase === "runup" || phase === "live" ? "field_ready" : "field_idle");
+      /* eyes on the ball once it's bowled (the keeper from the bowler's hand), on the batter before */
+      if (e.role === "keeper" && c && (phase === "runup" || phase === "live")) { gazeAt = ball.ball.position; gazeW = 1; }
+      else if (ballLive && phase !== "runup") { gazeAt = ball.ball.position; gazeW = 0.9; }
+      else if (!e.face) { gazeAt = { x: look.x, y: 1.1, z: look.z }; gazeW = 0.6; }
     }
+    if (gazeAt && e.player.setLookAt) e.player.setLookAt(gazeAt, gazeW);
     e.player.update(dt);
     e.player.root.position.copy(e.pos);
+    if (e.walkIn) { const dir = walkInDir(e); e.player.root.position.x += dir.x * e.walkIn; e.player.root.position.z += dir.z * e.walkIn; }
     e.player.root.rotation.y = e.yaw;
     /* a dive to the right is the left one mirrored (the bowler keeps his own arm's mirror) */
     if (e.role !== "bowler") e.player.root.scale.x = e.catchPose && e.catchPose.mirror && e.timed && now >= e.timed.at ? -1 : 1;
@@ -3413,8 +3491,37 @@ function createSession(options) {
     }
   }
 
+  /* Who watches what: everyone's head follows the ball once it is bowled
+     (rig setLookAt), on top of the clips. A shot clip keeps its own head
+     until the ball is hit; then the batter watches where it went. */
+  function setGazes(now) {
+    const c = ballCtx;
+    const seen = c && ball.ball.visible ? ball.ball.position : null;
+    if (!seen) return;
+    const tau = now - c.releaseAt;
+    const afterRelease = (phase === "live" || phase === "field" || phase === "dead") && tau > 0.05;
+    /* a cutscene actor (a celebration, raising the bat, walking off) and an appeal keep their own heads */
+    const acting = (p) => shotActor && shotActor.player === p;
+    const appealing = c.appealAt != null && now - c.appealAt < APPEAL_HOLD;
+    if (c.modelA && c.modelA.player.setLookAt && !acting(c.modelA.player)) {
+      const ph = c.bat && c.bat.phase;
+      let w = 0;
+      if (c.modelA.manual) w = phase === "field" ? 0.6 : 0;
+      else if (ph === "stance" || ph === "backlift") w = phase === "runup" || phase === "live" ? 0.9 : 0;
+      else if (ph === "swing") w = c.contactAbs != null && now > c.contactAbs + 0.2 ? 0.85 : 0;
+      else if (ph === "leave") w = 0.6;
+      if (w) c.modelA.player.setLookAt(seen, w);
+    }
+    if (c.modelB && c.modelB.player.setLookAt && afterRelease && !acting(c.modelB.player)) c.modelB.player.setLookAt(seen, 0.8);
+    if (bowlerW && bowlerW.player.setLookAt && tau > 0.25 && phase !== "runup" && !appealing && !acting(bowlerW.player)) bowlerW.player.setLookAt(seen, 0.8);
+    if (afterRelease && clock.game > umpireSignalUntil) {
+      if (umpire && umpire.setLookAt) umpire.setLookAt(seen, 0.8);
+      if (legUmpire && legUmpire.setLookAt) legUmpire.setLookAt(seen, 0.8);
+    }
+  }
   function updateFigures(now, dt) {
     const c = ballCtx;
+    setGazes(now);
     /* Between balls and while a ball is bowled the bowler belongs to his own
        run-up controller, whatever else last drove him: a skipped cutscene's
        celebration, taking a throw at his stumps, a fielding move or an appeal.
