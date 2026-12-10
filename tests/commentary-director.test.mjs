@@ -502,3 +502,26 @@ test("director: Kohli's line goes with his walk out to the middle", () => {
   events.emit("batterWalkIn", { match, innings: inn, batter: "Virat Kohli" });
   assert.equal(world.plays.at(-1).slug, "kohli-in-first");
 });
+
+/* ---- the watchdog: a clip that stalls (the phone took the audio) must not hold play ---- */
+test("commentary: a clip that stops without ending is given up, so play goes on", async () => {
+  let t = 0;
+  class StuckAudio {
+    constructor() { this.currentTime = 0; this.paused = true; this.l = {}; }
+    addEventListener(n, f) { (this.l[n] ||= new Set()).add(f); }
+    removeEventListener(n, f) { this.l[n] && this.l[n].delete(f); }
+    play() { this.paused = false; return Promise.resolve(); }   /* plays, never moves, never ends */
+    pause() { this.paused = true; }
+    set src(v) { /* stop() clears it */ }
+  }
+  const c = createCommentary({ createAudio: () => new StuckAudio(), now: () => t });
+  await c.ready;
+  const intro = c.intro();
+  await Promise.resolve(); await Promise.resolve();
+  assert.ok(c.current, "the intro is playing");
+  const idle = c.idle();
+  t = 10;                                                       /* time passes with no progress */
+  const done = await Promise.race([idle.then(() => "idle"), new Promise((r) => setTimeout(() => r("stuck"), 3500))]);
+  assert.equal(done, "idle");
+  assert.equal(await intro, false);
+});

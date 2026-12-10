@@ -112,6 +112,9 @@ function autoSector(plan, front) {
   return "straight";
 }
 
+/* how well a lofted stroke suits a good-length ball (see shotSuit) */
+export const LOFT_GOOD_LENGTH = 0.88;
+
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function pickShot({ aim, shot = "ground", foot = null, special = false, plan }) {
@@ -157,6 +160,15 @@ export function shotSuit(info, plan, delivery) {
   if (info.family === "hook" && plan.at.y < 1.0) s *= 0.7;
   if (info.family === "glance" && plan.at.x < -0.25 && info.angle > 0) s *= 0.55;
   if (info.family === "slog" && spin === false && short) s *= 0.75;
+  /* going aerial needs the right ball: a full one to drive or slog, a short
+     one to pull, hook or upper-cut. Lofting a good length or a yorker is a
+     risk that the field punishes. */
+  if (info.shot === "loft" && !kneel) {
+    const pullFamily = info.family === "pull" || info.family === "hook" || info.family === "upper";
+    if (yorker) s *= 0.7;
+    else if (!full && !short) s *= LOFT_GOOD_LENGTH;
+    else if (short && !pullFamily) s *= 0.75;
+  }
   return Math.max(0.35, Math.min(1, s));
 }
 

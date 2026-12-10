@@ -5,7 +5,7 @@
    ========================================================================== */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { PITCH } from "./ball.js?v=10";
+import { PITCH } from "./ball.js?v=11";
 import { GROUNDS, buildGround } from "./grounds.js?v=25";
 
 function canvasTexture(width, height, draw, repeat) {

@@ -37,6 +37,7 @@
    ========================================================================== */
 import { cachedClip } from "./commentary-store.js?v=1";
 const BASE = new URL("../assets/commentary/", import.meta.url).href;
+const STALL = 4;      /* s without progress (or still loading) before a clip is given up (watch) */
 const EVENTS = ["miss-and-leave", "0", "1", "2", "3", "4", "6", "catch", "wide", "noball", "byes"];
 /* clips that play in full and hold the game until they end */
 export const MOMENT = new Set(["event", "decision", "break"]);
@@ -178,7 +179,25 @@ export function createCommentary({
       try { audio.currentTime = 0; } catch { /* not loaded yet */ }
       const p = audio.play();
       if (p && p.catch) p.catch(() => { missing.add(slug); finish(false); });   /* blocked or missing: carry on silently */
+      watch(audio, () => settled, () => finish(false));
     });
+  }
+  /* Watchdog: a clip that stops moving without "ended" (the phone took the
+     audio for a call, the app went to the background, a stalled download)
+     would hold play for ever (sayAndWait). If it makes no progress for
+     STALL seconds while commentary isn't paused, it counts as finished. */
+  function watch(audio, done, give) {
+    let last = audio.currentTime || 0, since = now();
+    const check = () => {
+      if (done()) return;
+      if (paused) since = now();
+      else if (audio.currentTime > last + 1e-3) { last = audio.currentTime; since = now(); }
+      else if (now() - since > STALL) { give(); return; }
+      const t = setTimeout(check, 1000);
+      if (t && t.unref) t.unref();
+    };
+    const t = setTimeout(check, 1000);
+    if (t && t.unref) t.unref();
   }
   /* may a new line (priority, kind) take over from the one playing? */
   function canCut(m, opts) {

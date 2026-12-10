@@ -13,8 +13,10 @@
    Rules: game/match-rules.js. Fielding and running: game/fielding.js.
    ========================================================================== */
 import * as THREE from "three";
-import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, mirrorPlan } from "./ball.js?v=10";
-import { pickShot, shotSuit, shotGuide } from "./shots.js?v=2";
+import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, mirrorPlan } from "./ball.js?v=11";
+import { pickShot, shotSuit, shotGuide } from "./shots.js?v=3";
+import { cpuTimingSpread } from "./cpu-bat.js?v=1";
+import { makePressClock, timingOffset, TOUCH_WINDOWS } from "./press-time.js?v=1";
 import { buildWorld, buildBall } from "./world.js?v=36";
 import { loadRig } from "./rig.js?v=9";
 import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js?v=15";
@@ -24,7 +26,7 @@ import { ENDS, RUN_TIME, RUN_DELAY, fieldPositions, playOut, ballAtEnd, runnerZ,
   FIELD_PRESETS, enforceCircle, circleLimit, legGap, withKeeperAndBowler } from "./fielding.js?v=7";
 import { createFieldMap } from "./field-map.js?v=2";
 import { createMatch, dismissalText } from "./match-rules.js?v=4";
-import { createCommentary } from "./commentary.js?v=7";
+import { createCommentary } from "./commentary.js?v=8";
 import { SQUADS, shortName, batHand, bowlArm } from "./squads.js?v=4";
 import { createDirector } from "./match-director.js?v=8";
 import { matchClock, periodOf, formatClock } from "./match-clock.js?v=1";
@@ -32,7 +34,7 @@ import { createCutscenes } from "./cutscenes.js?v=3";
 import { simulateTo, nextEvent as simNextEvent, chooseBowler as simChooseBowler } from "./match-sim.js?v=1";
 import { createEvents } from "./match-events.js?v=1";
 import { isHeroBall, heroOverPlan } from "./story/hero-plan.js?v=1";
-import { createInput } from "./match-input.js?v=9";
+import { createInput } from "./match-input.js?v=10";
 import { renderHints, runKey, scorecardHtml } from "./match-hud.js?v=6";
 import { lbwTracking, edgeCheck, onField, reviewResult, reviewPace, runOutMargin, runOutTruth, createReviews, cpuWantsReview,
   REVIEWS_PER_INNINGS, REFER_MARGIN } from "./umpiring.js?v=4";
@@ -46,7 +48,6 @@ const NAMES = {
 };
 const SKINS = ["#a8774f", "#d9a882", "#8a5a3c", "#c99a76", "#6f4a33", "#e0b48f"];
 const CPU_SKILL = { Club: 0.25, Domestic: 0.55, International: 0.85 };
-const AI_SIGMA = { Club: 0.06, Domestic: 0.045, International: 0.034 };
 const WIDE_OFF = -0.92, WIDE_LEG = 0.5, WIDE_HIGH = 1.85;
 /* how often a CPU bowler strays: a wide or overstepping */
 const CPU_EXTRAS = { Club: { wide: 0.06, noball: 0.03 }, Domestic: { wide: 0.04, noball: 0.02 }, International: { wide: 0.025, noball: 0.012 } };
@@ -160,6 +161,10 @@ function createSession(options) {
       <div class="m-freehit" data-g="freehit" hidden>Free hit</div>
       <div class="g-delivery" data-g="delivery" hidden></div>
       <div class="g-callout" data-g="callout" hidden><b></b><span></span></div>
+      <div class="g-timing" data-g="timing" hidden aria-hidden="true">
+        <div class="g-timing-bar"><i class="z-miss"></i><i class="z-early"></i><i class="z-good"></i><i class="z-perfect"></i><i class="z-good"></i><i class="z-late"></i><i class="z-miss"></i><em></em></div>
+        <div class="g-timing-labels"><span>Early</span><span>Perfect</span><span>Late</span></div>
+      </div>
       <div class="m-replay-tag" data-g="replayTag" hidden>Replay</div>
       <div class="m-run" data-g="run" hidden></div>
       <div class="m-bowl" data-g="bowl" hidden>
@@ -587,7 +592,8 @@ function createSession(options) {
 
   /* ---------- Input ---------- */
   const clock = { game: 0, frameReal: performance.now() };
-  const pressTimeNow = () => clock.game + (performance.now() - clock.frameReal) / 1000;
+  /* a press counts from its event's own time, less the player's calibration (game/press-time.js) */
+  const pressTimeNow = makePressClock(clock, () => timingOffset(readSettings()));
   const userBatting = () => match && match.current && match.current.bat === USER;
   function panelOpen() { return ["intro", "toss", "pause", "break", "result", "fieldEditor", "pickBowler", "drs", "tv", "verdict", "sim"].map($).find((p) => p && !p.hidden) || null; }
   const batRing = ui.querySelector(".g-ring");
@@ -1481,7 +1487,7 @@ function createSession(options) {
   }
   /* pick the stroke (game/shots.js), then resolve it against the ball */
   function playStroke(c, shot, at, tau, aim, foot, special) {
-    resolveStroke(c, shot, tau, aim, foot, special);
+    resolveStroke(c, shot, tau, aim, foot, special, input.device === "touch" ? TOUCH_WINDOWS : 1);
     c.press = { shot, tau, aim, stroke: c.strokeInfo };
     swingFor(c, shot, at);
   }
@@ -1501,7 +1507,13 @@ function createSession(options) {
     if (model._g && model.root.position.x === model._gAt) model.root.position.x -= model._g;
   }
   const guardMetres = () => (input.state && input.state.guard ? input.state.guard * GUARD_M : 0);
-  function resolveStroke(c, shot, tau, aim, foot, special) {
+  /* the best gap in the field between two angles, in the striker's own frame
+     (ball.js placement: a well-timed stroke finds it) */
+  function placer(H) {
+    const field = fielders.map((e) => ({ x: e.pos.x * H, z: e.pos.z, role: e.role }));
+    return (lo, hi) => bestGap(field, lo, hi);
+  }
+  function resolveStroke(c, shot, tau, aim, foot, special, windowScale = 1) {
     const H = strikerHand();
     const front = special ? true : foot ? foot === "front" : null;
     const planW = contactPlan(c.delivery, front);
@@ -1511,7 +1523,7 @@ function createSession(options) {
     const planB = { ...planW, at: { ...planW.at, x: planW.at.x * H - shift } };
     const info = pickShot({ aim, shot, foot, special, plan: planB });
     c.result = resolveShot(c.delivery, { pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, auto: info.auto,
-      suit: shotSuit(info, planB, c.delivery), hand: H, advanced: !!c.advanced, guard: shift }, level, rng, { field: true });
+      suit: shotSuit(info, planB, c.delivery), hand: H, advanced: !!c.advanced, guard: shift, place: placer(H), windowScale }, level, rng, { field: true });
     c.plan = c.result.plan;
     c.strokeInfo = info;
     c.resolved = true;
@@ -1549,15 +1561,10 @@ function createSession(options) {
     const good = Math.abs(atx) < 0.16 && d.bounce && d.bounce.z > 3.5 && d.bounce.z < 6.6 && !d.spin;
     if (good && chasing < 1.3 && rng() < 0.35) shot = "defend";
     else if (rng() < 0.12 + Math.max(0, chasing - 1.2) * 0.25) shot = "loft";
-    let hard = 1;
-    if (d.bounce && d.bounce.z < 1.2) hard = 1.55;                        /* yorker */
-    else if (good) hard = 1.25;
-    else if (!d.bounce || (d.bounce.z > 1.4 && d.bounce.z < 2.6) || (short && atx < -0.3)) hard = 0.75;
     /* now and then a spinner gets swept (or reverse swept) */
     const special = d.spin && shot !== "defend" && rng() < 0.16;
-    if (d.style === "Slower ball") hard *= 1.3;
-    if (c.meter != null && Math.abs(c.meter) < 0.2) hard *= 1.1;
-    const error = gauss() * AI_SIGMA[level] * hard;
+    /* how hard this ball is to time: good bowling takes wickets (game/cpu-bat.js) */
+    const error = gauss() * cpuTimingSpread({ delivery: d, atx, meter: c.meter, level });
     const sweepAim = special ? (rng() < 0.75 ? { x: 0.95, y: 0.3 } : { x: -0.95, y: 0.2 }) : aim;
     const pressTime = contactPlan(d, special ? true : null).t - SWING_LEAD[shot] + error;
     resolveStroke(c, shot, pressTime, sweepAim, null, special);
@@ -2006,6 +2013,7 @@ function createSession(options) {
     later(delay, () => {
       if (ballCtx !== c) return;
       showCallout(label, detail, out ? "is-out" : (event.boundary ? "is-boundary" : ""));
+      if (c.press && userBatting()) showTiming(c.result);
       $("run").hidden = true;
       ballsBowled += 1;
       if (commentary && !c.said) sayNow(c, commentaryFor(event, c));
@@ -2983,7 +2991,20 @@ function createSession(options) {
     void box.offsetWidth;
     box.classList.add("is-in");
   }
-  function hideCallout() { $("callout").hidden = true; $("delivery").hidden = true; $("run").hidden = true; }
+  function hideCallout() { $("callout").hidden = true; $("delivery").hidden = true; $("run").hidden = true; $("timing").hidden = true; }
+  /* where the player's press fell against the timing windows (as in the nets);
+     the callout's text says the same in words */
+  function showTiming(result) {
+    if (!result || result.error == null || !result.windows) return;
+    const [perfect, good, ok] = result.windows;
+    const box = $("timing");
+    const range = ok * 1.25;
+    const pct = (v) => `${((v / (range * 2)) * 100).toFixed(2)}%`;
+    box.querySelector(".g-timing-bar").style.gridTemplateColumns = [range - ok, ok - good, good - perfect, perfect * 2, good - perfect, ok - good, range - ok].map(pct).join(" ");
+    box.querySelector("em").style.left = `${50 + Math.max(-1, Math.min(1, result.error / range)) * 50}%`;
+    box.dataset.grade = result.grade;
+    box.hidden = false;
+  }
 
   function card(inn) { return scorecardHtml(match, inn, teams); }
   function showBreak() {

@@ -62,7 +62,7 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     if (isBatting()) {
       if (key === "q" || key === "e") { state.held.add(key); return; }      /* footwork, held */
       state.shift = event.shiftKey;
-      const t = actions.pressTime();
+      const t = actions.pressTime(event.timeStamp);
       if (key === " " || key === "j") { event.preventDefault(); call("shot", "ground", t); }
       else if (key === "k") call("shot", "loft", t);
       else if (key === "l") call("shot", "defend", t);
@@ -195,7 +195,7 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     setDevice(event.pointerType === "mouse" ? "keyboard" : "touch");
     if (b.dataset.guard) return;
     if (b.dataset.mod) { if (touchHeld.has(b.dataset.mod)) touchHeld.delete(b.dataset.mod); else touchHeld.add(b.dataset.mod); syncTouchMods(); return; }
-    if (b.dataset.shot) call("shot", b.dataset.shot, actions.pressTime());
+    if (b.dataset.shot) call("shot", b.dataset.shot, actions.pressTime(event.timeStamp));
     else if (b.dataset.run === "run") call("run");
     else if (b.dataset.run === "back") call("back");
     else if (b.dataset.run === "dive") call("dive");
@@ -238,7 +238,7 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     }
     if (edge(9)) { call("pause"); return; }
     if (edge(8)) call("field");                      /* View / Share: set the field */
-    const t = actions.pressTime();
+    const t = actions.pressTime(pad.timestamp);
     state.padMods.front = button(6) || (pad.buttons[6] && pad.buttons[6].value > 0.4);
     state.padMods.back = button(7) || (pad.buttons[7] && pad.buttons[7].value > 0.4);
     if (isBatting()) {

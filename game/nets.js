@@ -5,8 +5,9 @@
    Loaded on demand from features.js, so the menus never pay for Three.js.
    ========================================================================== */
 import * as THREE from "three";
-import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js?v=10";
-import { pickShot, shotSuit } from "./shots.js?v=2";
+import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js?v=11";
+import { pickShot, shotSuit } from "./shots.js?v=3";
+import { makePressClock, timingOffset, TOUCH_WINDOWS } from "./press-time.js?v=1";
 import { buildWorld, buildBall } from "./world.js?v=36";
 import { createBatter } from "./batter.js?v=12";
 import { createBowler } from "./bowler.js?v=7";
@@ -362,7 +363,8 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   const SHOT_KEYS = { " ": "ground", j: "ground", J: "ground", k: "loft", K: "loft", l: "defend", L: "defend" };
   const AIM_KEYS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
   let clock = { game: 0, frameReal: performance.now() };
-  const pressTimeNow = () => clock.game + (performance.now() - clock.frameReal) / 1000;
+  /* a press counts from its event's own time, less the player's calibration (game/press-time.js) */
+  const pressTimeNow = makePressClock(clock, () => timingOffset(readSettings()));
 
   function setDevice(kind) {
     if (input.device === kind) return;
@@ -401,7 +403,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     if (event.key === "Shift") { input.shift = true; return; }
     if (key.toLowerCase() === "q" || key.toLowerCase() === "e") { input.keys.add(key.toLowerCase()); return; }    /* footwork, held */
     const shotKey = SHOT_KEYS[event.key] || SHOT_KEYS[event.key.toLowerCase()];
-    if (shotKey && !event.repeat) { event.preventDefault(); input.shift = event.shiftKey; playShot(shotKey, pressTimeNow()); }
+    if (shotKey && !event.repeat) { event.preventDefault(); input.shift = event.shiftKey; playShot(shotKey, pressTimeNow(event.timeStamp)); }
   }
   function onKeyUp(event) {
     if (host.hidden) return;
@@ -439,7 +441,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     if (!button) return;
     event.preventDefault();
     setDevice(event.pointerType === "mouse" ? "keyboard" : "touch");
-    playShot(button.dataset.shot, pressTimeNow());
+    playShot(button.dataset.shot, pressTimeNow(event.timeStamp));
   });
   canvas.addEventListener("pointerdown", (event) => { if (event.pointerType !== "mouse") setDevice("touch"); });
   $("pauseBtn").addEventListener("click", () => pause());
@@ -476,7 +478,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
       return;
     }
     if (edge(9)) { pause(); return; }
-    const t = pressTimeNow();
+    const t = pressTimeNow(pad.timestamp);
     if (edge(0)) playShot("ground", t);
     if (edge(3)) playShot("loft", t);
     if (edge(2)) playShot("defend", t);
@@ -503,7 +505,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     const list = HINTS[input.device] || HINTS.keyboard;
     $("hints").innerHTML = list.map(([key, label]) => `<span><kbd>${key}</kbd>${label}</span>`).join("");
     $("howto").innerHTML = [
-      `<li><b>Aim</b> with ${input.device === "touch" ? "the left pad" : input.device === "keyboard" ? "W A S D or the arrows" : "the left stick"}: up hits it straight, left to the off side, right to the leg side.</li>`,
+      `<li><b>Aim</b> with ${input.device === "touch" ? "the left pad" : input.device === "keyboard" ? "W A S D or the arrows" : "the left stick"}: down hits it straight back past the bowler, up plays it fine behind, left to the off side, right to the leg side.</li>`,
       `<li><b>Time it:</b> play your shot just before the ball reaches you. Perfect timing finds the rope.</li>`,
       `<li><b>Ground</b> keeps it down, <b>Loft</b> goes for six but can be caught, <b>Defend</b> keeps your wicket.</li>`,
       `<li>Don't play at all to leave the ball, but not if it's hitting the stumps.</li>`
@@ -577,7 +579,8 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     const planB = contactPlan(ballCtx.delivery, foot ? foot === "front" : null);
     const info = pickShot({ aim, shot, foot, special, plan: planB });
     ballCtx.press = { shot, tau, aim, stroke: info };
-    resolveNow({ pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, auto: info.auto, suit: shotSuit(info, planB, ballCtx.delivery) });
+    resolveNow({ pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, auto: info.auto, suit: shotSuit(info, planB, ballCtx.delivery),
+      windowScale: input.device === "touch" ? TOUCH_WINDOWS : 1 });
     ballCtx.plan = ballCtx.result.plan;
     const result = ballCtx.result;
     const contactAt = result.grade === "miss" || result.kind === "beaten" || result.kind === "bowled"
@@ -635,7 +638,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   function hideCallout() { $("callout").hidden = true; $("delivery").hidden = true; }
   function showTiming(result) {
     if (result.error == null) return;
-    const [perfect, good, ok] = levelCfg.windows;
+    const [perfect, good, ok] = result.windows || levelCfg.windows;
     const box = $("timing");
     const range = ok * 1.25;
     const pct = (v) => `${((v / (range * 2)) * 100).toFixed(2)}%`;

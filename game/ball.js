@@ -294,6 +294,9 @@ export const SWING_LEAD = { ground: 0.17, loft: 0.2, defend: 0.12 };
    (1) to the edge of the "ok" window (TIMING_FLOOR), so nearer is always better. */
 export const AUTO_POWER = 0.86;
 const TIMING_FLOOR = 0.55;
+/* placement window (radians either side of the aim) for a perfect stroke,
+   and the contact quality below which there is no placing it */
+const PLACE_WINDOW = 0.3, PLACE_FROM = 0.6;
 function timingQuality(size, ok) {
   const f = Math.min(1, size / ok);
   return 1 - (1 - TIMING_FLOOR) * Math.pow(f, 1.4);
@@ -364,7 +367,9 @@ export function flyHit(start, speed, launch, angle) {
 }
 
 /* Resolve the batter's input against a delivery.
-   input: { pressTime (s from release, or null), shot, aim: {x, y}, advanced, guard }
+   input: { pressTime (s from release, or null), shot, aim: {x, y}, advanced, guard,
+            auto (no direction held), place(lo, hi) -> angle (the field's best gap),
+            windowScale (wider timing windows, e.g. on touch) }
    advanced: the batter came down the track - easier to get to a spinner (wider
    timing windows, more carry on a loft), harder against pace; a miss leaves
    him out of his ground (result.stranded) for the keeper to stump.
@@ -390,7 +395,8 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
 
   const error = input.pressTime + SWING_LEAD[input.shot] - plan.t; /* negative = early */
   const reach = input.advanced ? (delivery.spin ? 1.25 : 0.85) : 1;
-  const [perfect, good, ok] = level.windows.map((w) => w * reach);
+  const [perfect, good, ok] = level.windows.map((w) => w * reach * (input.windowScale || 1));
+  base.windows = [perfect, good, ok];           /* for the timing bar */
   const stranded = !!input.advanced;
   const size = Math.abs(error);
   const grade = size <= perfect ? "perfect" : size <= good ? "good" : size <= ok ? (error < 0 ? "early" : "late") : "miss";
@@ -405,8 +411,10 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
   let angle = input.angle != null ? input.angle : aimAngle(input.aim, bp.at.x);
   const timingQ = timingQuality(size, ok);
   const suit = suitability(input.shot, angle, bp.at, plan.front) * (input.suit ?? 1);
-  const power = input.auto && input.shot !== "defend" ? AUTO_POWER : 1;
-  const quality = Math.max(0.1, Math.min(1, timingQ * suit * power + rng.range(-0.04, 0.04) + (input.advanced && delivery.spin && input.shot === "loft" ? 0.08 : 0)));
+  const quality = Math.max(0.1, Math.min(1, timingQ * suit + rng.range(-0.04, 0.04) + (input.advanced && delivery.spin && input.shot === "loft" ? 0.08 : 0)));
+  /* drive: how hard the ball comes off the bat. Auto-aim costs power, not
+     safety: the contact (edges, skied lofts) still goes by quality. */
+  const drive = quality * (input.auto && input.shot !== "defend" ? AUTO_POWER : 1);
 
   /* Timing pulls the ball round: early goes to leg, late goes to off. */
   angle += -error / ok * 0.45;
@@ -454,13 +462,21 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
   } else if (input.shot === "loft") {
     /* timing decides the distance, smoothly: a perfect or good loft clears the
        rope, a bit off is a contest in the deep, a mistimed one goes straight up */
-    speed = loftSpeed(quality) + rng.range(-1, 1);
+    speed = loftSpeed(drive) + rng.range(-1, 1);
     launch = quality < 0.58 ? rng.range(0.95, 1.1) : 0.44 + (1 - quality) * 0.35 + rng.range(-0.03, 0.03);
   } else {
-    speed = 10 + 25 * quality + rng.range(-3, 2.5);
+    speed = 10 + 25 * drive + rng.range(-3, 2.5);
     /* a ground shot is hit down: it bounces within a few metres. Only a
        mistimed one (or the odd one off the splice) pops up for a catch */
     launch = quality > 0.6 ? rng.range(-0.12, 0.0) : quality > 0.4 ? rng.range(-0.04, 0.1) : rng.range(0.1, 0.26);
+    /* placement: a well-timed, aimed stroke finds the gap near where it was
+       aimed (input.place(lo, hi) -> angle, batter frame); the better the
+       timing the wider the batter can look */
+    if (input.place && quality > PLACE_FROM) {
+      /* auto-aim finds half the gap: enough for a single, not to pierce the field */
+      const w = PLACE_WINDOW * (input.auto ? 0.5 : 1) * Math.min(1, (quality - PLACE_FROM) / (1 - PLACE_FROM));
+      angle = input.place(angle - w, angle + w);
+    }
   }
   const flight = flyHit(plan.at, speed, launch, H * angle);
 

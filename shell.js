@@ -12,7 +12,7 @@ const splashEl = document.querySelector("#splash");
 
 /* ---------- Global settings, shared by every save ---------- */
 const SETTINGS_KEY = "wcc-settings";
-const SETTINGS_DEFAULTS = { skin: "pro", sfx: true, sfxVolume: 0.6, haptics: true, theme: "day", text: "100", reduceMotion: false, colour: "off" };
+const SETTINGS_DEFAULTS = { skin: "pro", sfx: true, sfxVolume: 0.6, haptics: true, theme: "day", text: "100", reduceMotion: false, colour: "off", timingOffset: 0 };
 
 function readSettings() {
   try { return { ...SETTINGS_DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; }
@@ -451,6 +451,9 @@ function syncSettingsControls() {
   document.querySelector("#motionToggle").setAttribute("aria-checked", String(settings.reduceMotion));
   document.querySelector("#sfxVolume").value = String(Math.round(settings.sfxVolume * 100));
   document.querySelector("#sfxVolumeValue").textContent = `${Math.round(settings.sfxVolume * 100)}%`;
+  const offset = Number(settings.timingOffset) || 0;
+  document.querySelector("#timingOffset").value = String(offset);
+  document.querySelector("#timingOffsetValue").textContent = offset === 0 ? "On time" : offset > 0 ? `Late ${offset} ms` : `Early ${-offset} ms`;
   const skin = settingsPage.querySelector(`input[name=settingSkin][value="${settings.skin}"]`);
   if (skin) skin.checked = true;
   const theme = settingsPage.querySelector(`input[name=settingTheme][value="${settings.theme}"]`);
@@ -473,6 +476,8 @@ document.querySelector("#hapticsToggle").addEventListener("click", () => { saveS
 document.querySelector("#motionToggle").addEventListener("click", () => { saveSettings({ reduceMotion: !settings.reduceMotion }); syncSettingsControls(); });
 document.querySelector("#sfxVolume").addEventListener("input", (event) => { saveSettings({ sfxVolume: Number(event.target.value) / 100 }); syncSettingsControls(); });
 document.querySelector("#sfxVolume").addEventListener("change", () => WCCSound.play("select"));
+/* shot timing calibration (game/press-time.js): positive = the player presses late */
+document.querySelector("#timingOffset").addEventListener("input", (event) => { saveSettings({ timingOffset: Number(event.target.value) }); syncSettingsControls(); });
 settingsPage.addEventListener("change", (event) => {
   if (event.target.name === "settingSkin") saveSettings({ skin: event.target.value });
   if (event.target.name === "settingTheme") saveSettings({ theme: event.target.value });

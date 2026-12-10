@@ -1218,6 +1218,10 @@
 
           <section class="settings-panel" data-settings-panel="controls" aria-labelledby="controlsTitle" hidden>
             <h2 id="controlsTitle">Controls</h2>
+            <label class="volume-field" for="timingOffset"><span>Shot timing</span><output id="timingOffsetValue" for="timingOffset">On time</output>
+              <input id="timingOffset" type="range" min="-150" max="150" step="10" value="0" aria-describedby="timingOffsetHint">
+            </label>
+            <p id="timingOffsetHint" class="settings-hint">If your shots are often late even when you press on time, move this towards Late. A phone or TV with a slow screen usually needs Late 30 to 80 ms.</p>
             <div class="standings-scroll">
               <table class="controls-table">
                 <thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Xbox</th><th scope="col">PlayStation</th></tr></thead>
@@ -2395,9 +2399,9 @@
     });
 
   </script>
-  <script src="features.js?v=71"></script>
+  <script src="features.js?v=72"></script>
   <script type="module" src="story-ui.js?v=5"></script>
-  <script src="shell.js?v=8"></script>
+  <script src="shell.js?v=9"></script>
   <script src="presentation.js?v=2"></script>
   <!-- Pro layout behaviour. Remove together with pro.css to drop Pro. -->
   <script src="pro.js?v=4"></script>

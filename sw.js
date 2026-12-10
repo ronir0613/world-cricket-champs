@@ -1,6 +1,6 @@
 /* Offline support. Network first, so updates always show when online;
    the cache is only used when the network is unavailable. */
-const CACHE = "wcc-v69";
+const CACHE = "wcc-v70";
 const CORE = [
   "./",
   "index.html",
@@ -13,6 +13,7 @@ const CORE = [
   "game/game.css",
   "game/nets.js",
   "game/ball.js",
+  "game/press-time.js",
   "game/world.js",
   "game/grounds.js",
   "game/world-grounds.js",
