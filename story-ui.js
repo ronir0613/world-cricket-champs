@@ -6,12 +6,12 @@
    Uses helpers from index.html's script: showPage, showToast, home,
    careerModesPage, storyModeButton. Exposes window.StoryMode.
    ========================================================================== */
-import { createStory, heroLine, textOf } from "./game/story/story-state.js?v=2";
-import { BEATS, CAST, CASUAL, CHAPTER, RELATIONSHIPS, VENUES, LOCATIONS, locationOf } from "./game/story/story-data.js?v=2";
-import { storyTeam, teamKit, HERO_NAME } from "./game/story/teams.js?v=1";
-import { BRANDS, STORY_BOARDS } from "./game/story/brands.js?v=1";
-import { storyMusic } from "./game/story/music.js?v=3";
-import { scorecard } from "./game/match-sim.js?v=1";
+import { createStory, heroLine, textOf } from "./game/story/story-state.js";
+import { BEATS, CAST, CASUAL, CHAPTER, RELATIONSHIPS, VENUES, LOCATIONS, locationOf } from "./game/story/story-data.js";
+import { storyTeam, teamKit, HERO_NAME } from "./game/story/teams.js";
+import { BRANDS, STORY_BOARDS } from "./game/story/brands.js";
+import { storyMusic } from "./game/story/music.js";
+import { scorecard } from "./game/match-sim.js";
 
 const story = createStory();
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -253,7 +253,7 @@ async function groundFor(venueKey) {
   const v = VENUES[venueKey];
   if (!v) return "";
   if (!groundsList) {
-    try { groundsList = (await import("./game/grounds.js?v=25")).GROUNDS; } catch (_) { groundsList = {}; }
+    try { groundsList = (await import("./game/grounds.js")).GROUNDS; } catch (_) { groundsList = {}; }
   }
   return groundsList[v.ground] ? v.ground : v.standIn;
 }
@@ -261,7 +261,7 @@ async function groundFor(venueKey) {
 let rigKitFn = null;
 async function kitFor(id, beat) {
   if (!rigKitFn) {
-    const m = await import("./game/squad-nets.js?v=15");
+    const m = await import("./game/squad-nets.js");
     rigKitFn = m.rigKit;
     /* the cast who also play look themselves in matches too */
     for (const c of Object.values(CAST)) m.registerLook(c.name, c.look);
@@ -314,7 +314,7 @@ async function playScene(beat) {
 
 /* the big moments: the live 3D stage */
 async function stageFor(beat, host) {
-    const { createStage } = await import("./game/story/story-stage.js?v=2");
+    const { createStage } = await import("./game/story/story-stage.js");
     const people = await Promise.all(beat.cast.map(async (id) => ({
       id, name: CAST[id].name, short: CAST[id].short, look: CAST[id].look, kit: await kitFor(id, beat),
       role: "bowler"
@@ -326,15 +326,15 @@ async function stageFor(beat, host) {
 /* every other scene: the visual novel, with rig portraits over stills of the world */
 async function novelFor(beat, host) {
   const [{ createNovel }, { renderPlayerPhoto }, { sceneStill }, { backdropView }] = await Promise.all([
-    import("./game/story/story-novel.js?v=1"), import("./game/player-photos.js?v=2"),
-    import("./game/venue-preview.js?v=23"), import("./game/story/spots.js?v=1")
+    import("./game/story/story-novel.js"), import("./game/player-photos.js"),
+    import("./game/venue-preview.js"), import("./game/story/spots.js")
   ]);
   const kits = Object.fromEntries(await Promise.all(beat.cast.map(async (id) => [id, await kitFor(id, beat)])));
   const backdrop = async (at) => {
     const loc = LOCATIONS[at];
     if (!loc) throw new Error("no location " + at);
     if (loc.room) {
-      const { roomStill } = await import("./game/story/rooms.js?v=1");
+      const { roomStill } = await import("./game/story/rooms.js");
       return roomStill(loc.room, { hour: loc.hour ?? beat.hour });
     }
     const venue = await groundFor(loc.venue);

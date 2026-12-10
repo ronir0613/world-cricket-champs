@@ -8,7 +8,7 @@
    Every brand shown comes from brands.js.
    ========================================================================== */
 import * as THREE from "three";
-import { BRANDS } from "./brands.js?v=1";
+import { BRANDS } from "./brands.js";
 
 const W = 1280, H = 720;
 const ROOM = { w: 9, d: 6.5, h: 2.9 };        /* back wall at z = -ROOM.d / 2 */

@@ -8,7 +8,7 @@
 
    Kits are in each club's colours. No player here is a real person.
    ========================================================================== */
-import { buildTeam, SKIN_TONES } from "../squads.js?v=4";
+import { buildTeam, SKIN_TONES } from "../squads.js";
 
 export const HERO_NAME = "Jake Marlow";
 export const RIVAL_NAME = "Ryan Doherty";

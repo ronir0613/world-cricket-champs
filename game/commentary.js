@@ -35,7 +35,7 @@
 
    For tests: createCommentary({ catalog, createAudio, now }) - see tests/.
    ========================================================================== */
-import { cachedClip } from "./commentary-store.js?v=1";
+import { cachedClip } from "./commentary-store.js";
 const BASE = new URL("../assets/commentary/", import.meta.url).href;
 const STALL = 4;      /* s without progress (or still loading) before a clip is given up (watch) */
 const EVENTS = ["miss-and-leave", "0", "1", "2", "3", "4", "6", "catch", "wide", "noball", "byes"];

@@ -15,7 +15,7 @@
    ========================================================================== */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { WORLD_GROUNDS } from "./world-grounds.js?v=14";
+import { WORLD_GROUNDS } from "./world-grounds.js";
 
 const D = Math.PI / 180;
 /* Accrington red brick, weathered to a few shades */

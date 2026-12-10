@@ -128,8 +128,12 @@ saveCareer = function saveCareerWithAchievements(career) {
 document.querySelector("#start").addEventListener("click", () => window.setTimeout(() => unlockAchievement("first-steps"), 1200));
 nametagInput.addEventListener("change", () => { if (nametagInput.value.trim()) unlockAchievement("nametag"); });
 document.querySelector("#quickMatchPage").addEventListener("click", (event) => {
-  if (event.target.closest("[data-qm-call]")) window.setTimeout(() => unlockAchievement("toss"), 1200);
   if (event.target.closest("#qmNext")) window.setTimeout(() => { if (qm && qm.step === QM_STEPS.length - 1) unlockAchievement("quick-match"); }, 0);
+});
+
+/* the toss is called in the match: Heads, Tails, or Bat / Bowl after a quick start */
+document.querySelector("#gameScreen").addEventListener("click", (event) => {
+  if (event.target.closest('[data-act="callHeads"], [data-act="callTails"], [data-g="tossDecide"] button')) unlockAchievement("toss");
 });
 
 /* ---------- Trophy page ---------- */
@@ -359,7 +363,7 @@ const ARENA = {
   known: "The game's own ground, built for World Cricket Champs. Two packed tiers wrap the field, with an LED ribbon between them, a big screen behind the striker and the scoreboard at the far end. The crowd jumps up for every four and six."
 };
 let arenaView = null;
-const venuePreview = () => import("./game/venue-preview.js?v=23");
+const venuePreview = () => import("./game/venue-preview.js");
 function closeArenaView() { if (arenaView) { arenaView.destroy(); arenaView = null; } }
 
 function arenaCard() {
@@ -514,6 +518,7 @@ venuesPage.addEventListener("click", (event) => {
     openQuickMatch();
     document.querySelector("#qmVenue").value = play.dataset.venuePlay;
     renderQmVenuePreview();
+    renderQmStep();
   }
 });
 
@@ -588,7 +593,7 @@ async function launchDrill(drillId, level, button) {
   button.disabled = true;
   if (drillId === "match") { launchMatch(level, button, favourite); return; }
   try {
-    netsModule = netsModule || await import("./game/nets.js?v=41");
+    netsModule = netsModule || await import("./game/nets.js");
     netsModule.startNets({
       drill: drillId,
       level,
@@ -610,7 +615,7 @@ async function launchDrill(drillId, level, button) {
 let matchModule = null;
 async function launchMatch(level, button, favourite) {
   try {
-    matchModule = matchModule || await import("./game/practice-match.js?v=56");
+    matchModule = matchModule || await import("./game/practice-match.js");
     matchModule.startPracticeMatch({
       level,
       teamCode: favourite ? favourite.code : "IND",
@@ -629,19 +634,31 @@ async function launchMatch(level, button, favourite) {
 }
 /* ---------- Quick Match: India v Australia, 5 overs ---------- */
 const QM_LEVELS = { Easy: "Club", Medium: "Domestic", Hard: "International" };
-window.startQuickMatch = async function startQuickMatch() {
-  const favourite = storeGet(FAVOURITE_KEY, "");
-  const user = favourite === "AUS" ? "AUS" : "IND";
-  const picked = document.querySelector("#quickMatchPage input[name=qmDifficulty]:checked");
+/* Quick Match: with no setup, open the setup page (on your last setup's
+   summary if there is one); with one, play it. */
+const QM_SQUAD = { NZL: "NZ" };
+const QM_PITCH = { Balanced: "hard", Flat: "dead", Green: "green", Dusty: "dusty" };
+window.startQuickMatch = async function startQuickMatch(setup) {
+  if (!setup) { showLoading("Quick Match"); openQuickMatch(); return; }
+  const overs = Number(setup.format) || 5;
+  const odi = overs > 20;
+  const dayNight = setup.time === "Day-night";
   try {
     if (typeof showLoading === "function") showLoading("Quick Match");
-    matchModule = matchModule || await import("./game/practice-match.js?v=56");
+    matchModule = matchModule || await import("./game/practice-match.js");
     matchModule.startPracticeMatch({
       mode: "quick",
-      teamCode: user,
-      oppCode: user === "IND" ? "AUS" : "IND",
-      overs: 5,
-      level: QM_LEVELS[picked ? picked.value : "Medium"] || "Domestic", difficulty: picked ? picked.value : "Medium",
+      teamCode: QM_SQUAD[setup.home] || setup.home,
+      oppCode: QM_SQUAD[setup.away] || setup.away,
+      overs,
+      format: odi ? "ODI" : "T20",
+      level: QM_LEVELS[setup.difficulty] || "Domestic", difficulty: QM_LEVELS[setup.difficulty] ? setup.difficulty : "Medium",
+      venue: setup.venue,
+      pitch: QM_PITCH[setup.pitch] || "hard",
+      weather: String(setup.weather || "Sunny").toLowerCase(),
+      /* day: T20s from 14:00, one-dayers from 10:00; day-night: 18:00 and 14:00, under lights later */
+      startHour: odi ? (dayNight ? 14 : 10) : (dayNight ? 18 : 14),
+      quickToss: setup.start === "quick",
       onExit() {
         showPage(homeMenu, "Home | World Cricket Champs");
         const tile = document.querySelector('[data-mode="Quick Match"]');
@@ -659,7 +676,7 @@ window.startCwcMatch = async function startCwcMatch({ teamCode, oppCode, overs, 
   const diff = QM_LEVELS[difficulty] ? difficulty : picked ? picked.value : "Medium";
   try {
     if (typeof showLoading === "function") showLoading("CWC27");
-    matchModule = matchModule || await import("./game/practice-match.js?v=56");
+    matchModule = matchModule || await import("./game/practice-match.js");
     matchModule.startPracticeMatch({
       mode: "quick", teamCode, oppCode, overs, format: "ODI", startHour, knockout, label, noRestart: true,
       level: QM_LEVELS[diff] || "Domestic", difficulty: diff, cwc, venue, resume,
@@ -677,7 +694,7 @@ window.startStoryMatch = async function startStoryMatch({ teams, story, overs, s
   const diff = QM_LEVELS[difficulty] ? difficulty : picked ? picked.value : "Medium";
   try {
     if (typeof showLoading === "function") showLoading("Story Mode");
-    matchModule = matchModule || await import("./game/practice-match.js?v=56");
+    matchModule = matchModule || await import("./game/practice-match.js");
     matchModule.startPracticeMatch({
       mode: "quick", teams, story, overs, format: overs > 20 ? "ODI" : "T20", startHour, label, noRestart: true,
       level: level || QM_LEVELS[diff] || "Domestic", difficulty: diff, venue, boards, backLabel: "Story Mode",
@@ -710,7 +727,7 @@ window.resumeSavedMatch = async function resumeSavedMatch() {
       return !!ok;
     }
     if (typeof showLoading === "function") showLoading(o.mode === "quick" ? "Quick Match" : "Practice match");
-    matchModule = matchModule || await import("./game/practice-match.js?v=56");
+    matchModule = matchModule || await import("./game/practice-match.js");
     matchModule.startPracticeMatch({ ...o, resume: saved, onExit: home });
     return true;
   } catch (error) {
@@ -719,66 +736,6 @@ window.resumeSavedMatch = async function resumeSavedMatch() {
     return false;
   }
 };
-/* ---------- Player movement lab ---------- */
-let lab = null, labLoading = false;
-const labEl = (id) => document.querySelector("#" + id);
-function renderLabMoves() {
-  if (!lab) return;
-  const player = document.querySelector("input[name=labPlayer]:checked").value;
-  labEl("labMoves").innerHTML = lab.moves[player].map((move, i) =>
-    `<label class="lab-move"><input type="radio" name="labMove" value="${move.id}"${i === (player === "batter" ? 0 : 1) ? " checked" : ""}><span>${move.label}</span></label>`).join("");
-}
-async function openLab() {
-  if (lab || labLoading) return;
-  labLoading = true;
-  const button = labEl("labOpen");
-  button.disabled = true;
-  button.firstChild.textContent = "Loading players… ";
-  try {
-    const module = await import("./game/movement-lab.js?v=12");
-    const favourite = FEATURE_TEAMS.find((team) => team.code === storeGet(FAVOURITE_KEY, ""));
-    lab = await module.startLab(labEl("labStage"), { kit: favourite ? favourite.code : "IND" });
-    button.hidden = true;
-    labEl("labControls").hidden = false;
-    labEl("labPhase").hidden = false;
-    renderLabMoves();
-    lab.onTick(({ t, duration, phase, playing }) => {
-      labEl("labPhase").textContent = phase;
-      labEl("labTime").textContent = t.toFixed(2) + " s";
-      if (document.activeElement !== labEl("labScrub")) labEl("labScrub").value = String(Math.round((t / duration) * 1000));
-      labEl("labPlay").textContent = playing ? "Pause" : "Play";
-    });
-  } catch (error) {
-    console.error(error);
-    showToast("The movement lab couldn't start on this device.");
-    button.disabled = false;
-    button.firstChild.textContent = "Open movement lab ";
-  } finally {
-    labLoading = false;
-  }
-}
-labEl("labOpen").addEventListener("click", openLab);
-labEl("labControls").addEventListener("change", (event) => {
-  if (!lab) return;
-  const input = event.target;
-  if (input.name === "labPlayer") { lab.setPlayer(input.value); renderLabMoves(); }
-  if (input.name === "labMove") lab.setMove(input.value);
-  if (input.name === "labSpeed") lab.setSpeed(Number(input.value));
-  if (input.name === "labView") lab.setView(input.value);
-});
-labEl("labPlay").addEventListener("click", () => {
-  if (!lab) return;
-  if (labEl("labPlay").textContent === "Pause") lab.pause(); else lab.play();
-});
-labEl("labBack").addEventListener("click", () => lab && lab.step(-1));
-labEl("labFwd").addEventListener("click", () => lab && lab.step(1));
-labEl("labScrub").addEventListener("input", (event) => {
-  if (!lab) return;
-  lab.pause();
-  const max = Number(event.target.max);
-  lab.seek((Number(event.target.value) / max) * lab.duration());
-});
-
 document.querySelector("#drillGrid").addEventListener("change", (event) => {
   const input = event.target.closest("input[name^='action-']");
   if (!input) return;

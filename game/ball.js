@@ -109,10 +109,19 @@ export const PITCHES = {
   hard: { label: "Hard", note: "True bounce, quick onto the bat", restitution: 1.1, grip: 1.04, turn: 0.8, seam: 1.05, uneven: 0 },
   dry: { label: "Dry", note: "Some turn, cracks opening up", restitution: 0.96, grip: 0.97, turn: 1.25, seam: 0.9, uneven: 0.03 },
   dusty: { label: "Dusty", note: "Big turn, the odd one keeps low", restitution: 0.9, grip: 0.94, turn: 1.6, seam: 0.8, uneven: 0.07 },
-  dead: { label: "Dead", note: "Low and slow, a batting paradise", restitution: 0.82, grip: 0.9, turn: 0.7, seam: 0.6, uneven: 0 }
+  dead: { label: "Dead", note: "Low and slow, a batting paradise", restitution: 0.82, grip: 0.9, turn: 0.7, seam: 0.6, uneven: 0 },
+  green: { label: "Green", note: "Grass on top, the seamers will enjoy it", restitution: 1.04, grip: 1.0, turn: 0.75, seam: 1.5, uneven: 0.02 }
 };
 let pitchNow = PITCHES.hard;
 export function setPitch(name) { pitchNow = PITCHES[name] || PITCHES.hard; return pitchNow; }
+/* The air: cloud and humidity help the ball swing. */
+export const WEATHER = {
+  sunny: { label: "Sunny", swing: 1 },
+  overcast: { label: "Overcast", swing: 1.4 },
+  humid: { label: "Humid", swing: 1.2 }
+};
+let airNow = WEATHER.sunny;
+export function setWeather(name) { airNow = WEATHER[name] || WEATHER.sunny; return airNow; }
 function surface(spin, deviation, rng) {
   const P = pitchNow;
   const uneven = P.uneven ? 1 + (rng() * 2 - 1) * P.uneven : 1;
@@ -155,7 +164,7 @@ export function planDelivery(drill, levelName, rng, action = "auto") {
     style = offSpin ? "Off-spin" : "Leg-spin";
   } else {
     const roll = rng();
-    swing = roll < 0.4 ? -rng.range(0.6, 2.2) * move : roll < 0.75 ? rng.range(0.4, 1.8) * move : 0;
+    swing = (roll < 0.4 ? -rng.range(0.6, 2.2) * move : roll < 0.75 ? rng.range(0.4, 1.8) * move : 0) * airNow.swing;
     deviation = rng.range(-0.25, 0.25) * move;
     style = swing < -0.3 ? "Outswinger" : swing > 0.3 ? "Inswinger" : "Seam up";
   }
@@ -215,8 +224,8 @@ export function planCustomDelivery({ spin, variation, speedKmh, targetX, targetZ
     else { deviation = turn; style = "Off-break"; }
   } else {
     deviation = rng.range(-0.2, 0.2);
-    if (variation === "in") { swing = rng.range(0.9, 1.8); style = "Inswinger"; }
-    else if (variation === "out") { swing = -rng.range(0.9, 1.8); style = "Outswinger"; }
+    if (variation === "in") { swing = rng.range(0.9, 1.8) * airNow.swing; style = "Inswinger"; }
+    else if (variation === "out") { swing = -rng.range(0.9, 1.8) * airNow.swing; style = "Outswinger"; }
     else if (variation === "slower") { style = "Slower ball"; }
     else { style = "Seam up"; }
   }

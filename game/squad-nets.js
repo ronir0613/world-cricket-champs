@@ -14,7 +14,7 @@
    origin with the bowler towards +z; bowling clips run towards -z.
    ========================================================================== */
 import * as THREE from "three";
-import { loadRig } from "./rig.js?v=9";
+import { loadRig } from "./rig.js";
 
 const GROUPS = ["batting", "bowling", "fielding"];    /* fielding: idle and walk for the bowler between balls */
 const SWEET = new THREE.Vector3(0, -0.77, 0);   /* bat sweet spot, 0.77 m from the top-hand grip */

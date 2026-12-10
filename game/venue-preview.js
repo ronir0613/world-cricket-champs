@@ -5,8 +5,8 @@
    for the WCC Arena.
    ========================================================================== */
 import * as THREE from "three";
-import { buildWorld } from "./world.js?v=36";
-import { GROUNDS } from "./grounds.js?v=25";
+import { buildWorld } from "./world.js";
+import { GROUNDS } from "./grounds.js";
 
 const QUALITY = { pixelRatio: 1, shadows: false, shadowSize: 1024, segments: 64 };
 const CENTRE = new THREE.Vector3(0, 6, 10);

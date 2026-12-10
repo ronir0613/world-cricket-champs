@@ -8,8 +8,8 @@
      edit({ spots, preset, limit, format, overText, readOnly })  opens the editor
      close()
    ========================================================================== */
-import { FIELD_PRESETS, CIRCLE_R, insideCircle, enforceCircle } from "./fielding.js?v=7";
-import { PITCH } from "./ball.js?v=11";
+import { FIELD_PRESETS, CIRCLE_R, insideCircle, enforceCircle } from "./fielding.js";
+import { PITCH } from "./ball.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const MID = PITCH.length / 2;

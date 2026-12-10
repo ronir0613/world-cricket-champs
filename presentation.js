@@ -80,7 +80,8 @@ function openVersus() {
   const away = qmTeam(qm.away);
   if (!home || !away) return;
   const venue = VENUES.find((item) => item.id === document.querySelector("#qmVenue").value) || VENUES[0];
-  const format = qmValue("qmFormat");
+  const overs = Number(qmValue("qmFormat"));
+  const format = `${overs > 20 ? "One-day" : "T20"} · ${overs} overs`;
   document.querySelector("#versusPhoto").src = venue.photo;
   document.querySelector("#versusHomeFlag").innerHTML = flagImg(home.flag);
   document.querySelector("#versusAwayFlag").innerHTML = flagImg(away.flag);
@@ -88,7 +89,7 @@ function openVersus() {
   document.querySelector("#versusAwayName").textContent = away.name;
   document.querySelector("#versusFormat").textContent = `${format} · ${venue.name}`;
   document.querySelector("#versusDetails").textContent = `${venue.city} · ${qmValue("qmPitch")} pitch · ${qmValue("qmWeather")} · ${qmValue("qmTime")} · ${qmValue("qmDifficulty")}`;
-  document.querySelector("#versusToss").textContent = qm.toss ? qm.toss.summary : "";
+  document.querySelector("#versusToss").textContent = qmValue("qmStart") === "quick" ? "Quick start: straight to the first ball" : "The captains walk out for the toss";
   versusReturnFocus = document.activeElement;
   versusScreen.hidden = false;
   versusScreen.classList.remove("is-entering");
@@ -114,7 +115,8 @@ document.addEventListener("click", (event) => {
 
 document.querySelector("#versusBack").addEventListener("click", closeVersus);
 document.querySelector("#versusStart").addEventListener("click", () => {
-  showToast("The match engine is coming soon. Your match is set up and ready.");
+  versusScreen.hidden = true;
+  if (window.startQuickMatch) window.startQuickMatch(qmSetup());
 });
 document.querySelector("#versusSheets").addEventListener("click", () => {
   versusScreen.hidden = true;

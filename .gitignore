@@ -2,3 +2,6 @@
 server.log
 server-error.log
 __pycache__/
+node_modules/
+dist/
+.build-cache/

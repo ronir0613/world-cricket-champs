@@ -20,8 +20,8 @@
               flags: { name: value } }
    next: a beat id, or (state) => beat id.
    ========================================================================== */
-import { HERO_NAME, RIVAL_NAME } from "./teams.js?v=1";
-import { BRANDS as B } from "./brands.js?v=1";
+import { HERO_NAME, RIVAL_NAME } from "./teams.js";
+import { BRANDS as B } from "./brands.js";
 
 export const CHAPTER = { id: 1, title: "Accrington to Old Trafford", steps: ["Accrington", "The trial", "Second XI", "Twelfth man", "The Roses"] };
 

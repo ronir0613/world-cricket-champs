@@ -14,8 +14,8 @@
    story.advance()             on to the next beat
    story.trait                 "calm" | "balanced" | "fiery"
    ========================================================================== */
-import { BEATS, BEAT_BY_ID, FIRST_BEAT, RELATIONSHIPS, START_FOLLOWERS, MATCH_POSTS, CAST } from "./story-data.js?v=2";
-import { HERO_NAME, RIVAL_NAME } from "./teams.js?v=1";
+import { BEATS, BEAT_BY_ID, FIRST_BEAT, RELATIONSHIPS, START_FOLLOWERS, MATCH_POSTS, CAST } from "./story-data.js";
+import { HERO_NAME, RIVAL_NAME } from "./teams.js";
 
 export const STORY_KEY = "world-cricket-champs-story";
 const VERSION = 1;

@@ -215,14 +215,32 @@ Estimates assume one person part-time. Each phase ends playable, and is committe
 - [ ] Playtest by hand on a phone: 3 full 5-over matches.
 
 ### Phase 2: Quick Match that keeps its promises (1 week)
-- [ ] Wire teams, overs, venue, pitch, weather and time of day into the match, or remove them (1.5).
-- [ ] Quick start that skips the toss ceremony (1.6).
+- [x] Quick Match opens the setup and plays it: any two teams, 5 / 10 / 20 / 50 overs (Test
+      removed), venue, pitch (new Green pitch helps seam), weather (Overcast and Humid swing the
+      ball and grey the sky), Day or Day-night start time (1.5).
+- [x] The setup is remembered: next time it opens on the summary, one tap from the match.
+- [x] Quick start on the summary: the coin is tossed off camera, no walk-out or commentary (1.6).
+      The setup screen's own coin toss is gone, so there is one toss, in the match.
+- [ ] Team sheets on the versus screen edit lineups the match doesn't use (waits on Phase 0's
+      licensing choice: fictional or real squads).
 
 ### Phase 3: Android build (2 weeks)
-- [ ] Vite build step; remove `?v=` versioning; one copy of each module (5.1).
-- [ ] Drop `bowler.fbx` and the old character pipeline; compress the audio; load venues lazily (2.2).
-- [ ] Low / Medium / High graphics, with an automatic starting level (2.3).
-- [ ] Capacitor wrapper, durable saves with versions (2.1, 2.4).
+- [x] Build step: `npm run build` (`tools/build.mjs`, esbuild, not Vite: the menus are classic
+      scripts sharing globals). No `?v=` in the source any more; the build stamps one id on all
+      code, minifies it (1.3 MB -> 0.8 MB) and writes the service worker list. Pages deploys
+      `dist/`. Dev server: `npm run dev` (`tools/serve.mjs`, no caching) (5.1).
+- [x] Old character pipeline out of the build (FBX bowler, `players.js`, the movement lab);
+      music re-encoded to 96 kbps; venue photos, commentary and music cached on first use.
+      Offline install 23.5 MB -> 6.3 MB; whole build 56 MB (2.2).
+- [ ] Source recordings (`commentary/` 92 MB of wav, `sounds-src/`) are still in git: they feed
+      `tools/commentary.py`, so move them only once they are backed up elsewhere.
+- [x] Settings > Display > Graphics: Auto / Low / Medium / High (`game/graphics.js`). Auto starts
+      from memory, cores and screen, and steps down if a match runs under 28 fps (2.3).
+- [x] Saves carry a version (`save-version.js`, migrations run before any script reads a save);
+      Settings > Save data can back up to a file and restore; CWC27 progress now belongs to the
+      save slot (2.4).
+- [x] Capacitor 9 Android project (`android/`, `npm run android`): landscape, full screen,
+      screen kept on; backups share through Android's share sheet (2.1).
 - [ ] Test on a budget Android phone (around ₹10–15k): 30+ fps in a match on Low.
 
 ### Phase 4: content and legal clean-up (2–3 weeks, can overlap phase 3)

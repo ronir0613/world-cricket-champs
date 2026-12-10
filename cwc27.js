@@ -53,7 +53,7 @@
 
   /* the season (game/cwc-season.js): dates, results, tables, play or simulate */
   let season = null, seasonMod = null;
-  const seasonReady = import("./game/cwc-season.js?v=3").then((m) => {
+  const seasonReady = import("./game/cwc-season.js").then((m) => {
     seasonMod = m;
     season = m.createSeason();
     const saved = readSavedTeam();

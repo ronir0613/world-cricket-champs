@@ -17,7 +17,7 @@
 <p class="info" id="info">Loading…</p>
 <script type="module">
 import * as THREE from "three";
-import { loadRig, KITS } from "../game/rig.js?v=9";
+import { loadRig, KITS } from "../game/rig.js";
 
 const q = new URLSearchParams(location.search);
 const LOD = +(q.get("lod") ?? 1), FAR = q.get("dist") === "far";

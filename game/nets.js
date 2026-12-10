@@ -4,15 +4,14 @@
    startNets({ drill: "pace" | "spin", level, batterKit, batterName, onExit })
    Loaded on demand from features.js, so the menus never pay for Three.js.
    ========================================================================== */
+import { graphicsFor, watchFrames } from "./graphics.js";
 import * as THREE from "three";
-import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js?v=11";
-import { pickShot, shotSuit } from "./shots.js?v=3";
-import { makePressClock, timingOffset, TOUCH_WINDOWS } from "./press-time.js?v=1";
-import { buildWorld, buildBall } from "./world.js?v=36";
-import { createBatter } from "./batter.js?v=12";
-import { createBowler } from "./bowler.js?v=7";
-import { createSquadBatter, createSquadBowler } from "./squad-nets.js?v=15";
-import { buildFigure, applyPose, batterPose, strokeFor, batterStride, batterFeet, blendFeet, bowlerPose, bowlerZ, bowlerWalk, BATTER_SPOT, KITS } from "./figure.js?v=5";
+import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js";
+import { pickShot, shotSuit } from "./shots.js";
+import { makePressClock, timingOffset, TOUCH_WINDOWS } from "./press-time.js";
+import { buildWorld, buildBall } from "./world.js";
+import { createSquadBatter, createSquadBowler } from "./squad-nets.js";
+import { buildFigure, applyPose, batterPose, strokeFor, batterStride, batterFeet, blendFeet, bowlerPose, bowlerZ, bowlerWalk, BATTER_SPOT, KITS } from "./figure.js";
 
 const BALLS = 12;
 const BEST_KEY = "world-cricket-champs-nets";
@@ -271,10 +270,10 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   /* ---------- Renderer ---------- */
   const coarse = matchMedia("(pointer: coarse)").matches;
   const small = Math.min(innerWidth, innerHeight) < 600;
-  const quality = coarse || small
-    ? { pixelRatio: Math.min(devicePixelRatio, 1.5), shadows: true, shadowSize: 1024, segments: 56 }
-    : { pixelRatio: Math.min(devicePixelRatio, 2), shadows: true, shadowSize: 2048, segments: 96 };
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  /* Settings > Display > Graphics (game/graphics.js) */
+  const quality = graphicsFor(readSettings());
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: "high-performance" });
+  const frameWatch = watchFrames(renderer, quality);
   renderer.setPixelRatio(quality.pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -296,34 +295,23 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   scene.add(bowler.root);
   const rigs = [];
   const lightSkin = ["AUS", "ENG", "NZL", "SA"].includes(batterKit);
-  /* The squad rig's batter and bowler (game/squad-nets.js); the older
-     recorded models, then the simple figures, are the fallbacks. */
+  /* The squad rig's batter and bowler (game/squad-nets.js); the simple
+     figures are the fallback. */
   const rigLod = coarse || small ? 1 : 0;
   let realBowler = null, squadBatter = null;
   const bowlerReady = createSquadBowler({ kit: KITS.NET, skin: "#c99a76", lod: rigLod })
-    .catch((error) => { console.warn("Squad bowler unavailable, using the recorded bowler.", error); return createBowler(); })
     .then((b) => {
       if (destroyed) return;
       realBowler = b;
       scene.add(b.root);
     }).catch((error) => { console.warn("Bowler model unavailable, using the simple bowler.", error); });
-  const legacyBatter = () => createBatter({ kit: kitFor(batterKit) }).then((batterRig) => {
-    if (destroyed) return;
-    batterRig.driver.root.position.copy(batter.root.position);
-    batterRig.driver.root.rotation.copy(batter.root.rotation);
-    scene.remove(batter.root);
-    scene.add(batterRig.driver.root);
-    batterRig.role = "batter";
-    rigs.push(batterRig);
-    batter = batterRig.driver;
-  }).catch((error) => { console.warn("Realistic batter unavailable, using the simple figure.", error); });
   const rigsReady = createSquadBatter({ kit: kitFor(batterKit), skin: lightSkin ? "#d9a882" : "#a8774f", lod: rigLod, home: BATTER_SPOT })
     .then((sb) => {
       if (destroyed) return;
       squadBatter = sb;
       scene.remove(batter.root);
       scene.add(sb.root);
-    }).catch((error) => { console.warn("Squad batter unavailable, using the recorded batter.", error); return legacyBatter(); });
+    }).catch((error) => { console.warn("Squad batter unavailable, using the simple figure.", error); });
   /* Start waits for both, but never more than 8 s. */
   const playersReady = Promise.race([Promise.all([rigsReady, bowlerReady]), new Promise((r) => setTimeout(r, 8000))]);
 
@@ -947,6 +935,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   function frame(real) {
     if (destroyed) return;
     raf = requestAnimationFrame(frame);
+    frameWatch.tick((real - clock.frameReal) / 1000);
     const dtReal = Math.min(0.05, (real - clock.frameReal) / 1000);
     clock.frameReal = real;
     tick(dtReal);

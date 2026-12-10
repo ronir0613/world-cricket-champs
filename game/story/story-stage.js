@@ -15,9 +15,9 @@
    stage.destroy()
    ========================================================================== */
 import * as THREE from "three";
-import { buildWorld } from "../world.js?v=36";
-import { loadRig } from "../rig.js?v=9";
-import { SPOTS as SPOT_TABLE } from "./spots.js?v=1";
+import { buildWorld } from "../world.js";
+import { loadRig } from "../rig.js";
+import { SPOTS as SPOT_TABLE } from "./spots.js";
 
 const QUALITY = { pixelRatio: 1, shadows: true, shadowSize: 1024, segments: 96 };
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);

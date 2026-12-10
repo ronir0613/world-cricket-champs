@@ -8,8 +8,8 @@
    Points: win 2, tie / no result 1, loss 0; they reset at every stage.
    Order: points, wins, net run rate, head-to-head, initial seeding.
    ========================================================================== */
-import { SQUADS, makeTeam } from "./squads.js?v=4";
-import { simulateMatch, mulberry32 } from "./match-sim.js?v=1";
+import { SQUADS, makeTeam } from "./squads.js";
+import { simulateMatch, mulberry32 } from "./match-sim.js";
 
 export const SQUAD_CODE = { NZL: "NZ" };
 export const toSquad = (code) => SQUAD_CODE[code] || code;
