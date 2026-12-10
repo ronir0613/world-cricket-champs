@@ -63,6 +63,8 @@ const SCREEN_DECISION = (out, sub) => ({ lines: [["DECISION", 56, "#ffffff", 0.2
 const OVERTHROW_CHANCE = 0.07;
 /* seconds the bowler holds his appeal (the clip is 1.67 s) before walking back */
 const APPEAL_HOLD = 2.6;
+const DUCK_HIGH = 1.3;            /* a ball passing the stumps above this, unplayed, is ducked */
+const REACT_HOLD = 2.2;           /* the bowler's hands-on-head after beating the edge */
 /* where the officials stand: the bowler's-end umpire a couple of strides behind
    the stumps, a little to the side away from the bowler; square leg level with
    the striker's popping crease */
@@ -450,7 +452,7 @@ function createSession(options) {
        right. He takes whichever puts him nearer where he starts, so a ball
        on his right is no longer chased round to his left */
     let mirror = false, hh = h;
-    if (name === "dive_left" && from) {
+    if ((name === "dive_left" || name === "keeper_dive") && from) {
       const hm = new THREE.Vector3(-local.x, local.y, local.z).applyAxisAngle(up, yaw);
       const dl = Math.hypot(F.at.x - h.x - from.x, F.at.z - h.z - from.z), dm = Math.hypot(F.at.x - hm.x - from.x, F.at.z - hm.z - from.z);
       if (dm < dl) { mirror = true; hh = hm; }
@@ -460,8 +462,11 @@ function createSession(options) {
     const lift = Math.max(0, Math.min(0.4, F.at.y - hh.y));
     return { yaw, frame, lift, mirror, rest: hh.y + lift - F.at.y, root: new THREE.Vector3(F.at.x - hh.x, 0, F.at.z - hh.z) };
   }
+  let rigRef = null;
+  const hasClip = (name) => !!(rigRef && rigRef.clips[name]);
   const loading = (async () => {
     const rig = await loadRig(["batting", "bowling", "fielding", "umpire"]);
+    rigRef = rig;
     const kitOf = (team, i) => rigKit(team.kit, SKINS[i % SKINS.length]);
     [batters, bowlerW] = await Promise.all([
       Promise.all([0, 1].map((i) => createSquadBatter({ kit: teams[0].kit, skin: SKINS[i], lod: rigLod, home: BATTER_SPOT }))),
@@ -1571,6 +1576,8 @@ function createSession(options) {
     const chasing = need != null ? need / Math.max(1, ballsLeft) : 1.2;
     const H = handOf(inn.striker, inn);
     const atx = at.x * H;            /* the line as the batter sees it */
+    /* a bouncer he lets go: under it */
+    if (d.crossed && d.crossed.y > DUCK_HIGH && !d.stumps && rng() < 0.75) { c.result = resolveShot(d, { pressTime: null }, level, rng, { field: true }); c.resolved = true; c.bat = { phase: "leave", t0: c.releaseAt + plan.t, duck: true }; c.cpuLeave = true; return; }
     if (atx < -0.42 && !d.stumps && rng() < 0.6) { c.result = resolveShot(d, { pressTime: null }, level, rng, { field: true }); c.resolved = true; c.bat = { phase: "leave", t0: c.releaseAt + plan.t }; c.cpuLeave = true; return; }
     let shot = "ground";
     /* play with the line of the ball, into the widest gap on that side */
@@ -1691,10 +1698,13 @@ function createSession(options) {
     }
     if (phase === "live") {
       const [, , ok] = levelCfg.windows;
+      /* nothing played yet and it's coming at the head: he ducks (a late press still plays a shot) */
+      if (userBatting() && !c.press && !c.resolved && c.bat && (c.bat.phase === "stance" || c.bat.phase === "backlift") &&
+          c.delivery.crossed && c.delivery.crossed.y > DUCK_HIGH && tau >= c.plan.t - 0.38) c.bat = { phase: "leave", t0: now, duck: true };
       if (userBatting() && !c.press && tau > c.plan.t + ok + 0.05 && !c.resolved) {
         c.result = resolveShot(c.delivery, { pressTime: null, advanced: !!c.advanced }, level, rng, { field: true });
         c.resolved = true;
-        c.bat = { phase: "leave", t0: now };
+        if (!c.bat.duck) c.bat = { phase: "leave", t0: now };
       }
       if (!c.resolved) return;
       const r = c.result;
@@ -1716,6 +1726,7 @@ function createSession(options) {
           const out = !c.freeHit && !c.noBall;
           if (out) later(0.25, () => audio.crowd("wicket"));
           if (out) sayNow(c, "bowled");
+          if (out) later(0.4, () => { if (ballCtx === c && c.modelA && !c.modelA.manual) c.bat = { phase: "bowled", t0: clock.game }; });
           finish(c, { runs: 0, wicket: out ? { how: "bowled", index: c.strikerIdx } : null, extra: c.noBall ? "noball" : null },
             out ? "Bowled" : c.noBall ? "No ball" : "Not out", out ? "Through the gate" : "Free hit: bowled, but not out", out, 0.2);
           return;
@@ -1730,7 +1741,7 @@ function createSession(options) {
         if (!c.said && tau >= c.plan.t + 0.05 && r.kind !== "bowled" && !c.noBall && !isWide(c)) sayNow(c, "miss-and-leave");
         const take = keeperTakeTime(c);
         /* down the track and beaten by a spinner: the keeper is standing up */
-        if (r.stranded && c.spin && r.kind !== "bowled" && !c.freeHit && !c.noBall && tau >= take + 0.2 && !c.stumpTried) {
+        if (r.stranded && c.spin && r.kind !== "bowled" && !c.freeHit && !c.noBall && tau >= take + 0.27 && !c.stumpTried) {
           c.stumpTried = true;
           const margin = rng.range(-1.4, 0.45);
           c.scramble = margin;
@@ -1756,13 +1767,17 @@ function createSession(options) {
           const roll = rng();
           if (c.noBall) finish(c, { runs: 0, extra: "noball" }, "No ball", `${c.noBallWhy || "Overstepped"} · free hit next`, false, 0);
           else if (wide) { umpireSignal("umpire_wide"); finish(c, { runs: 0, extra: "wide" }, "Wide", cr && cr.y > WIDE_HIGH ? "Over head height" : "Too far from the stumps", false, 0); }
-          else if (pad && roll < 0.4) finish(c, { runs: 1, extra: "legbye" }, "Leg bye", "Off the pad, they scamper through", false, 0.3);
+          else if (pad && roll < 0.4) { umpireSignal("umpire_legbye"); finish(c, { runs: 1, extra: "legbye" }, "Leg bye", "Off the pad, they scamper through", false, 0.3); }
           else if (roll > (c.spin ? 0.95 : 0.975)) {
             const four = rng() < 0.25;
-            if (four) umpireSignal("umpire_four");
+            umpireSignal(four ? "umpire_four" : "umpire_bye");
             finish(c, { runs: four ? 0 : 1, boundary: four ? 4 : 0, extra: "bye" }, four ? "Four byes" : "Bye", "Past the keeper", false, 0.3);
           }
-          else finish(c, { runs: 0 }, r.kind === "leave" ? "Left" : "Beaten", r.kind === "leave" ? "Good leave" : r.detail || "Past the edge", false, 0);
+          else {
+            /* beaten by a whisker: the bowler can't believe it */
+            if (r.kind === "beaten" && (r.gap < 0.35 || c.nick) && hasClip("hands_on_head") && rng() < 0.75) { c.reactAt = now + 0.2; c.reactClip = "hands_on_head"; }
+            finish(c, { runs: 0 }, r.kind === "leave" ? "Left" : "Beaten", r.kind === "leave" ? "Good leave" : r.detail || "Past the edge", false, 0);
+          }
         }
       }
     }
@@ -1878,8 +1893,9 @@ function createSession(options) {
       /* the clip by the height of the ball: a dive for a low one, hands up for a high one */
       const cordon = e.role === "keeper" || /slip|gully/.test(e.id);
       const dive = e.role !== "keeper" && (F.at.y < 0.55 || (F.dive && F.at.y < 1.5));
-      const name = dive ? "dive_left" : cordon && F.at.y < 1.3 ? "keeper_take" : "catch_high";
-      const pose = catchPose(F, c.result.flight.samples, name, { dive_left: 0.6, keeper_take: 0.4, catch_high: 0.467 }[name], e.pos);
+      const keeperDive = e.role === "keeper" && F.dive && F.at.y < 1.2 && hasClip("keeper_dive");
+      const name = keeperDive ? "keeper_dive" : dive ? "dive_left" : cordon && F.at.y < 1.3 ? "keeper_take" : F.at.y < 0.85 && hasClip("catch_low") ? "catch_low" : "catch_high";
+      const pose = catchPose(F, c.result.flight.samples, name, { dive_left: 0.6, keeper_dive: 0.4, keeper_take: 0.4, catch_high: 0.467, catch_low: 0.4 }[name], e.pos);
       F.handRest = pose.rest;
       const at = t0 + F.t - pose.frame;
       /* run there and arrive as the clip starts; the clip plays on the spot */
@@ -1905,8 +1921,23 @@ function createSession(options) {
     /* fielded: the chaser runs to the ball, picks up and throws */
     const e = fielders[F.fielder];
     e.override = true;
-    e.move = { from: e.pos.clone(), to: new THREE.Vector3(F.at.x, 0, F.at.z), t0: t0 + 0.28, t1: t0 + Math.max(0.3, F.arrive) };
-    e.timed = { name: "pickup_throw", at: t0 + F.collect - 0.4 };
+    /* a long chase in the deep that only just gets there: he slides to stop it.
+       The slide carries him on, so he runs to a spot short of the ball (where
+       the clip's hand meets it) and is still sprinting as the clip starts */
+    const run = Math.hypot(F.at.x - e.pos.x, F.at.z - e.pos.z);
+    const slide = !F.fumble && F.collect - F.arrive < 0.12 && run > 9 && Math.hypot(F.at.x, F.at.z) > PITCH.boundary - 22 &&
+      hasClip("slide_throw") && poseProbe && rng() < 0.7;
+    if (slide) {
+      const yaw = Math.atan2(F.at.x - e.pos.x, F.at.z - e.pos.z);
+      const hand = handOffset("slide_throw", 0.4).clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+      const to = new THREE.Vector3(F.at.x - hand.x, 0, F.at.z - hand.z);
+      const at = t0 + F.collect - 0.4;
+      e.move = { from: e.pos.clone(), to, t0: t0 + 0.28, t1: Math.max(t0 + 0.4, at) };
+      e.timed = { name: "slide_throw", at: Math.max(t0 + 0.4, at) };
+    } else {
+      e.move = { from: e.pos.clone(), to: new THREE.Vector3(F.at.x, 0, F.at.z), t0: t0 + 0.28, t1: t0 + Math.max(0.3, F.arrive) };
+      e.timed = { name: "pickup_throw", at: t0 + F.collect - 0.4 };
+    }
     e.face = () => (c.throwInfo ? { x: 0, z: ENDS[c.throwInfo.end].stumps } : { x: F.at.x, z: F.at.z });
     /* the keeper comes up to the stumps, the bowler goes to his */
     if (keeper !== e) { keeper.move = { from: keeper.pos.clone(), to: new THREE.Vector3(0.05, 0, -0.55), t0: t0 + 0.2, t1: t0 + 0.2 + keeper.pos.distanceTo(new THREE.Vector3(0.05, 0, -0.55)) / 5.5 }; keeper.face = () => ({ x: F.at.x, z: F.at.z }); }
@@ -1986,7 +2017,10 @@ function createSession(options) {
         recv.override = true;
         recv.catchPose = null;
         recv.move = { from: recv.pos.clone(), to: spot, t0: now, t1: Math.max(now + 0.15, Math.min(meet - 0.45, now + recv.pos.distanceTo(spot) / 4)) };
-        recv.timed = { name: "keeper_take", at: Math.max(recv.move.t1, meet - 0.4) };
+        /* a run on: he takes it and whips the bails off in one movement (the gloves
+           reach the stumps as the ball does); otherwise he just takes it */
+        const onRun = r.target > r.p + 1e-6 || r.p - Math.floor(r.p) > 1e-6;
+        recv.timed = { name: onRun && hasClip("take_break") ? "take_break" : "keeper_take", at: Math.max(recv.move.t1, meet - 0.4) };
         recv.face = () => ({ x: from.x, z: from.z });
       }
     }
@@ -3386,7 +3420,20 @@ function createSession(options) {
     if (e.move && !e.move.baked) { bakeWalkIn(e); e.move.baked = true; }
     else if ((e.timed || e.override) && e.walkIn) bakeWalkIn(e);
     let gazeAt = null, gazeW = 0;
-    if (e.timed && now >= e.timed.at && e.catchPose) {
+    /* a wicket: once his own part is done (a catch held, a throw in) each fielder
+       within reach of the pitch jumps, punches the air and claps, a beat apart */
+    const won = c && c.outcome && c.outcome.wicket && phase === "dead" && c.outcomeAt != null && e.role !== "bowler" && hasClip("field_celebrate");
+    const busy = e.timed && now < e.timed.at + (e.action ? e.action.getClip().duration : 1.5);
+    const celebrate = won && !busy && !(e.move && now < e.move.t1) && now - c.outcomeAt < 5 &&
+      Math.hypot(e.pos.x, e.pos.z - PITCH.length / 2) < 40;
+    if (celebrate) {
+      const lag = 0.25 + (fielders.indexOf(e) % 5) * 0.12;
+      const mid = V3(0, 0, PITCH.length / 2);
+      faceTo(e, bowlerW ? bowlerW.root.position : mid, Math.min(1, dt * 5));
+      if (e.move && now >= e.move.t1) e.pos.copy(e.move.to);
+      if (now >= c.outcomeAt + lag) timedClip(e, "field_celebrate", c.outcomeAt + lag, now);
+      else if (e.clip !== "field_celebrate") loopClip(e, "field_idle");
+    } else if (e.timed && now >= e.timed.at && e.catchPose) {
       /* the catch: on the spot the hands meet the ball, turning square to it */
       const cp = e.catchPose;
       if (cp.startYaw == null) cp.startYaw = e.yaw;
@@ -3436,7 +3483,15 @@ function createSession(options) {
       /* the keeper crouches for the ball; between balls he stands up */
       if (e.role === "keeper" && (phase === "setup" || phase === "runup" || phase === "live")) {
         const take = c && c.delivery && !c.fielding ? c.releaseAt + keeperTakeTime(c) - 0.4 : null;
-        if (take != null && now >= take && c.result && c.result.kind !== "bowled") timedClip(e, "keeper_take", take, now);
+        if (take != null && now >= take && c.result && c.result.kind !== "bowled") {
+          /* a ball passing well wide of him (down leg, or a thick edge) gets the full-length dive */
+          if (c.keeperDive === undefined) {
+            const b = sampleAt(c.delivery.samples, take - c.releaseAt + 0.4);
+            const lx = (b.x - e.pos.x) * Math.cos(e.yaw) - (b.z - e.pos.z) * Math.sin(e.yaw);
+            c.keeperDive = Math.abs(lx) > 0.8 && Math.abs(lx) < 2.4 && b.y < 1.3 && !c.stumpTried && hasClip("keeper_dive") ? { mirror: lx < 0 } : null;
+          }
+          timedClip(e, c.keeperDive ? "keeper_dive" : c.stumpTried && hasClip("take_break") ? "take_break" : "keeper_take", take, now);
+        }
         else loopClip(e, "keeper_crouch");
       } else if (Math.abs(walkV) > 0.3) loopClip(e, "walk", THREE.MathUtils.clamp(Math.abs(walkV) / 1.2, 0.7, 1.3));
       else loopClip(e, phase === "runup" || phase === "live" ? "field_ready" : "field_idle");
@@ -3451,7 +3506,9 @@ function createSession(options) {
     if (e.walkIn) { const dir = walkInDir(e); e.player.root.position.x += dir.x * e.walkIn; e.player.root.position.z += dir.z * e.walkIn; }
     e.player.root.rotation.y = e.yaw;
     /* a dive to the right is the left one mirrored (the bowler keeps his own arm's mirror) */
-    if (e.role !== "bowler") e.player.root.scale.x = e.catchPose && e.catchPose.mirror && e.timed && now >= e.timed.at ? -1 : 1;
+    const mirrored = (e.catchPose && e.catchPose.mirror && e.timed && now >= e.timed.at) ||
+      (e.role === "keeper" && e.clip === "keeper_dive" && c && c.keeperDive && c.keeperDive.mirror);
+    if (e.role !== "bowler") e.player.root.scale.x = mirrored ? -1 : 1;
   }
 
   /* The non-striker. Between balls he stands easy at his end, bat down,
@@ -3502,18 +3559,22 @@ function createSession(options) {
     const afterRelease = (phase === "live" || phase === "field" || phase === "dead") && tau > 0.05;
     /* a cutscene actor (a celebration, raising the bat, walking off) and an appeal keep their own heads */
     const acting = (p) => shotActor && shotActor.player === p;
-    const appealing = c.appealAt != null && now - c.appealAt < APPEAL_HOLD;
+    const appealing = (c.appealAt != null && now - c.appealAt < APPEAL_HOLD) || (c.reactAt != null && now - c.reactAt < REACT_HOLD);
     if (c.modelA && c.modelA.player.setLookAt && !acting(c.modelA.player)) {
       const ph = c.bat && c.bat.phase;
       let w = 0;
       if (c.modelA.manual) w = phase === "field" ? 0.6 : 0;
       else if (ph === "stance" || ph === "backlift") w = phase === "runup" || phase === "live" ? 0.9 : 0;
       else if (ph === "swing") w = c.contactAbs != null && now > c.contactAbs + 0.2 ? 0.85 : 0;
-      else if (ph === "leave") w = 0.6;
+      else if (ph === "leave") w = c.bat.duck ? 0.25 : 0.6;
       if (w) c.modelA.player.setLookAt(seen, w);
     }
-    if (c.modelB && c.modelB.player.setLookAt && afterRelease && !acting(c.modelB.player)) c.modelB.player.setLookAt(seen, 0.8);
-    if (bowlerW && bowlerW.player.setLookAt && tau > 0.25 && phase !== "runup" && !appealing && !acting(bowlerW.player)) bowlerW.player.setLookAt(seen, 0.8);
+    /* the non-striker and the bowler follow the ball only while it is in play:
+       once it is dead the non-striker stopped staring down at it by the
+       stumps, and the bowler walking back no longer looked over his shoulder */
+    const inPlay = (phase === "live" || phase === "field") && !c.outcome;
+    if (c.modelB && c.modelB.player.setLookAt && afterRelease && inPlay && !acting(c.modelB.player)) c.modelB.player.setLookAt(seen, 0.8);
+    if (bowlerW && bowlerW.player.setLookAt && tau > 0.25 && inPlay && !appealing && !acting(bowlerW.player)) bowlerW.player.setLookAt(seen, 0.8);
     if (afterRelease && clock.game > umpireSignalUntil) {
       if (umpire && umpire.setLookAt) umpire.setLookAt(seen, 0.8);
       if (legUmpire && legUmpire.setLookAt) legUmpire.setLookAt(seen, 0.8);
@@ -3542,11 +3603,11 @@ function createSession(options) {
       if (be) { be.pos.copy(bowlerW.root.position); be.yaw = bowlerW.root.rotation.y; }
     } else if (bowlerW && shotActor && shotActor.player === bowlerW.player) {
       bowlerW.player.update(dt);
-    } else if (bowlerW && c && c.appealAt != null && now - c.appealAt < APPEAL_HOLD && !fielders[fielders.length - 1]?.override) {
+    } else if (bowlerW && c && ((c.appealAt != null && now - c.appealAt < APPEAL_HOLD) || (c.reactAt != null && now >= c.reactAt && now - c.reactAt < REACT_HOLD)) && !fielders[fielders.length - 1]?.override) {
       /* the appeal clip turns him from the batter round to the umpire; it is
          made for an unturned root, so a bowler already turned round watching
          the batter (root at PI) would have started it facing the camera */
-      if (!c.appealPlayed) { c.appealPlayed = true; bowlerW.root.rotation.y = 0; bowlerW.player.play("appeal", { fade: 0.15, loop: false }); }
+      if (!c.appealPlayed) { c.appealPlayed = true; bowlerW.root.rotation.y = 0; bowlerW.player.play(c.appealAt != null ? "appeal" : c.reactClip, { fade: 0.2, loop: false }); }
       bowlerW.player.update(dt);
     } else if (bowlerW && !fielders[fielders.length - 1]?.override) {
       /* the appeal is over: he stops facing the umpire and walks back (before,
@@ -3594,7 +3655,7 @@ function createSession(options) {
       if (c.advOff) c.modelA.root.position.z -= c.advOff;
       unGuard(c.modelA);
       /* a moment after the ball is dead (his finish held first) he relaxes */
-      if (phase === "dead" && !running && c.outcomeAt != null && now - c.outcomeAt > 1.2) {
+      if (phase === "dead" && !running && c.outcomeAt != null && now - c.outcomeAt > 1.2 && !(c.bat && c.bat.phase === "bowled")) {
         if (!c.modelA.manual && !c.advOff) c.modelA.setManual(true);
         relaxStriker(c.modelA, now, dt);
       }

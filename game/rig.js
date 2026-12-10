@@ -19,7 +19,7 @@ const RIG = new URL("../assets/players/rig/", import.meta.url).href;
 const PROPS = new URL("../assets/props/", import.meta.url).href;
 const loader = new GLTFLoader();
 /* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
-const ASSET_V = "?v=8";
+const ASSET_V = "?v=10";
 
 export const KITS = {
   blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#14213d", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },
@@ -192,7 +192,18 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     });
   const _gp = new THREE.Vector3(), _gf = new THREE.Vector3(), _gq = new THREE.Quaternion(), _gi = new THREE.Quaternion();
   function poseGaze(dt) {
-    const want = gaze.fresh ? gaze.want : 0;
+    let want = gaze.fresh ? gaze.want : 0;
+    /* a target behind him is let go, not chased round over the shoulder (the
+       head twisted backwards while he walked away from the ball) */
+    if (want > 0) {
+      const base = GAZE[0].bone;           /* its forward is in its own space, as the clip poses it */
+      base.updateWorldMatrix(true, false);
+      _gf.copy(GAZE[0].fwd).transformDirection(base.matrixWorld);
+      _gp.setFromMatrixPosition(base.matrixWorld);
+      _gp.subVectors(gaze.at, _gp).normalize();
+      const off = Math.acos(THREE.MathUtils.clamp(_gf.dot(_gp), -1, 1));
+      want *= 1 - THREE.MathUtils.smoothstep(off, 1.4, 1.9);
+    }
     gaze.fresh = false;
     if (dt > 0) gaze.w += (want - gaze.w) * Math.min(1, dt * 7);
     if (gaze.w < 0.01) return;

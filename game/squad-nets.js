@@ -207,14 +207,22 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
         backlift.action.timeScale = 0;
         backlift.action.time = 0;
       }
-      else if (bat.phase === "leave") { swing = null; current = "leave"; leaveAt = now; player.play("leave", { fade: 0.15, loop: false }); }
+      else if (bat.phase === "leave") {
+        /* a bouncer: under it (the duck ends back in his stance); otherwise the bat goes up */
+        const clip = bat.duck && rig.clips.duck ? "duck" : "leave";
+        swing = null; current = clip; leaveAt = now; player.play(clip, { fade: clip === "duck" ? 0.1 : 0.15, loop: false });
+      }
+      else if (bat.phase === "bowled" && rig.clips.bowled_look) {
+        /* bowled: he turns to look back at the stumps, then his head drops */
+        swing = null; current = "bowled"; player.play("bowled_look", { fade: 0.35, loop: false });
+      }
       else if (current !== "stance" && (bat.phase === "stance" || bat.phase === "recover")) {
         swing = null; current = "stance"; player.play("stance", { fade: 0.45 });
       }
     }
     /* a leave ends with the bat held high: once it is played out he relaxes
        instead of freezing there through an appeal or a review */
-    if (!swing && current === "leave" && leaveAt != null && now - leaveAt > (rig.clips.leave ? info("leave").duration : 1) + 0.4) {
+    if (!swing && (current === "leave" || current === "duck") && leaveAt != null && now - leaveAt > (rig.clips[current] ? info(current).duration : 1) + 0.4) {
       current = "rest";
       player.play("bat_idle", { fade: 0.5 });
     }

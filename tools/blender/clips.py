@@ -730,6 +730,39 @@ PICKUP = Clip("pickup_throw", "fielding", 44, Table(READY, [
     (18, dict(hips=(0, -0.05, 0.85), yaw=-60, pitch=10, spine=(6, 0, 0), handR=(-0.35, -0.05, 0.40), handL=(0.4, 0.2, 0.4))),
 ] + throw_keys(22)), FIELD_FLAGS, events={"pickup": 12, "release": 29}, outfit="fielder")
 
+def shifted(keys, dy):
+    """Keys moved dy along Y (the clip's forward is -Y): hips and planted feet."""
+    out = []
+    for f, d in keys:
+        d = dict(d)
+        if "hips" in d:
+            x, y, z = d["hips"]
+            d["hips"] = (x, y + dy, z)
+        for S in ("footL", "footR"):
+            if S in d:
+                (x, y, z), a, h = d[S]
+                d[S] = ((x, y + dy, z), a, h)
+        out.append((f, d))
+    return out
+
+
+# slide_throw: sprinting in, he drops onto his left hip and slides feet first,
+# the right hand gathers the ball beside him, he gets up and throws. Pickup at
+# 12 and release at 29, the same as pickup_throw; the hand gathers about 0.75 m
+# ahead of the root (the game puts the root that much short of the ball).
+SLIDE_RUN = dict(RUN_BASE)
+SLIDE = Clip("slide_throw", "fielding", 52, Table(SLIDE_RUN, [
+    (4, dict(hips=(0.0, -0.25, 0.72), pitch=2, roll=12, spine=(0, 0, 0), handR=(-0.25, 0.45, -0.40), handL=(0.35, 0.0, -0.40),
+             footR=((-0.10, -0.75, 0.10), -6, 0), footL=((0.15, -0.20, 0.0), 20, 40), look=(0, -4, 0.2))),
+    (8, dict(hips=(0.05, -0.55, 0.30), pitch=-30, roll=22, handR=(-0.30, 0.45, -0.22), handL=(0.40, -0.10, -0.26),
+             footR=((-0.10, -1.25, 0.05), -6, 0), footL=((0.20, -0.70, 0.0), 40, 60))),
+    (12, dict(hips=(0.05, -0.72, 0.28), pitch=-26, roll=20, handR=(-0.30, 0.50, -0.24), handL=(0.40, -0.10, -0.26),
+              footR=((-0.10, -1.40, 0.05), -6, 0), footL=((0.20, -0.88, 0.0), 40, 60), look=(-0.3, -1.3, 0.0))),
+    (17, dict(hips=(0.02, -0.85, 0.62), pitch=24, roll=4, spine=(14, 0, 0), handR=(-0.30, 0.20, 0.10), handL=(0.30, 0.30, -0.10),
+              footR=((-0.18, -1.30, 0.0), -40, 0), footL=((0.18, -0.95, 0.0), 30, 50))),
+] + shifted(throw_keys(22), -0.75)), FIELD_FLAGS, events={"pickup": 12, "release": 29}, outfit="fielder",
+    notes="sliding stop: hand at the ball about 0.75 m ahead of the root at 'pickup'")
+
 THROW = Clip("throw", "fielding", 30, Table(READY, throw_keys(7)), FIELD_FLAGS, events={"release": 14}, outfit="fielder")
 
 CATCH = Clip("catch_high", "fielding", 40, Table(READY, [
@@ -752,9 +785,59 @@ DIVE = Clip("dive_left", "fielding", 50, Table(READY, [
     (50, dict(hips=(1.46, -0.10, 0.17), footL=((0.71, -0.20, 0.08), 0, 25), footR=((0.78, 0.10, 0.26), 0, 25))),
 ]), FIELD_FLAGS, events={"catch": 18}, outfit="fielder", notes="dive_right = play mirrored")
 
+# catch_low: knees bent, hands cupped low in front (knee to waist height, the
+# height between a dive and a chest catch), then gathered into the stomach
+CATCH_LOW = Clip("catch_low", "fielding", 36, Table(READY, [
+    (6, dict(hips=(0, -0.05, 0.66), pitch=34, spine=(18, 0, 0), handL=(0.08, 0.40, 0.10), handR=(-0.08, 0.40, 0.10),
+             look=(0, -2.0, 0.6))),
+    (12, dict(hips=(0, -0.06, 0.62), pitch=38, handL=(0.06, 0.40, 0.0), handR=(-0.06, 0.40, 0.0), look=(0, -1.0, 0.5))),
+    (16, dict(hips=(0, -0.05, 0.60), pitch=36, handL=(0.06, 0.34, -0.08), handR=(-0.06, 0.34, -0.08))),
+    (22, dict(hips=(0, 0, 0.74), pitch=22, spine=(12, 0, 0), handL=(0.07, 0.22, 0.05), handR=(-0.07, 0.22, 0.05),
+              look=(0, -3, 0.8), _hold=True)),
+    (30, dict(hips=(0, 0, 0.82), pitch=12, handL=(0.08, 0.20, 0.20), handR=(-0.08, 0.20, 0.20), look=(0, -8, 1.3))),
+    (36, dict(hips=(0, 0, 0.85), pitch=10, spine=(6, 0, 0), handL=(0.08, 0.20, 0.22), handR=(-0.08, 0.20, 0.22))),
+]), FIELD_FLAGS, events={"catch": 12}, outfit="fielder", notes="hands about 0.75 m high at 6, 0.62 m at the catch, giving to 0.5 m")
+
+# take_break: standing over the stumps (they are just in front of him), he
+# takes the throw at chest height and sweeps both gloves down through the
+# bails. Used by the keeper and by the bowler at his end.
+TAKE_STAND = dict(FREE_STAND, hips=(0, 0, 0.80), pitch=18, spine=(10, 0, 0), chest=(4, 0, 0),
+                  footL=((0.22, 0.0, 0.0), 12, 0), footR=((-0.22, 0.0, 0.0), -12, 0),
+                  handL=(0.08, 0.36, 0.10), handR=(-0.08, 0.36, 0.10), poleL=(0.6, -0.2, -0.2), poleR=(-0.6, -0.2, -0.2),
+                  look=(0, -8, 1.0))
+TAKE_BREAK = Clip("take_break", "fielding", 40, Table(TAKE_STAND, [
+    (8, dict(handL=(0.07, 0.42, 0.40), handR=(-0.07, 0.42, 0.40), look=(0, -4, 1.3))),
+    (12, dict(handL=(0.06, 0.36, 0.32), handR=(-0.06, 0.36, 0.32), look=(0, -2, 1.2))),
+    (16, dict(hips=(0, 0.02, 0.80), pitch=14, handL=(0.06, 0.24, 0.30), handR=(-0.06, 0.24, 0.30), look=(0, -0.8, 0.7))),
+    (20, dict(hips=(0, -0.08, 0.70), pitch=36, spine=(20, 0, 0), handL=(0.04, 0.62, -0.02), handR=(-0.06, 0.62, -0.04),
+              look=(0, -0.8, 0.6))),
+    (24, dict(hips=(0, -0.08, 0.68), pitch=40, handL=(0.10, 0.58, -0.22), handR=(-0.16, 0.56, -0.24))),
+    (30, dict(hips=(0, -0.04, 0.76), pitch=24, handL=(0.12, 0.40, 0.0), handR=(-0.14, 0.40, 0.0), look=(0, -1.0, 0.6), _hold=True)),
+    (40, dict(hips=(0, 0, 0.84), pitch=14, handL=(0.10, 0.30, 0.08), handR=(-0.10, 0.30, 0.08), look=(0, -6, 0.9))),
+]), FIELD_FLAGS, events={"catch": 12, "break": 20}, outfit="keeper",
+    notes="stumps about 0.7 m in front; gloves through the bails at 'break'")
+
 KEEP = dict(FREE_STAND, hips=(0, 0, 0.48), pitch=25, spine=(15, 0, 0), chest=(5, 0, 0),
             footL=((0.24, 0.0, 0.0), 25, 18), footR=((-0.24, 0.0, 0.0), -25, 18),
             handL=(0.06, 0.42, -0.12), handR=(-0.06, 0.42, -0.12), poleL=(0.6, 0.0, -0.3), poleR=(-0.6, 0.0, -0.3))
+# keeper_dive: from the crouch, a full-length dive to his left, gloves out at
+# about knee height 1.7 m to the side; lands on his side and sits up with the
+# ball held up. Mirrored for the right. 'catch' at 12, like keeper_take.
+KEEPER_DIVE = Clip("keeper_dive", "fielding", 44, Table(KEEP, [
+    (4, dict(hips=(0.20, 0.0, 0.55), roll=-20, pitch=20, handL=(0.45, 0.40, 0.05), handR=(0.30, 0.42, 0.0),
+             footL=((0.30, 0.0, 0.0), 25, 0), footR=((-0.08, 0.0, 0.06), -25, 35))),
+    (8, dict(hips=(0.68, -0.02, 0.58), roll=-58, pitch=10, spine=(8, 0, 0), handL=(0.85, 0.25, 0.10), handR=(0.80, 0.32, 0.05),
+             footL=((0.45, 0.0, 0.15), 20, 20), footR=((0.15, 0.02, 0.30), 0, 30), look=(2.5, -3, 0.5))),
+    (12, dict(hips=(1.00, -0.03, 0.45), roll=-80, pitch=5, handL=(0.76, 0.22, 0.05), handR=(0.72, 0.30, 0.0),
+              footL=((0.55, 0.0, 0.25), 0, 20), footR=((0.40, 0.02, 0.40), 0, 25))),
+    (16, dict(hips=(1.15, -0.04, 0.20), roll=-90, pitch=0, handL=(0.70, 0.20, -0.05), handR=(0.68, 0.28, -0.08),
+              footL=((0.55, -0.10, 0.08), 0, 25), footR=((0.62, 0.10, 0.26), 0, 25), _hold=True)),
+    (22, dict(hips=(1.16, -0.04, 0.20), roll=-90, handL=(0.70, 0.20, -0.05), handR=(0.68, 0.28, -0.08))),
+    (30, dict(hips=(1.12, -0.02, 0.28), roll=-55, pitch=10, spine=(6, 0, 0), handL=(0.30, 0.22, 0.38), handR=(0.24, 0.28, 0.44),
+              look=(0.0, -6, 1.2), _hold=True)),
+    (44, dict(hips=(1.12, -0.02, 0.28), roll=-55, pitch=10, handL=(0.30, 0.22, 0.40), handR=(0.24, 0.28, 0.46))),
+]), FIELD_FLAGS, events={"catch": 12}, outfit="keeper", notes="dive to his left; mirror for the right")
+
 KEEPER_TAKE = Clip("keeper_take", "fielding", 36, Table(KEEP, [
     (8, dict(hips=(0, 0, 0.70), pitch=15, handL=(0.06, 0.40, 0.15), handR=(-0.06, 0.40, 0.15))),
     (12, dict(handL=(0.06, 0.38, 0.40), handR=(-0.06, 0.38, 0.40))),
@@ -788,10 +871,10 @@ OTHERS = [
          post=loop_post("walk", 32), loop=True, outfit="fielder", notes="in place; move the root at about 1.2 m/s"),
     Clip("run", "fielding", 20, Table(RUN_BASE, [(20, dict(RUN_BASE))]), dict(mode="free", feet="body"),
          post=loop_post("run", 20), loop=True, outfit="fielder", notes="in place; move the root at about 3.2 m/s"),
-    PICKUP, THROW, CATCH, DIVE,
+    PICKUP, SLIDE, THROW, CATCH, CATCH_LOW, DIVE, TAKE_BREAK,
     Clip("keeper_crouch", "fielding", 60, Table(KEEP, [(60, dict(KEEP))]), FIELD_FLAGS, post=loop_post("keeper", 60),
          loop=True, outfit="keeper"),
-    KEEPER_TAKE,
+    KEEPER_TAKE, KEEPER_DIVE,
     Clip("umpire_idle", "umpire", 60, Table(UMP, [(60, dict(UMP))]), FIELD_FLAGS, post=loop_post("umpire", 60),
          loop=True, outfit="umpire"),
     # out: the right arm straight up, a fist with the index finger pointing to the sky
@@ -801,6 +884,11 @@ OTHERS = [
     signal("umpire_wide", 54, dict(handL=(0.73, 0.05, 0.50), handR=(-0.73, 0.05, 0.50), poleL=(0.5, -0.3, 0.0),
                                    poleR=(-0.5, -0.3, 0.0)), (12, 40)),
     signal("umpire_noball", 50, dict(handR=(-0.73, 0.05, 0.50), poleR=(-0.5, -0.3, 0.0)), (12, 36)),
+    # bye: an open palm raised high
+    signal("umpire_bye", 54, dict(handR=(-0.10, 0.12, 1.03), poleR=(-0.5, 0.0, 0.3), fingR=(0.0, 0.0)), (12, 40)),
+    # leg bye: the right knee lifted and touched with the right hand
+    signal("umpire_legbye", 54, dict(hips=(0.05, 0, 0.90), footR=((-0.12, -0.22, 0.46), -8, 0), poleR=(-0.40, -0.9, 0.0),
+                                     handR=(-0.13, 0.30, -0.02), pitch=10, spine=(10, 0, 0)), (12, 40)),
     # not out: hands stay low, a slow shake of the head
     Clip("umpire_not_out", "umpire", 60, Table(UMP, [
         (6, dict(UP)),
@@ -967,7 +1055,69 @@ WALK_IN = Clip("walk_in", "batting", 32, Table(WALK_IN_BASE, [(32, dict(WALK_IN_
                dict(mode="bat1", bat_space="body", bat_hand="L", feet="body"), post=walk_in_post, loop=True, outfit="batter",
                notes="in place, facing -Y; move the root at about 1.2 m/s")
 
-BATTING += [RAISE_BAT, WALK_OFF, WALK_IN]
-BOWLING += [CELEBRATE, APPEAL]
-OTHERS += [PORTRAIT] + DUGOUT
+# ================================================================ reactions
+# duck: a bouncer he lets go. Knees go, head drops and turns away to the off
+# side, the bat is pulled down out of the line; he comes back up to his stance.
+DUCK = Clip("duck", "batting", 40, Table(STANCE_KEY, [
+    (3, dict(look=(-0.4, -6, 1.2))),
+    (7, dict(hips=(0.12, 0.02, 0.60), pitch=34, spine=(26, 0, 0), chest=(20, -6, 0),
+             bat=B((-0.14, 0.02, 0.56), 15), look=(-1.4, 0.4, 0.0),
+             poleL=(-0.20, -0.80, 0.40), poleR=(-0.10, 0.60, 0.30))),
+    (11, dict(hips=(0.12, 0.03, 0.56), pitch=38, spine=(28, 0, 0), chest=(22, -8, 0),
+              bat=B((-0.14, 0.03, 0.52), 18), look=(-1.5, 0.6, -0.1), _hold=True)),
+    (20, dict(hips=(0.12, 0.03, 0.56), pitch=38, spine=(28, 0, 0), chest=(22, -8, 0),
+              bat=B((-0.14, 0.03, 0.52), 18), look=(-1.0, 2.5, 0.4))),
+    (30, dict(hips=(0.10, -0.01, 0.80), pitch=12, spine=(12, 0, 0), chest=(10, 0, 0), bat=BAT_ST, look=(-0.6, 4.0, 0.8))),
+    (40, dict(STANCE_KEY)),
+]), BAT_FLAGS, notes="from the stance, under a bouncer; low 7-20, back in his stance at 40")
+
+# bowled_look: beaten and bowled, he straightens, turns to look back at the
+# broken stumps over his shoulder, and his head drops. Bat in the right hand.
+BAT_IN_R = ((-0.24, 0.10, -0.015), (-0.12, 0.10, -1.0), (0, 1, 0))
+LOOK_BASE = dict(FREE_STAND, hips=(0.10, -0.02, 0.88), yaw=-90, pitch=6, spine=(6, 0, 0), chest=(6, 0, 0),
+                 footL=((0.0, -0.21, 0.0), -78, 0), footR=((0.0, 0.17, 0.0), -90, 0), bat=BAT_IN_R,
+                 handL=(0.20, 0.10, 0.0), poleL=(0.45, -0.4, 0.0), poleR=(-0.45, -0.4, 0.0), look=BOWLER_EYE)
+BOWLED_LOOK = Clip("bowled_look", "batting", 56, Table(LOOK_BASE, [
+    (8, dict(hips=(0.10, 0.0, 0.92), yaw=-120, pitch=3, look=(-0.2, 1.2, 0.35), footL=((0.0, -0.21, 0.0), -78, 30))),
+    (14, dict(yaw=-140, chest=(4, -18, 0), look=(-0.05, 1.25, 0.30), _hold=True)),
+    (28, dict(yaw=-140, chest=(4, -18, 0), look=(-0.05, 1.25, 0.25))),
+    (40, dict(yaw=-115, pitch=10, spine=(10, 0, 0), chest=(14, -6, 0), look=(-0.9, 0.2, -0.2),
+              footL=((0.0, -0.21, 0.0), -78, 0), handL=(0.16, 0.18, 0.12), _hold=True)),
+    (56, dict(yaw=-115, pitch=10, spine=(10, 0, 0), chest=(14, -6, 0), look=(-0.9, 0.2, -0.2), handL=(0.16, 0.18, 0.12))),
+]), dict(mode="bat1", bat_space="body"), notes="after being bowled: looks back at the stumps 14-28, head down from 40")
+
+BATTING += [RAISE_BAT, WALK_OFF, WALK_IN, DUCK, BOWLED_LOOK]
+# hands_on_head: beaten the edge (or a catch went down). Facing the batter
+# like the end of his follow-through, both hands go to his head, he looks to
+# the sky, then lets them drop.
+ON_HEAD = dict(handL=(0.09, 0.10, 0.74), handR=(-0.09, 0.10, 0.74), poleL=(0.75, -0.1, 0.35), poleR=(-0.75, -0.1, 0.35),
+               pitch=-4, spine=(-6, 0, 0), chest=(-8, 0, 0), look=(0.0, 10, 3.0))
+HANDS_ON_HEAD = Clip("hands_on_head", "bowling", 64, Table(dict(PHOTO, yaw=180, pitch=10, look=(0, 10, 1.2)), [
+    (4, dict(hips=(0.02, 0, 0.88), pitch=12, handL=(0.22, 0.22, 0.20), handR=(-0.22, 0.22, 0.20))),
+    (11, dict(ON_HEAD, hips=(0.02, 0, 0.90), _hold=True)),
+    (26, dict(ON_HEAD, hips=(0.02, 0, 0.90), yaw=172, look=(-1.0, 10, 2.6))),
+    (36, dict(ON_HEAD, hips=(0.02, 0, 0.90), yaw=176, look=(0.5, 10, 2.2), _hold=True)),
+    (48, dict(hips=(0.02, 0, 0.90), pitch=8, spine=(6, 0, 0), chest=(8, 0, 0), handL=(0.22, 0.12, 0.10),
+              handR=(-0.22, 0.12, 0.10), look=(0.2, 6, 0.0))),
+    (64, dict(hips=(0.02, 0, 0.91), pitch=6, handL=(0.21, 0.07, -0.02), handR=(-0.21, 0.06, -0.01), look=(0.0, 10, 0.8))),
+]), dict(mode="free", feet="body"), outfit="bowler",
+    notes="facing the batter (+Y, like the appeal); hands on head 11-36")
+
+BOWLING += [CELEBRATE, APPEAL, HANDS_ON_HEAD]
+# field_celebrate: a wicket. A jump with both arms up, a fist pump, then
+# clapping. In place, facing -Y (turn him to the bowler).
+FC_UP = dict(handL=(0.40, 0.05, 0.95), handR=(-0.40, 0.05, 0.95), pitch=-4, spine=(-4, 0, 0), chest=(-6, 0, 0),
+             poleL=(0.7, -0.3, 0.2), poleR=(-0.7, -0.3, 0.2), look=(0, -10, 3.5))
+FIELD_CELEBRATE = Clip("field_celebrate", "fielding", 64, Table(PHOTO, [
+    (4, dict(hips=(0.02, 0, 0.84), pitch=10, handL=(0.24, 0.20, 0.18), handR=(-0.24, 0.20, 0.18),
+             footL=((0.12, 0.02, 0.0), 10, 0), footR=((-0.10, -0.03, 0.0), -14, 0))),
+    (9, dict(FC_UP, hips=(0.0, 0, 1.06), footL=((0.12, 0.02, 0.14), 10, 20), footR=((-0.10, -0.03, 0.14), -14, 20))),
+    (14, dict(FC_UP, hips=(0.0, 0, 0.88), footL=((0.13, 0.02, 0.0), 10, 0), footR=((-0.12, -0.03, 0.0), -14, 0))),
+    (20, dict(FC_UP, hips=(0.0, 0, 0.92))),
+    (27, dict(CEL_PUMP, hips=(0.02, 0, 0.86), handR=(-0.36, 0.16, 0.62))),
+    (32, dict(CEL_PUMP, hips=(0.02, 0, 0.86))),
+] + [(36 + k, d) for k, d in clap_keys(dict(STAND_CLAP, look=(0, -10, 1.6)), 28, 0.36, y=0.28)]),
+    FIELD_FLAGS, outfit="fielder", notes="wicket: jump 4-14, fist pump 27-32, claps from 36")
+
+OTHERS += [PORTRAIT, FIELD_CELEBRATE] + DUGOUT
 CLIPS = BATTING + BOWLING + OTHERS
