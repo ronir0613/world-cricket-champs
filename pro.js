@@ -42,7 +42,7 @@ proHub.querySelectorAll("[data-pro-tab]").forEach((tab) => tab.addEventListener(
 const PRO_ACTIONS = {
   "quick-match": () => { if (window.startQuickMatch) window.startQuickMatch(); else { showLoading("Quick Match"); openQuickMatch(); } },
   "cwc27": () => { showLoading("CWC27"); window.CWC27.open(); },
-  "career": () => { showLoading("Career"); if (readCareer()) openHub(); else showPage(careerModesPage, "Career | World Cricket Champs"); },
+  "career": () => { showLoading("Career"); if (window.StoryMode) window.StoryMode.open(); else if (readCareer()) openHub(); else showPage(careerModesPage, "Career | World Cricket Champs"); },
   "news": () => document.querySelector("#shellBell").click(),
   "nets": () => { showLoading("Practice Nets"); openFeaturePage("nets"); },
   "venues": () => openVenues("home"),
@@ -93,7 +93,14 @@ function renderProHub() {
 
   /* Story Mode */
   const career = readCareer();
-  if (career) {
+  const storyNow = window.StoryMode && window.StoryMode.summary();
+  if (storyNow) {
+    document.querySelector("#proStoryBody").textContent = `Jake Marlow · ${storyNow.role} · OVR ${storyNow.ovr} · ${storyNow.followers} followers`;
+    document.querySelector("#proStoryMeta").textContent = `Next: ${storyNow.title}${storyNow.unread ? ` · ${storyNow.unread} new on your phone` : ""}`;
+  } else if (window.StoryMode) {
+    document.querySelector("#proStoryBody").textContent = "Jake Marlow, 19, from Accrington. Lancashire are watching.";
+    document.querySelector("#proStoryMeta").textContent = "Chapter 1";
+  } else if (career) {
     document.querySelector("#proStoryBody").textContent = `${career.player.name} · ${career.country.teamName} · OVR ${overallFor(careerSkills(career))}`;
     const unread = inboxFor(career).filter((message) => !(career.inboxRead || []).includes(message.id)).length;
     document.querySelector("#proStoryMeta").textContent = unread ? `Next: Domestic debut · ${unread} new messages` : "Next: Domestic debut";
@@ -234,3 +241,6 @@ function applyPro() {
 }
 new MutationObserver(applyPro).observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin"] });
 applyPro();
+
+/* Story Mode loads as a module after this file: refresh the Home tiles when it is ready */
+window.addEventListener("wcc:story-ready", () => { if (typeof refreshHome === "function") refreshHome(); });

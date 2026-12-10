@@ -1,0 +1,8 @@
+{
+  "appId": "app.worldcricketchamps.game",
+  "appName": "World Cricket Champs",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0d1f3d"
+  }
+}

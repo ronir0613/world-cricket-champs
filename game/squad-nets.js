@@ -14,7 +14,7 @@
    origin with the bowler towards +z; bowling clips run towards -z.
    ========================================================================== */
 import * as THREE from "three";
-import { loadRig } from "./rig.js?v=7";
+import { loadRig } from "./rig.js";
 
 const GROUPS = ["batting", "bowling", "fielding"];    /* fielding: idle and walk for the bowler between balls */
 const SWEET = new THREE.Vector3(0, -0.77, 0);   /* bat sweet spot, 0.77 m from the top-hand grip */
@@ -24,7 +24,12 @@ const UP = new THREE.Vector3(0, 1, 0);
    and, for a fielder, whether he wears his cap. The same name always gets the
    same look, match to match. Lighter hair turns up in a few squads only. */
 const LIGHT_HAIR = new Set(["AUS", "ENG", "NZ", "SA", "IRE", "NED", "SCO"]);
+/* fixed looks for named characters (Story Mode's cast): lookFor returns these
+   instead of the hashed look */
+const FIXED_LOOKS = new Map();
+export function registerLook(name, look) { FIXED_LOOKS.set(name, look); }
 export function lookFor(key, team = "") {
+  if (FIXED_LOOKS.has(key)) return { cap: false, ...FIXED_LOOKS.get(key) };
   let h = 2166136261;
   for (const ch of String(key)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
   /* each trait from its own well-mixed hash (a plain xor with a salt left the

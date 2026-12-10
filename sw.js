@@ -1,7 +1,7 @@
 /* Offline support. Network first, so updates always show when online;
    the cache is only used when the network is unavailable. */
-const CACHE = "wcc-v66";
-const CORE = [
+const CACHE = "wcc-v71";
+const CORE = [ /* tools/build.mjs writes the real list into the build */
   "./",
   "index.html",
   "app.css",
@@ -13,6 +13,7 @@ const CORE = [
   "game/game.css",
   "game/nets.js",
   "game/ball.js",
+  "game/press-time.js",
   "game/world.js",
   "game/grounds.js",
   "game/world-grounds.js",
@@ -74,6 +75,20 @@ const CORE = [
   "assets/sfx/crowd_ambience.mp3",
   "cwc27.js",
   "story-mode.js",
+  "story-ui.js",
+  "story.css",
+  "game/story/story-state.js",
+  "game/story/story-data.js",
+  "game/story/teams.js",
+  "game/story/hero-plan.js",
+  "game/story/brands.js",
+  "game/story/spots.js",
+  "game/story/story-stage.js",
+  "game/story/story-novel.js",
+  "game/story/rooms.js",
+  "game/story/music.js",
+  "game/player-photos.js",
+  "assets/story-music/tracks.json",
   "ui-nav.js",
   "features.js",
   "shell.js",

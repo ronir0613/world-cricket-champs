@@ -8,8 +8,8 @@
    every bone takes the driver joint's world rotation plus that offset.
    ========================================================================== */
 import * as THREE from "three";
-import { buildFigure, applyPose, batterPose } from "./figure.js?v=5";
-import { loadCricketer, dress } from "./bowler.js?v=7";
+import { buildFigure, applyPose, batterPose } from "./figure.js";
+import { loadCricketer, dress } from "./bowler.js";
 
 const MAP = [
   ["hips", "Hips"], ["spine", "Spine"], ["spine", "Spine1"], ["chest", "Spine2"],

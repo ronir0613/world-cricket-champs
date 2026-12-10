@@ -4,14 +4,14 @@
    startNets({ drill: "pace" | "spin", level, batterKit, batterName, onExit })
    Loaded on demand from features.js, so the menus never pay for Three.js.
    ========================================================================== */
+import { graphicsFor, watchFrames } from "./graphics.js";
 import * as THREE from "three";
-import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js?v=9";
-import { pickShot, shotSuit } from "./shots.js?v=1";
-import { buildWorld, buildBall } from "./world.js?v=34";
-import { createBatter } from "./batter.js?v=12";
-import { createBowler } from "./bowler.js?v=7";
-import { createSquadBatter, createSquadBowler } from "./squad-nets.js?v=15";
-import { buildFigure, applyPose, batterPose, strokeFor, batterStride, batterFeet, blendFeet, bowlerPose, bowlerZ, bowlerWalk, BATTER_SPOT, KITS } from "./figure.js?v=5";
+import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js";
+import { pickShot, shotSuit } from "./shots.js";
+import { makePressClock, timingOffset, TOUCH_WINDOWS } from "./press-time.js";
+import { buildWorld, buildBall } from "./world.js";
+import { createSquadBatter, createSquadBowler } from "./squad-nets.js";
+import { buildFigure, applyPose, batterPose, strokeFor, batterStride, batterFeet, blendFeet, bowlerPose, bowlerZ, bowlerWalk, BATTER_SPOT, KITS } from "./figure.js";
 
 const BALLS = 12;
 const BEST_KEY = "world-cricket-champs-nets";
@@ -270,10 +270,10 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   /* ---------- Renderer ---------- */
   const coarse = matchMedia("(pointer: coarse)").matches;
   const small = Math.min(innerWidth, innerHeight) < 600;
-  const quality = coarse || small
-    ? { pixelRatio: Math.min(devicePixelRatio, 1.5), shadows: true, shadowSize: 1024, segments: 56 }
-    : { pixelRatio: Math.min(devicePixelRatio, 2), shadows: true, shadowSize: 2048, segments: 96 };
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  /* Settings > Display > Graphics (game/graphics.js) */
+  const quality = graphicsFor(readSettings());
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: "high-performance" });
+  const frameWatch = watchFrames(renderer, quality);
   renderer.setPixelRatio(quality.pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -295,34 +295,23 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   scene.add(bowler.root);
   const rigs = [];
   const lightSkin = ["AUS", "ENG", "NZL", "SA"].includes(batterKit);
-  /* The squad rig's batter and bowler (game/squad-nets.js); the older
-     recorded models, then the simple figures, are the fallbacks. */
+  /* The squad rig's batter and bowler (game/squad-nets.js); the simple
+     figures are the fallback. */
   const rigLod = coarse || small ? 1 : 0;
   let realBowler = null, squadBatter = null;
   const bowlerReady = createSquadBowler({ kit: KITS.NET, skin: "#c99a76", lod: rigLod })
-    .catch((error) => { console.warn("Squad bowler unavailable, using the recorded bowler.", error); return createBowler(); })
     .then((b) => {
       if (destroyed) return;
       realBowler = b;
       scene.add(b.root);
     }).catch((error) => { console.warn("Bowler model unavailable, using the simple bowler.", error); });
-  const legacyBatter = () => createBatter({ kit: kitFor(batterKit) }).then((batterRig) => {
-    if (destroyed) return;
-    batterRig.driver.root.position.copy(batter.root.position);
-    batterRig.driver.root.rotation.copy(batter.root.rotation);
-    scene.remove(batter.root);
-    scene.add(batterRig.driver.root);
-    batterRig.role = "batter";
-    rigs.push(batterRig);
-    batter = batterRig.driver;
-  }).catch((error) => { console.warn("Realistic batter unavailable, using the simple figure.", error); });
   const rigsReady = createSquadBatter({ kit: kitFor(batterKit), skin: lightSkin ? "#d9a882" : "#a8774f", lod: rigLod, home: BATTER_SPOT })
     .then((sb) => {
       if (destroyed) return;
       squadBatter = sb;
       scene.remove(batter.root);
       scene.add(sb.root);
-    }).catch((error) => { console.warn("Squad batter unavailable, using the recorded batter.", error); return legacyBatter(); });
+    }).catch((error) => { console.warn("Squad batter unavailable, using the simple figure.", error); });
   /* Start waits for both, but never more than 8 s. */
   const playersReady = Promise.race([Promise.all([rigsReady, bowlerReady]), new Promise((r) => setTimeout(r, 8000))]);
 
@@ -362,7 +351,8 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   const SHOT_KEYS = { " ": "ground", j: "ground", J: "ground", k: "loft", K: "loft", l: "defend", L: "defend" };
   const AIM_KEYS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
   let clock = { game: 0, frameReal: performance.now() };
-  const pressTimeNow = () => clock.game + (performance.now() - clock.frameReal) / 1000;
+  /* a press counts from its event's own time, less the player's calibration (game/press-time.js) */
+  const pressTimeNow = makePressClock(clock, () => timingOffset(readSettings()));
 
   function setDevice(kind) {
     if (input.device === kind) return;
@@ -401,7 +391,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     if (event.key === "Shift") { input.shift = true; return; }
     if (key.toLowerCase() === "q" || key.toLowerCase() === "e") { input.keys.add(key.toLowerCase()); return; }    /* footwork, held */
     const shotKey = SHOT_KEYS[event.key] || SHOT_KEYS[event.key.toLowerCase()];
-    if (shotKey && !event.repeat) { event.preventDefault(); input.shift = event.shiftKey; playShot(shotKey, pressTimeNow()); }
+    if (shotKey && !event.repeat) { event.preventDefault(); input.shift = event.shiftKey; playShot(shotKey, pressTimeNow(event.timeStamp)); }
   }
   function onKeyUp(event) {
     if (host.hidden) return;
@@ -439,7 +429,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     if (!button) return;
     event.preventDefault();
     setDevice(event.pointerType === "mouse" ? "keyboard" : "touch");
-    playShot(button.dataset.shot, pressTimeNow());
+    playShot(button.dataset.shot, pressTimeNow(event.timeStamp));
   });
   canvas.addEventListener("pointerdown", (event) => { if (event.pointerType !== "mouse") setDevice("touch"); });
   $("pauseBtn").addEventListener("click", () => pause());
@@ -476,7 +466,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
       return;
     }
     if (edge(9)) { pause(); return; }
-    const t = pressTimeNow();
+    const t = pressTimeNow(pad.timestamp);
     if (edge(0)) playShot("ground", t);
     if (edge(3)) playShot("loft", t);
     if (edge(2)) playShot("defend", t);
@@ -503,7 +493,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     const list = HINTS[input.device] || HINTS.keyboard;
     $("hints").innerHTML = list.map(([key, label]) => `<span><kbd>${key}</kbd>${label}</span>`).join("");
     $("howto").innerHTML = [
-      `<li><b>Aim</b> with ${input.device === "touch" ? "the left pad" : input.device === "keyboard" ? "W A S D or the arrows" : "the left stick"}: up hits it straight, left to the off side, right to the leg side.</li>`,
+      `<li><b>Aim</b> with ${input.device === "touch" ? "the left pad" : input.device === "keyboard" ? "W A S D or the arrows" : "the left stick"}: down hits it straight back past the bowler, up plays it fine behind, left to the off side, right to the leg side.</li>`,
       `<li><b>Time it:</b> play your shot just before the ball reaches you. Perfect timing finds the rope.</li>`,
       `<li><b>Ground</b> keeps it down, <b>Loft</b> goes for six but can be caught, <b>Defend</b> keeps your wicket.</li>`,
       `<li>Don't play at all to leave the ball, but not if it's hitting the stumps.</li>`
@@ -577,7 +567,8 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     const planB = contactPlan(ballCtx.delivery, foot ? foot === "front" : null);
     const info = pickShot({ aim, shot, foot, special, plan: planB });
     ballCtx.press = { shot, tau, aim, stroke: info };
-    resolveNow({ pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, suit: shotSuit(info, planB, ballCtx.delivery) });
+    resolveNow({ pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, auto: info.auto, suit: shotSuit(info, planB, ballCtx.delivery),
+      windowScale: input.device === "touch" ? TOUCH_WINDOWS : 1 });
     ballCtx.plan = ballCtx.result.plan;
     const result = ballCtx.result;
     const contactAt = result.grade === "miss" || result.kind === "beaten" || result.kind === "bowled"
@@ -635,7 +626,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   function hideCallout() { $("callout").hidden = true; $("delivery").hidden = true; }
   function showTiming(result) {
     if (result.error == null) return;
-    const [perfect, good, ok] = levelCfg.windows;
+    const [perfect, good, ok] = result.windows || levelCfg.windows;
     const box = $("timing");
     const range = ok * 1.25;
     const pct = (v) => `${((v / (range * 2)) * 100).toFixed(2)}%`;
@@ -944,6 +935,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   function frame(real) {
     if (destroyed) return;
     raf = requestAnimationFrame(frame);
+    frameWatch.tick((real - clock.frameReal) / 1000);
     const dtReal = Math.min(0.05, (real - clock.frameReal) / 1000);
     clock.frameReal = real;
     tick(dtReal);

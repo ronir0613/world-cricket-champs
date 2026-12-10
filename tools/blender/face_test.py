@@ -48,7 +48,8 @@ jaw = arm.pose.bones["jaw"]
 jaw.rotation_mode = 'QUATERNION'
 shots = [(None, None, 0, (0, -1.4, 0.05)), (None, None, -7, (0, -1.4, 0.05)), (None, None, -12, (0, -1.4, 0.05)), (None, "full", -10, (-0.95, -1.0, 0.1)), ("crop", "goatee", -10, (0, -1.4, 0.05)), (None, None, -12, (-1.4, 0, 0.05))]
 shots += [(k[5:], None, 0, (-0.95, -1.0, 0.1)) for k in pieces if k.startswith("hair_")]
-shots += [(k[5:], None, 0, (0.9, 0.9, 0.2)) for k in ("hair_long", "hair_bun", "hair_afro")]
+shots += [(k[5:], None, 0, (0.9, 0.9, 0.2)) for k in ("hair_long", "hair_bun", "hair_afro", "hair_shoulder")]
+shots += [("shoulder", None, 0, (0, -1.4, 0.05)), ("bob", None, 0, (0, -1.4, 0.05)), ("bob", None, 0, (-1.4, 0, 0.05)), ("longfall", None, 0, (0, -1.4, 0.05)), ("longfall", None, 0, (-1.4, 0, 0.05)), ("bob", None, 0, (-0.95, -1.0, 0.1))]
 shots += [("crop", k[6:], 0, (0, -1.4, 0.05)) for k in pieces if k.startswith("beard_")]
 paths = []
 for i, (hair, beard, open_deg, off) in enumerate(shots):

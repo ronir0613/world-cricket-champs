@@ -17,7 +17,7 @@
 <p class="info" id="info">Loading…</p>
 <script type="module">
 import * as THREE from "three";
-import { loadRig, KITS } from "../game/rig.js?v=5";
+import { loadRig, KITS } from "../game/rig.js";
 
 const q = new URLSearchParams(location.search);
 const LOD = +(q.get("lod") ?? 1), FAR = q.get("dist") === "far";
@@ -35,7 +35,7 @@ const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 200);
 const rig = await loadRig(["fielding"]);
 const looks = [
   ["crop", null], ["buzz", "full"], ["quiff", null], ["swept", "goatee"], ["parted", null], ["curly", "moustache"],
-  ["afro", null], ["hightop", null], ["long", "full"], ["bun", null], ["bald", "goatee"], ["crop", "moustache"]];
+  ["afro", null], ["hightop", null], ["long", "full"], ["bun", null], ["shoulder", null], ["bob", null], ["longfall", null], ["bald", "goatee"], ["crop", "moustache"]];
 const skins = ["#8d5a3b", "#c99a74", "#6b4430", "#b98563", "#e0b593", "#5a3a28"];
 const kits = [KITS.blue, KITS.green];
 const players = [];

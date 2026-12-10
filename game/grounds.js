@@ -15,9 +15,11 @@
    ========================================================================== */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { WORLD_GROUNDS } from "./world-grounds.js?v=13";
+import { WORLD_GROUNDS } from "./world-grounds.js";
 
 const D = Math.PI / 180;
+/* Accrington red brick, weathered to a few shades */
+const BRICKS = ["#a04a34", "#8e4330", "#b0583c", "#93503a", "#7f3f2e"];
 const WALL_R = 88;
 
 export const GROUNDS = {
@@ -1021,6 +1023,18 @@ export function buildGround(design, quality, labels, kit) {
       const gx = Math.sin(a) * rr, gz = Math.cos(a) * rr, gy = groundAt(gx, gz);
       m.makeRotationY(turn).setPosition(gx, gy > 0 ? gy - 1.2 : 0, gz);
       const box = (w, h, d, y, colour) => solid.add(new THREE.BoxGeometry(w, h, d).translate(0, y + h / 2 - 1, 0).applyMatrix4(m), colour);
+      /* Lancashire mill-town streets: long rows of joined two-storey brick
+         houses under slate, chimney stacks along the ridge; most rows run
+         round the ground, some lead away from it */
+      if (c.kind === "terraces") {
+        const len = 24 + rnd() * 42, d = 9, h = 6.4, rh = 2.4;
+        m.makeRotationY(rnd() < 0.65 ? a : a + Math.PI / 2).setPosition(gx, gy > 0 ? gy - 1.2 : 0, gz);
+        block(len, h, d, 0, m, office, BRICKS[(rnd() * BRICKS.length) | 0]);
+        const tri = new THREE.Shape([new THREE.Vector2(-d / 2 - 0.4, 0), new THREE.Vector2(d / 2 + 0.4, 0), new THREE.Vector2(0, rh)]);
+        solid.add(new THREE.ExtrudeGeometry(tri, { depth: len + 0.4, bevelEnabled: false }).translate(0, h - 1, -(len + 0.4) / 2).rotateY(Math.PI / 2).applyMatrix4(m), rnd() < 0.8 ? "#4b5158" : "#5a5f63");
+        for (let x = -len / 2 + 2.6; x < len / 2 - 1; x += 5.2) solid.add(new THREE.BoxGeometry(0.9, 1.6, 1.4).translate(x, h + rh - 1.5, 0).applyMatrix4(m), "#7a4030");
+        continue;
+      }
       if (c.kind === "houses") {
         const w = 7 + rnd() * 6, d = 7 + rnd() * 4, h = rnd() < 0.6 ? 3.6 : 6.6, rh = 2.2 + rnd() * 1.4;
         block(w, h, d, 0, m, office, houseTints[(rnd() * houseTints.length) | 0]);
@@ -1211,7 +1225,8 @@ export function buildGround(design, quality, labels, kit) {
   }
 
   /* floodlights */
-  const L = design.lights, big = L.type === "towers";
+  /* a club ground may have none ({ type: "none" }): no masts, no beams */
+  const L = design.lights || { type: "none" }, big = L.type === "towers";
   const lamp = kit.lampTexture();
   const headMat = new THREE.MeshStandardMaterial({ map: lamp, emissive: "#ffffff", emissiveMap: lamp, emissiveIntensity: 0.8, roughness: 0.4, side: THREE.DoubleSide });
   const [hw, hh] = big ? [18, 11] : [10, 6];
@@ -1222,7 +1237,7 @@ export function buildGround(design, quality, labels, kit) {
     group.add(new THREE.Mesh(scaleUV(arcWall(L.r, L.h - 1.6, L.h + 1.6, 0, Math.PI * 2, seg), -Math.round(Math.PI * 2 * L.r / 7)), headMat));
     for (const deg of [45, 135, 225, 315]) heads.push(new THREE.Vector3(Math.sin(deg * D) * (L.r - 2), L.h, Math.cos(deg * D) * (L.r - 2)));
   }
-  for (const deg of L.type === "ring" ? [] : L.angles) {
+  for (const deg of L.type === "ring" ? [] : L.angles || []) {
     const a = deg * D, tower = new THREE.Group();
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(big ? 0.9 : 0.4, big ? 2.2 : 0.9, L.h, 8), steel);
     mast.position.y = L.h / 2;

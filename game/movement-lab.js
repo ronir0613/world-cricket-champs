@@ -4,10 +4,10 @@
    look at it from any angle. This is where player movements get worked on.
    ========================================================================== */
 import * as THREE from "three";
-import { buildWorld } from "./world.js?v=34";
-import { applyPose, batterPose, batterStride, batterFeet, BATTER_SPOT, KITS } from "./figure.js?v=5";
-import { createBatter } from "./batter.js?v=12";
-import { createBowler } from "./bowler.js?v=7";
+import { buildWorld } from "./world.js";
+import { applyPose, batterPose, batterStride, batterFeet, BATTER_SPOT, KITS } from "./figure.js";
+import { createBatter } from "./batter.js";
+import { createBowler } from "./bowler.js";
 
 /* Batting moves: the swing starts at 0.8 s and meets the ball at 1.05 s. */
 export const BATTING_MOVES = [

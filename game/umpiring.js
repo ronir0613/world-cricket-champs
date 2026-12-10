@@ -25,8 +25,8 @@
    createReviews(perInnings)      reviews left per side for the innings
    cpuWantsReview(...)            whether the CPU side asks for a review
    ========================================================================== */
-import { PITCH } from "./ball.js?v=9";
-import { ENDS, runnerZ } from "./fielding.js?v=7";
+import { PITCH } from "./ball.js";
+import { ENDS, runnerZ } from "./fielding.js";
 
 export const REVIEWS_PER_INNINGS = 1;
 /* a run out or stumping closer than this goes to the third umpire */

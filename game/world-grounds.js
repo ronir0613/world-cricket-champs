@@ -359,5 +359,90 @@ export const WORLD_GROUNDS = {
     ],
     lights: { type: "towers", angles: [35, 145, 215, 325], r: 124, h: 78 },
     spider: false
+  },
+  /* ---------- Story Mode grounds (Lancashire and Yorkshire) ---------- */
+
+  /* Headingley, Leeds. Behind the striker the big double-decker stand it
+     shares with the rugby ground next door, under one deep cantilever roof;
+     opposite, the Kirkstall Lane end and the red-brick terraces of the
+     streets round it; the open, steep Western Terrace on one side, the
+     glass-fronted modern pavilion by the dugouts; four tall masts */
+  headingley: {
+    seats: ["#1f4f9a", "#2a5fae", "#e6e9ef"],
+    land: "#4f7a3c", grass: "#ffffff", apron: "#3a7232", fence: "led", air: 0.9,
+    parts: [
+      { type: "stand", from: 140, to: 220, tiers: [[88, 2, 104, 14], [105, 18, 118, 31]], band: "glass", fill: 0.86,
+        seats: ["#1f4f9a", "#2a5fae", "#e6e9ef"], facade: "#c9ced6", back: "#b9c0c8", roof: { style: "flat", r: 100, h: 39, colour: "#e9edf2" } },
+      { type: "stand", from: 245, to: 295, tiers: [[88, 2, 98, 9], [99, 12, 107, 20]], band: "glass", fill: 0.7,
+        seats: ["#1f4f9a", "#e6e9ef"], facade: "#d6dbe2", roof: { style: "flat", r: 96, h: 25, colour: "#eef1f5" } },
+      { type: "stand", from: 40, to: 140, tiers: [[88, 1.5, 106, 13]], fill: 0.88, seats: ["#e6e9ef", "#cfd6de", "#1f4f9a"], facade: "#b5ad9c" },
+      { type: "stand", from: 220, to: 245, tiers: [[88, 2, 100, 10]], fill: 0.7, facade: "#c9c2b0", roof: { style: "flat", r: 94, h: 15, colour: "#e3e6ea" } },
+      { type: "stand", from: 295, to: 400, tiers: [[88, 2, 100, 10]], fill: 0.74, facade: "#c9c2b0", roof: { style: "flat", r: 95, h: 16, colour: "#e3e6ea" } },
+      { type: "city", kind: "terraces", from: 320, to: 420, r0: 112, r1: 190, n: 46, seed: 71 },
+      { type: "city", kind: "terraces", from: 30, to: 150, r0: 118, r1: 200, n: 40, seed: 72 },
+      { type: "trees", kind: "oak", from: 300, to: 430, r0: 106, r1: 125, n: 18, seed: 73 },
+      { type: "city", from: 100, to: 160, r0: 420, r1: 560, n: 18, hMin: 25, hMax: 95, seed: 74 },
+      { type: "hills", r: 620, h: 55, colour: "#6d7a52", seed: 75 },
+      { type: "screen", a: 120, r: 107, y: 15, w: 24, h: 12 },
+      { type: "screen", a: 0, r: 102, y: 12, w: 22, h: 11, score: true }
+    ],
+    lights: { type: "towers", angles: [38, 142, 218, 322], r: 128, h: 78 },
+    spider: false
+  },
+
+  /* Emirates Old Trafford, Manchester. The old red-brick pavilion by the
+     dugouts with its glass extensions; the tall hotel block at the scoreboard
+     end; a long modern stand under white tented peaks; the dark-red events
+     building behind the striker; the city skyline and the Pennines far off */
+  "old-trafford": {
+    seats: ["#1d2b5a", "#2453a8", "#c8102e"],
+    land: "#4f7a3c", grass: "#ffffff", apron: "#3a7232", fence: "led", air: 0.88,
+    parts: [
+      { type: "pavilion", a: 270, r: 97, w: 48, floors: 3, wall: "#a8553f", roof: "#4a5058", trim: "#efe8da", clock: true },
+      { type: "stand", from: 250, to: 290, tiers: [[88, 1, 95, 5]], fill: 0.6, seats: ["#1d2b5a"], wall: "#2f3640", facade: "#d9cdb5" },
+      { type: "stand", from: 290, to: 340, tiers: [[88, 2, 100, 10], [101, 13, 109, 20]], band: "glass", fill: 0.72, facade: "#d6dbe2", roof: { style: "flat", r: 95, h: 24, colour: "#eef1f5" } },
+      { type: "stand", from: 340, to: 380, tiers: [[88, 2, 98, 9]], fill: 0.7, facade: "#c9ced6" },
+      { type: "city", from: 352, to: 368, r0: 108, r1: 112, n: 2, hMin: 34, hMax: 38, seed: 81 },
+      { type: "stand", from: 30, to: 150, tiers: [[88, 2, 104, 13], [105, 17, 115, 27]], band: "led", fill: 0.8,
+        seats: ["#1d2b5a", "#2453a8", "#e6e9ef"], facade: "#d6dbe2", roof: { style: "flat", r: 101, h: 34, colour: "#ffffff", tents: 9 } },
+      { type: "stand", from: 150, to: 210, tiers: [[88, 2, 100, 10]], fill: 0.72, seats: ["#c8102e", "#1d2b5a"], facade: "#8a2a2e", back: "#7a2428", band: "glass",
+        roof: { style: "flat", r: 95, h: 22, colour: "#e3e6ea" } },
+      { type: "stand", from: 210, to: 250, tiers: [[88, 2, 101, 11]], fill: 0.7, facade: "#c9ced6", roof: { style: "arc", r: 96, h: 19, rise: 2, colour: "#eef1f5" } },
+      { type: "city", kind: "terraces", from: 150, to: 250, r0: 130, r1: 200, n: 30, seed: 82 },
+      { type: "trees", kind: "oak", from: 200, to: 330, r0: 118, r1: 140, n: 22, seed: 83 },
+      { type: "city", from: 30, to: 95, r0: 360, r1: 520, n: 30, hMin: 30, hMax: 150, seed: 84 },
+      { type: "hills", from: 40, to: 200, r: 650, h: 80, colour: "#6a7550", seed: 85 },
+      { type: "screen", a: 180, r: 104, y: 26, w: 24, h: 12 },
+      { type: "screen", a: 20, r: 103, y: 22, w: 22, h: 11, score: true }
+    ],
+    lights: { type: "masts", angles: [40, 140, 220, 320], r: 120, h: 66 },
+    spider: false
+  },
+
+  /* Thorneyholme Road, Accrington. A Lancashire League club ground: the
+     red-brick clubhouse with its clock by the gate, benches in front of it,
+     a white picket fence and low grass banks, trees round the far side,
+     rows of terraced streets climbing away, and the moors behind. No
+     floodlights. */
+  thorneyholme: {
+    still: [60, 150],
+    seats: ["#2a3f7a", "#c8102e", "#e6e9ef"],
+    land: "#56803e", grass: "#ffffff", apron: "#3f7a35", fence: "picket", air: 1.0,
+    parts: [
+      { type: "pavilion", a: 270, r: 96, w: 30, floors: 2, wall: "#a04a34", roof: "#4b5158", trim: "#f1ece2", clock: true },
+      { type: "stand", from: 250, to: 290, tiers: [[88, 1, 93, 3]], fill: 0.55, seats: ["#2a3f7a"], wall: "#3a2f2a", facade: "#c9b9a2" },
+      { type: "stand", from: 300, to: 322, tiers: [[88, 1, 92, 2.5]], fill: 0.4, roof: { style: "flat", r: 89.5, h: 6.5, colour: "#5a6068" }, facade: "#8e4330" },
+      { type: "bank", from: 322, to: 610, r1: 96, h1: 2, fill: 0.3 },
+      { type: "trees", kind: "oak", from: 100, to: 230, r0: 98, r1: 118, n: 34, seed: 91 },
+      { type: "trees", kind: "oak", from: 330, to: 420, r0: 100, r1: 112, n: 12, seed: 92 },
+      { type: "city", kind: "terraces", from: 330, to: 470, r0: 112, r1: 230, n: 70, seed: 93 },
+      { type: "city", kind: "terraces", from: 230, to: 320, r0: 120, r1: 220, n: 30, seed: 94 },
+      { type: "city", kind: "houses", from: 100, to: 230, r0: 125, r1: 200, n: 24, seed: 95 },
+      { type: "hills", r: 380, h: 34, colour: "#6f7a4a", seed: 96, depth: 220 },
+      { type: "hills", r: 600, h: 58, colour: "#7a7458", seed: 97, depth: 260 },
+      { type: "screen", a: 0, r: 97, y: 4, w: 10, h: 5, score: true }
+    ],
+    lights: { type: "none" },
+    spider: false
   }
 };

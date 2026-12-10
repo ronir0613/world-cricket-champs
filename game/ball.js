@@ -109,10 +109,19 @@ export const PITCHES = {
   hard: { label: "Hard", note: "True bounce, quick onto the bat", restitution: 1.1, grip: 1.04, turn: 0.8, seam: 1.05, uneven: 0 },
   dry: { label: "Dry", note: "Some turn, cracks opening up", restitution: 0.96, grip: 0.97, turn: 1.25, seam: 0.9, uneven: 0.03 },
   dusty: { label: "Dusty", note: "Big turn, the odd one keeps low", restitution: 0.9, grip: 0.94, turn: 1.6, seam: 0.8, uneven: 0.07 },
-  dead: { label: "Dead", note: "Low and slow, a batting paradise", restitution: 0.82, grip: 0.9, turn: 0.7, seam: 0.6, uneven: 0 }
+  dead: { label: "Dead", note: "Low and slow, a batting paradise", restitution: 0.82, grip: 0.9, turn: 0.7, seam: 0.6, uneven: 0 },
+  green: { label: "Green", note: "Grass on top, the seamers will enjoy it", restitution: 1.04, grip: 1.0, turn: 0.75, seam: 1.5, uneven: 0.02 }
 };
 let pitchNow = PITCHES.hard;
 export function setPitch(name) { pitchNow = PITCHES[name] || PITCHES.hard; return pitchNow; }
+/* The air: cloud and humidity help the ball swing. */
+export const WEATHER = {
+  sunny: { label: "Sunny", swing: 1 },
+  overcast: { label: "Overcast", swing: 1.4 },
+  humid: { label: "Humid", swing: 1.2 }
+};
+let airNow = WEATHER.sunny;
+export function setWeather(name) { airNow = WEATHER[name] || WEATHER.sunny; return airNow; }
 function surface(spin, deviation, rng) {
   const P = pitchNow;
   const uneven = P.uneven ? 1 + (rng() * 2 - 1) * P.uneven : 1;
@@ -155,7 +164,7 @@ export function planDelivery(drill, levelName, rng, action = "auto") {
     style = offSpin ? "Off-spin" : "Leg-spin";
   } else {
     const roll = rng();
-    swing = roll < 0.4 ? -rng.range(0.6, 2.2) * move : roll < 0.75 ? rng.range(0.4, 1.8) * move : 0;
+    swing = (roll < 0.4 ? -rng.range(0.6, 2.2) * move : roll < 0.75 ? rng.range(0.4, 1.8) * move : 0) * airNow.swing;
     deviation = rng.range(-0.25, 0.25) * move;
     style = swing < -0.3 ? "Outswinger" : swing > 0.3 ? "Inswinger" : "Seam up";
   }
@@ -215,8 +224,8 @@ export function planCustomDelivery({ spin, variation, speedKmh, targetX, targetZ
     else { deviation = turn; style = "Off-break"; }
   } else {
     deviation = rng.range(-0.2, 0.2);
-    if (variation === "in") { swing = rng.range(0.9, 1.8); style = "Inswinger"; }
-    else if (variation === "out") { swing = -rng.range(0.9, 1.8); style = "Outswinger"; }
+    if (variation === "in") { swing = rng.range(0.9, 1.8) * airNow.swing; style = "Inswinger"; }
+    else if (variation === "out") { swing = -rng.range(0.9, 1.8) * airNow.swing; style = "Outswinger"; }
     else if (variation === "slower") { style = "Slower ball"; }
     else { style = "Seam up"; }
   }
@@ -288,6 +297,23 @@ export function mirrorPlan(delivery, hand = 1) {
 /* How long the swing takes from button press to the bat meeting the ball. */
 export const SWING_LEAD = { ground: 0.17, loft: 0.2, defend: 0.12 };
 
+/* Shot rewards. With no direction held the game plays with the line, but only
+   a controlled push (AUTO_POWER): choosing the direction yourself is what earns
+   a full-blooded stroke. Timing quality falls off smoothly from dead centre
+   (1) to the edge of the "ok" window (TIMING_FLOOR), so nearer is always better. */
+export const AUTO_POWER = 0.86;
+const TIMING_FLOOR = 0.55;
+/* placement window (radians either side of the aim) for a perfect stroke,
+   and the contact quality below which there is no placing it */
+const PLACE_WINDOW = 0.3, PLACE_FROM = 0.6;
+function timingQuality(size, ok) {
+  const f = Math.min(1, size / ok);
+  return 1 - (1 - TIMING_FLOOR) * Math.pow(f, 1.4);
+}
+/* a lofted hit's speed off the bat: steep in quality, so only a near-perfect
+   stroke clears the rope in the air; a good one is a contest in the deep */
+const loftSpeed = (q) => 12 + 27 * Math.pow(q, 4);
+
 /* Direction of a shot in the field: angle from straight down the ground
    (+z) towards the leg side (+x), in radians. */
 function aimAngle(aim, contactX) {
@@ -350,7 +376,9 @@ export function flyHit(start, speed, launch, angle) {
 }
 
 /* Resolve the batter's input against a delivery.
-   input: { pressTime (s from release, or null), shot, aim: {x, y}, advanced, guard }
+   input: { pressTime (s from release, or null), shot, aim: {x, y}, advanced, guard,
+            auto (no direction held), place(lo, hi) -> angle (the field's best gap),
+            windowScale (wider timing windows, e.g. on touch) }
    advanced: the batter came down the track - easier to get to a spinner (wider
    timing windows, more carry on a loft), harder against pace; a miss leaves
    him out of his ground (result.stranded) for the keeper to stump.
@@ -376,7 +404,8 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
 
   const error = input.pressTime + SWING_LEAD[input.shot] - plan.t; /* negative = early */
   const reach = input.advanced ? (delivery.spin ? 1.25 : 0.85) : 1;
-  const [perfect, good, ok] = level.windows.map((w) => w * reach);
+  const [perfect, good, ok] = level.windows.map((w) => w * reach * (input.windowScale || 1));
+  base.windows = [perfect, good, ok];           /* for the timing bar */
   const stranded = !!input.advanced;
   const size = Math.abs(error);
   const grade = size <= perfect ? "perfect" : size <= good ? "good" : size <= ok ? (error < 0 ? "early" : "late") : "miss";
@@ -389,9 +418,12 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
   }
 
   let angle = input.angle != null ? input.angle : aimAngle(input.aim, bp.at.x);
-  const timingQ = grade === "perfect" ? 1 : grade === "good" ? 0.82 : 0.55;
+  const timingQ = timingQuality(size, ok);
   const suit = suitability(input.shot, angle, bp.at, plan.front) * (input.suit ?? 1);
-  const quality = Math.max(0.1, Math.min(1, timingQ * suit + rng.range(-0.05, 0.05) + (input.advanced && delivery.spin && input.shot === "loft" ? 0.12 : 0)));
+  const quality = Math.max(0.1, Math.min(1, timingQ * suit + rng.range(-0.04, 0.04) + (input.advanced && delivery.spin && input.shot === "loft" ? 0.08 : 0)));
+  /* drive: how hard the ball comes off the bat. Auto-aim costs power, not
+     safety: the contact (edges, skied lofts) still goes by quality. */
+  const drive = quality * (input.auto && input.shot !== "defend" ? AUTO_POWER : 1);
 
   /* Timing pulls the ball round: early goes to leg, late goes to off. */
   angle += -error / ok * 0.45;
@@ -439,13 +471,21 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
   } else if (input.shot === "loft") {
     /* timing decides the distance, smoothly: a perfect or good loft clears the
        rope, a bit off is a contest in the deep, a mistimed one goes straight up */
-    speed = 12 + 27 * quality + rng.range(-1, 1);
+    speed = loftSpeed(drive) + rng.range(-1, 1);
     launch = quality < 0.58 ? rng.range(0.95, 1.1) : 0.44 + (1 - quality) * 0.35 + rng.range(-0.03, 0.03);
   } else {
-    speed = 10 + 25 * quality + rng.range(-3, 2.5);
+    speed = 10 + 25 * drive + rng.range(-3, 2.5);
     /* a ground shot is hit down: it bounces within a few metres. Only a
        mistimed one (or the odd one off the splice) pops up for a catch */
     launch = quality > 0.6 ? rng.range(-0.12, 0.0) : quality > 0.4 ? rng.range(-0.04, 0.1) : rng.range(0.1, 0.26);
+    /* placement: a well-timed, aimed stroke finds the gap near where it was
+       aimed (input.place(lo, hi) -> angle, batter frame); the better the
+       timing the wider the batter can look */
+    if (input.place && quality > PLACE_FROM) {
+      /* auto-aim finds half the gap: enough for a single, not to pierce the field */
+      const w = PLACE_WINDOW * (input.auto ? 0.5 : 1) * Math.min(1, (quality - PLACE_FROM) / (1 - PLACE_FROM));
+      angle = input.place(angle - w, angle + w);
+    }
   }
   const flight = flyHit(plan.at, speed, launch, H * angle);
 
@@ -457,6 +497,8 @@ export function resolveShot(delivery, input, levelName, rng, { field = false } =
     /* the match decides catches and runs with its fielders */
   } else if (input.shot === "loft" && !(flight.overRope && flight.overRope.inAir) && land && land.dist > 18 && quality < 0.62) {
     out = rng() < 0.75;
+  } else if (input.shot === "loft" && !(flight.overRope && flight.overRope.inAir) && land && land.dist > 40 && quality < 0.9) {
+    out = rng() < 0.35;                           /* held in the deep */
   } else if (input.shot === "ground" && launch > 0.12 && land && land.dist > 7 && land.dist < 32) {
     out = rng() < 0.4;
   }

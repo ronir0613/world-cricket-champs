@@ -12,31 +12,35 @@
      Quick Match opens on the stadium with the intro commentary, then the toss.
    Rules: game/match-rules.js. Fielding and running: game/fielding.js.
    ========================================================================== */
+import { graphicsFor, watchFrames } from "./graphics.js";
 import * as THREE from "three";
-import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, mirrorPlan } from "./ball.js?v=9";
-import { pickShot, shotSuit, shotGuide } from "./shots.js?v=1";
-import { buildWorld, buildBall } from "./world.js?v=34";
-import { loadRig } from "./rig.js?v=7";
-import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js?v=15";
-import { strokeFor, BATTER_SPOT, KITS } from "./figure.js?v=5";
-import { makeAudio, el, readSettings } from "./nets.js?v=32";
+import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, setWeather, mirrorPlan } from "./ball.js";
+import { pickShot, shotSuit, shotGuide } from "./shots.js";
+import { cpuTimingSpread } from "./cpu-bat.js";
+import { makePressClock, timingOffset, TOUCH_WINDOWS } from "./press-time.js";
+import { buildWorld, buildBall } from "./world.js";
+import { loadRig } from "./rig.js";
+import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js";
+import { strokeFor, BATTER_SPOT, KITS } from "./figure.js";
+import { makeAudio, el, readSettings } from "./nets.js";
 import { ENDS, RUN_TIME, RUN_DELAY, fieldPositions, playOut, ballAtEnd, runnerZ, outOfGround, chooseRuns, throwEnd, bestGap,
-  FIELD_PRESETS, enforceCircle, circleLimit, legGap, withKeeperAndBowler } from "./fielding.js?v=7";
-import { createFieldMap } from "./field-map.js?v=2";
-import { createMatch, dismissalText } from "./match-rules.js?v=4";
-import { createCommentary } from "./commentary.js?v=7";
-import { SQUADS, shortName, batHand, bowlArm } from "./squads.js?v=3";
-import { createDirector } from "./match-director.js?v=8";
-import { matchClock, periodOf, formatClock } from "./match-clock.js?v=1";
-import { createCutscenes } from "./cutscenes.js?v=3";
-import { simulateTo } from "./match-sim.js?v=1";
-import { createEvents } from "./match-events.js?v=1";
-import { createInput } from "./match-input.js?v=9";
-import { renderHints, runKey, scorecardHtml } from "./match-hud.js?v=6";
+  FIELD_PRESETS, enforceCircle, circleLimit, legGap, withKeeperAndBowler } from "./fielding.js";
+import { createFieldMap } from "./field-map.js";
+import { createMatch, dismissalText } from "./match-rules.js";
+import { createCommentary } from "./commentary.js";
+import { SQUADS, shortName, batHand, bowlArm } from "./squads.js";
+import { createDirector } from "./match-director.js";
+import { matchClock, periodOf, formatClock } from "./match-clock.js";
+import { createCutscenes } from "./cutscenes.js";
+import { simulateTo, nextEvent as simNextEvent, chooseBowler as simChooseBowler } from "./match-sim.js";
+import { createEvents } from "./match-events.js";
+import { isHeroBall, heroOverPlan } from "./story/hero-plan.js";
+import { createInput } from "./match-input.js";
+import { renderHints, runKey, scorecardHtml } from "./match-hud.js";
 import { lbwTracking, edgeCheck, onField, reviewResult, reviewPace, runOutMargin, runOutTruth, createReviews, cpuWantsReview,
-  REVIEWS_PER_INNINGS, REFER_MARGIN } from "./umpiring.js?v=4";
-import { createReplay } from "./replay.js?v=3";
-import { createPrematch, wearArmband } from "./prematch.js?v=4";
+  REVIEWS_PER_INNINGS, REFER_MARGIN } from "./umpiring.js";
+import { createReplay } from "./replay.js";
+import { createPrematch, wearArmband } from "./prematch.js";
 
 const USER = 0, CPU = 1;
 const NAMES = {
@@ -45,7 +49,6 @@ const NAMES = {
 };
 const SKINS = ["#a8774f", "#d9a882", "#8a5a3c", "#c99a76", "#6f4a33", "#e0b48f"];
 const CPU_SKILL = { Club: 0.25, Domestic: 0.55, International: 0.85 };
-const AI_SIGMA = { Club: 0.06, Domestic: 0.045, International: 0.034 };
 const WIDE_OFF = -0.92, WIDE_LEG = 0.5, WIDE_HIGH = 1.85;
 /* how often a CPU bowler strays: a wide or overstepping */
 const CPU_EXTRAS = { Club: { wide: 0.06, noball: 0.03 }, Domestic: { wide: 0.04, noball: 0.02 }, International: { wide: 0.025, noball: 0.012 } };
@@ -116,7 +119,9 @@ function createSession(options) {
 
   const cpuCode = oppCode || (teamCode === "AUS" ? (quick ? "IND" : "ENG") : "AUS");
   const squadTeam = (code) => ({ ...SQUADS[code], short: code, kit: KITS[code] || KITS[KIT_ALIAS[code]] || KITS.NET });
-  const teams = quick
+  const teams = options.teams
+    ? options.teams.map((t) => ({ ...t, short: t.short || t.code, kit: t.kit || KITS.NET }))
+    : quick
     ? [squadTeam(teamCode), squadTeam(cpuCode)]
     : [
       { name: teamCode, short: teamCode, code: teamCode, players: NAMES.user, kit: KITS[teamCode] || KITS.IND },
@@ -131,7 +136,12 @@ function createSession(options) {
   /* ball calls stay live in this file (sayNow); the director picks everything longer */
   const director = commentary ? createDirector({ commentary, events, ballCalls: false,
     matchInfo: { overs: OVERS, hour: START_HOUR, timeOfDay: START_HOUR != null ? periodOf(START_HOUR) : undefined, userTeam: USER, knockout: !!options.knockout } }) : null;
-  const quitLabel = options.onComplete ? "Quit to CWC27" : quick ? "Quit to home" : "Quit to nets";
+  /* Story Mode (game/story): you play only the hero's moments. options.story =
+     { hero: name, first: 0 | 1 (who bats first, no toss), bowls: bool,
+       objectives: [{ text, required, test(line) }], line(match) } */
+  const STORY = options.story || null;
+  const HERO = STORY ? STORY.hero : null;
+  const quitLabel = options.backLabel ? `Quit to ${options.backLabel}` : options.onComplete ? "Quit to CWC27" : quick ? "Quit to home" : "Quit to nets";
   const title = quick ? `${teams[0].name} <small>v</small> ${teams[1].name}` : `${teamCode} v ${cpuCode}`;
 
   /* ---------- HUD ---------- */
@@ -146,10 +156,16 @@ function createSession(options) {
         <span class="m-need" data-g="need" hidden></span>
         <span class="m-clock" data-g="clock"${mclock ? "" : " hidden"}></span>
       </div>
+      <ol class="m-goals" data-g="goals" aria-label="Story objectives"${STORY ? "" : " hidden"}></ol>
+      <div class="m-sim" data-g="sim" role="status" aria-live="polite" hidden></div>
       <div class="m-players" data-g="players" hidden><span data-g="striker"></span><span data-g="bowlerName"></span></div>
       <div class="m-freehit" data-g="freehit" hidden>Free hit</div>
       <div class="g-delivery" data-g="delivery" hidden></div>
       <div class="g-callout" data-g="callout" hidden><b></b><span></span></div>
+      <div class="g-timing" data-g="timing" hidden aria-hidden="true">
+        <div class="g-timing-bar"><i class="z-miss"></i><i class="z-early"></i><i class="z-good"></i><i class="z-perfect"></i><i class="z-good"></i><i class="z-late"></i><i class="z-miss"></i><em></em></div>
+        <div class="g-timing-labels"><span>Early</span><span>Perfect</span><span>Late</span></div>
+      </div>
       <div class="m-replay-tag" data-g="replayTag" hidden>Replay</div>
       <div class="m-run" data-g="run" hidden></div>
       <div class="m-bowl" data-g="bowl" hidden>
@@ -252,10 +268,10 @@ function createSession(options) {
   /* ---------- Renderer and scene ---------- */
   const coarse = matchMedia("(pointer: coarse)").matches;
   const small = Math.min(innerWidth, innerHeight) < 600;
-  const quality = coarse || small
-    ? { pixelRatio: Math.min(devicePixelRatio, 1.5), shadows: true, shadowSize: 1024, segments: 56 }
-    : { pixelRatio: Math.min(devicePixelRatio, 2), shadows: true, shadowSize: 2048, segments: 96 };
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  /* Settings > Display > Graphics (game/graphics.js) */
+  const quality = graphicsFor(readSettings());
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: "high-performance" });
+  const frameWatch = watchFrames(renderer, quality);
   renderer.setPixelRatio(quality.pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -267,12 +283,16 @@ function createSession(options) {
   const pitchKind = PITCHES[options.pitch] ? options.pitch : (() => { const r = Math.random(); return r < 0.35 ? "hard" : r < 0.65 ? "dry" : r < 0.82 ? "dusty" : "dead"; })();
   const pitchInfo = setPitch(pitchKind);
   labels.pitch = pitchKind;
+  /* the weather: cloud and humidity help the ball swing (ball.js) and grey the sky (world.js) */
+  const weather = setWeather(options.weather);
+  if (options.weather) labels.weather = options.weather;
   /* the ground: a CWC27 fixture plays at its own venue (game/grounds.js) */
   if (options.venue) labels.venue = options.venue;
+  if (options.boards) labels.boards = options.boards;
   labels.teamColors = teams.map((t) => (t.kit && t.kit.shirt) || "#1f5fbf");
   const { scene, strikerStumps, bowlerStumps, update: updateWorld, cheer: crowdCheer, setTimeOfDay, setScreens, dugouts, setBattingDugout } = buildWorld(renderer, quality, labels);
   if (setTimeOfDay && START_HOUR != null) setTimeOfDay(START_HOUR);
-  $("pitchNote").textContent = `Pitch: ${pitchInfo.label} · ${pitchInfo.note}`;
+  $("pitchNote").textContent = `Pitch: ${pitchInfo.label} · ${pitchInfo.note}${weather.swing > 1 ? ` · ${weather.label}: the ball will swing` : ""}`;
   const ball = buildBall(scene);
   /* the last few seconds, for replays and the third umpire (game/replay.js) */
   const tape = createReplay({ seconds: 14, fps: 30 });
@@ -576,9 +596,10 @@ function createSession(options) {
 
   /* ---------- Input ---------- */
   const clock = { game: 0, frameReal: performance.now() };
-  const pressTimeNow = () => clock.game + (performance.now() - clock.frameReal) / 1000;
+  /* a press counts from its event's own time, less the player's calibration (game/press-time.js) */
+  const pressTimeNow = makePressClock(clock, () => timingOffset(readSettings()));
   const userBatting = () => match && match.current && match.current.bat === USER;
-  function panelOpen() { return ["intro", "toss", "pause", "break", "result", "fieldEditor", "pickBowler", "drs", "tv", "verdict"].map($).find((p) => p && !p.hidden) || null; }
+  function panelOpen() { return ["intro", "toss", "pause", "break", "result", "fieldEditor", "pickBowler", "drs", "tv", "verdict", "sim"].map($).find((p) => p && !p.hidden) || null; }
   const batRing = ui.querySelector(".g-ring");
   const input = createInput({
     host, ui, $, coarse, isBatting: userBatting, panelOpen,
@@ -606,6 +627,7 @@ function createSession(options) {
     if (act.dataset.act === "ctlTab") { showControls(act.dataset.tab); return; }
     ({ simEnd: simulateRest, batFirst: () => (phase === "toss" ? chooseToss(true) : begin(USER)), bowlFirst: () => (phase === "toss" ? chooseToss(false) : begin(CPU)), resume, restart, quit, again: restart, next: startSecondInnings,
       skipIntro: () => commentary && commentary.skip(), skipReview: () => skipNow(),
+      simSkip: () => { if (simRun) simRun.fast = true; },
       sideOver: () => { if (bowlPlan.round) switchSide(); }, sideRound: () => { if (!bowlPlan.round) switchSide(); },
       review: () => answerReview(true), accept: () => answerReview(false), callHeads: () => runToss("Heads"), callTails: () => runToss("Tails"),
       tossStart: () => finishToss(tossFirst) })[act.dataset.act]?.();
@@ -670,12 +692,21 @@ function createSession(options) {
   /* the toss in the middle: the captains, the presenter and the guest with the coin */
   async function showToss() {
     if (phase !== "cinematic") return;
+    if (STORY) {
+      $("cine").hidden = true;
+      pre.stopStaff();
+      await playersReady;
+      if (destroyed) return;
+      begin(STORY.first ? CPU : USER);
+      return;
+    }
     phase = "toss";
     $("cine").hidden = true;
     pre.stopStaff();
     setCastVisible(false);
     $("toss").hidden = false;
     $("tossCall").hidden = true;
+    if (options.quickToss) { quickToss(); return; }
     $("tossStatus").textContent = `${teams[0].captain} and ${teams[1].captain} walk out for the toss.`;
     await playersReady;
     await pre.startToss();
@@ -688,6 +719,24 @@ function createSession(options) {
     $("tossCall").hidden = false;
     $("tossCall").querySelectorAll("button").forEach((b) => { b.disabled = false; });
     $("tossCall").querySelector("button").focus();
+  }
+  /* Quick start: the coin is tossed off camera, no walk-out and no commentary */
+  async function quickToss() {
+    $("tossStatus").textContent = "Tossing the coin…";
+    setShot(pre.introShot(clock.game));
+    await playersReady;
+    if (destroyed || phase !== "toss") return;
+    if (rng() < 0.5) {
+      $("tossStatus").textContent = `${teams[USER].name} won the toss. Bat or bowl?`;
+      $("tossDecide").hidden = false;
+      $("tossDecide").querySelector("button").focus();
+    } else {
+      const bat = rng() < 0.55;
+      tossFirst = bat ? CPU : USER;
+      $("tossStatus").textContent = `${teams[CPU].name} won the toss and chose to ${bat ? "bat" : "bowl"} first.`;
+      await pauseMs(1800);
+      finishToss(tossFirst);
+    }
   }
   let tossing = false;
   async function runToss(call) {
@@ -724,7 +773,8 @@ function createSession(options) {
     $("tossDecide").hidden = true;
     tossFirst = bat ? USER : CPU;
     $("tossStatus").textContent = `${teams[USER].name} won the toss and chose to ${bat ? "bat" : "bowl"} first.`;
-    await sayAndWait(`toss-won-${bat ? "bat" : "bowl"}`, 2600);
+    if (options.quickToss) await pauseMs(900);
+    else await sayAndWait(`toss-won-${bat ? "bat" : "bowl"}`, 2600);
     finishToss(tossFirst);
   }
   function finishToss(first) {
@@ -887,7 +937,7 @@ function createSession(options) {
     toSetup();
   }
   function begin(first) {
-    if (!options.resume) { saveLog = { first, log: [] }; }
+    if (!options.resume) { saveLog = STORY ? null : { first, log: [] }; }
     /* ties go to a super over in T20s, and in ODI knockouts */
     match = createMatch({ overs: OVERS, wickets: WICKETS, teams, first, format: FORMAT, superOver: FORMAT === "T20" || !!options.knockout });
     writeSave();
@@ -970,6 +1020,10 @@ function createSession(options) {
     }
   }
   function toSetup() {
+    if (STORY && match && !match.result) {
+      storyBowler(match.current);
+      if (!heroTurn()) { fastForward(); return; }
+    }
     phase = "setup";
     const innNow = match.current;
     if (quick && innNow.bowl === USER && bowlPlan.over !== `${match.innings.length}:${innNow.overs.length}`) {
@@ -979,7 +1033,7 @@ function createSession(options) {
       bowlPlan.variation = 0;
       bowlPlan.flight = 0;
       if (bowlPlan.kind === "spin") bowlPlan.z = Math.min(bowlPlan.z, 4.2);
-      if (innNow.legal % 6 === 0 && match.eligibleBowlers) later(0.2, showBowlerPick);
+      if (innNow.legal % 6 === 0 && match.eligibleBowlers && !STORY) later(0.2, showBowlerPick);
     }
     if (quick && innNow.bat === USER && cpuSide.over !== `${match.innings.length}:${innNow.overs.length}`) {
       /* a CPU bowler now and then goes round the wicket for an over */
@@ -1457,7 +1511,7 @@ function createSession(options) {
   }
   /* pick the stroke (game/shots.js), then resolve it against the ball */
   function playStroke(c, shot, at, tau, aim, foot, special) {
-    resolveStroke(c, shot, tau, aim, foot, special);
+    resolveStroke(c, shot, tau, aim, foot, special, input.device === "touch" ? TOUCH_WINDOWS : 1);
     c.press = { shot, tau, aim, stroke: c.strokeInfo };
     swingFor(c, shot, at);
   }
@@ -1477,7 +1531,13 @@ function createSession(options) {
     if (model._g && model.root.position.x === model._gAt) model.root.position.x -= model._g;
   }
   const guardMetres = () => (input.state && input.state.guard ? input.state.guard * GUARD_M : 0);
-  function resolveStroke(c, shot, tau, aim, foot, special) {
+  /* the best gap in the field between two angles, in the striker's own frame
+     (ball.js placement: a well-timed stroke finds it) */
+  function placer(H) {
+    const field = fielders.map((e) => ({ x: e.pos.x * H, z: e.pos.z, role: e.role }));
+    return (lo, hi) => bestGap(field, lo, hi);
+  }
+  function resolveStroke(c, shot, tau, aim, foot, special, windowScale = 1) {
     const H = strikerHand();
     const front = special ? true : foot ? foot === "front" : null;
     const planW = contactPlan(c.delivery, front);
@@ -1486,8 +1546,8 @@ function createSession(options) {
     const shift = (c.guard || 0) * H;
     const planB = { ...planW, at: { ...planW.at, x: planW.at.x * H - shift } };
     const info = pickShot({ aim, shot, foot, special, plan: planB });
-    c.result = resolveShot(c.delivery, { pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family,
-      suit: shotSuit(info, planB, c.delivery), hand: H, advanced: !!c.advanced, guard: shift }, level, rng, { field: true });
+    c.result = resolveShot(c.delivery, { pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, auto: info.auto,
+      suit: shotSuit(info, planB, c.delivery), hand: H, advanced: !!c.advanced, guard: shift, place: placer(H), windowScale }, level, rng, { field: true });
     c.plan = c.result.plan;
     c.strokeInfo = info;
     c.resolved = true;
@@ -1525,15 +1585,10 @@ function createSession(options) {
     const good = Math.abs(atx) < 0.16 && d.bounce && d.bounce.z > 3.5 && d.bounce.z < 6.6 && !d.spin;
     if (good && chasing < 1.3 && rng() < 0.35) shot = "defend";
     else if (rng() < 0.12 + Math.max(0, chasing - 1.2) * 0.25) shot = "loft";
-    let hard = 1;
-    if (d.bounce && d.bounce.z < 1.2) hard = 1.55;                        /* yorker */
-    else if (good) hard = 1.25;
-    else if (!d.bounce || (d.bounce.z > 1.4 && d.bounce.z < 2.6) || (short && atx < -0.3)) hard = 0.75;
     /* now and then a spinner gets swept (or reverse swept) */
     const special = d.spin && shot !== "defend" && rng() < 0.16;
-    if (d.style === "Slower ball") hard *= 1.3;
-    if (c.meter != null && Math.abs(c.meter) < 0.2) hard *= 1.1;
-    const error = gauss() * AI_SIGMA[level] * hard;
+    /* how hard this ball is to time: good bowling takes wickets (game/cpu-bat.js) */
+    const error = gauss() * cpuTimingSpread({ delivery: d, atx, meter: c.meter, level });
     const sweepAim = special ? (rng() < 0.75 ? { x: 0.95, y: 0.3 } : { x: -0.95, y: 0.2 }) : aim;
     const pressTime = contactPlan(d, special ? true : null).t - SWING_LEAD[shot] + error;
     resolveStroke(c, shot, pressTime, sweepAim, null, special);
@@ -1982,6 +2037,7 @@ function createSession(options) {
     later(delay, () => {
       if (ballCtx !== c) return;
       showCallout(label, detail, out ? "is-out" : (event.boundary ? "is-boundary" : ""));
+      if (c.press && userBatting()) showTiming(c.result);
       $("run").hidden = true;
       ballsBowled += 1;
       if (commentary && !c.said) sayNow(c, commentaryFor(event, c));
@@ -2833,6 +2889,122 @@ function createSession(options) {
     const need = match.needText(inn);
     $("need").textContent = need || (inn.target == null ? "" : "");
     $("need").hidden = !need;
+    renderGoals();
+  }
+  function renderGoals(final = false) {
+    if (!STORY || !match) return;
+    const line = STORY.line(match);
+    $("goals").innerHTML = STORY.objectives.map((o) => {
+      const done = !!o.test(line);
+      return `<li class="${done ? "is-done" : final ? "is-missed" : ""}${o.required ? "" : " is-bonus"}"><i aria-hidden="true"></i>${o.text}${o.required ? "" : " <small>Bonus</small>"}<span class="sr-only">${done ? " (done)" : ""}</span></li>`;
+    }).join("");
+  }
+
+  /* ---------- Story Mode: hero-only play ----------
+     The hero's ball is played: he is on strike, or it is his over. Everything
+     else runs through the simulator (game/match-sim.js) behind a ticker. */
+  let simRun = null;
+  const heroPlans = new Map();          /* innings number -> the overs he bowls */
+  function heroTurn() { return isHeroBall(match && match.current, HERO, USER); }
+  function heroOvers(inn) {
+    const key = match.innings.length;
+    if (!heroPlans.has(key)) {
+      const me = match.eligibleBowlers().find((b) => b.name === HERO);
+      const plan = STORY.bowls && inn.bowl === USER && me
+        ? heroOverPlan({ overs: inn.maxBalls / 6, perBowler: match.perBowler, spin: me.kind === "spin", superOver: !!inn.super }) : [];
+      heroPlans.set(key, new Set(plan));
+    }
+    return heroPlans.get(key);
+  }
+  /* at the start of each of his side's overs in the field: him when it's his
+     over, otherwise the captain's choice without him */
+  function storyBowler(inn) {
+    if (!inn || inn.bowl !== USER || inn.done || inn.overs[inn.overs.length - 1].length) return;
+    const over = inn.overs.length - 1;
+    const list = match.eligibleBowlers();
+    const me = list.find((b) => b.name === HERO);
+    if (heroOvers(inn).has(over) && me && me.ok) { if (inn.bowler.name !== HERO) match.setBowler(HERO); return; }
+    simChooseBowler(match, rng);
+    if (inn.bowler.name === HERO) {
+      const other = list.filter((b) => b.ok && b.name !== HERO).sort((a, b) => b.left - a.left)[0];
+      if (other) match.setBowler(other.name);
+    }
+  }
+  function fastForward() {
+    phase = "sim";
+    hideCallout();
+    target.visible = false;
+    $("bowl").hidden = true;
+    $("meter").hidden = true;
+    simRun = { notes: [], balls: 0, fast: false, why: null };
+    stepSim();
+  }
+  const ballNo = (legal) => (legal ? `${Math.floor((legal - 1) / 6)}.${((legal - 1) % 6) + 1}` : "0.0");
+  function simBalls(max) {
+    let n = 0;
+    for (;;) {
+      if (match.result) return "match";
+      const inn = match.current;
+      storyBowler(inn);
+      if (heroTurn()) return "hero";
+      if (n >= max) return "more";
+      const name = inn.batters[inn.striker].name, bowler = inn.bowler.name;
+      const event = simNextEvent(match, rng);
+      const res = match.ball(event);
+      const over = ballNo(inn.legal);      /* this ball's number: 0.1 for the first, 0.6 for the last of the over */
+      n++; simRun.balls++;
+      if (event.wicket) simRun.notes.unshift({ cls: "is-out", text: `${over} · ${shortName(name)} out, ${shortName(bowler)}` });
+      else if (event.boundary) simRun.notes.unshift({ cls: "is-boundary", text: `${over} · ${event.boundary} by ${shortName(name)}` });
+      if (res.matchEnd || match.result) return "match";
+      if (res.inningsEnd) return "innings";
+    }
+  }
+  function stepSim() {
+    if (destroyed || !simRun) return;
+    const why = simBalls(simRun.fast ? 5000 : 6);
+    renderSim(why);
+    updateScore();
+    applyClock();
+    if (why === "more") { later(0.5, stepSim); return; }
+    simRun.why = why;
+    later(simRun.fast ? 0.2 : simRun.balls <= 2 ? 0.9 : 1.8, endSim);
+  }
+  function renderSim(why) {
+    const inn = match.current;
+    const batT = teams[inn.bat];
+    let next = "Simulating…";
+    if (why === "hero") next = inn.bat === USER ? (inn.batters[inn.striker].balls ? `${HERO} is back on strike` : `${HERO} walks out to bat`) : `${HERO} has the ball`;
+    if (why === "innings") next = "Innings over";
+    if (why === "match") next = "Match over";
+    $("sim").innerHTML = `
+      <p class="g-kicker">${why === "more" ? "Simulating" : next}</p>
+      <h2>${batT.name} ${inn.runs}/${inn.wkts} <small>${match.oversText(inn)} ov${inn.target != null ? ` · target ${inn.target}` : ""}</small></h2>
+      <ul>${simRun.notes.slice(0, 4).map((n) => `<li class="${n.cls}">${n.text}</li>`).join("")}</ul>
+      ${why === "more" ? `<button type="button" class="g-btn" data-act="simSkip">Skip <kbd class="cs-key">Enter</kbd></button>` : ""}`;
+    $("sim").hidden = false;
+    const skip = $("sim").querySelector("button");
+    if (skip) skip.focus({ preventScroll: true });
+  }
+  function endSim() {
+    if (destroyed || !simRun) return;
+    const why = simRun.why;
+    simRun = null;
+    $("sim").hidden = true;
+    if (why === "match") { emit("matchEnd", { result: match.result }); showResult(); return; }
+    if (why === "innings") { if (match.innings.length === 2) say("innings-end"); showBreak(); return; }
+    /* back to the middle: the two batters now in, dressed as themselves; a
+       hero who has just come in walks out */
+    const inn = match.current;
+    modelOf.clear();
+    pendingWalkIn = null;
+    modelOf.set(inn.striker, batters[0]);
+    modelOf.set(inn.nonStriker, batters[1]);
+    applyHands();
+    dressMiddle();
+    bowlerW.player._dressedAs = null;
+    updateScore();
+    if (inn.bat === USER && inn.batters[inn.striker].name === HERO && !inn.batters[inn.striker].balls) pendingWalkIn = inn.striker;
+    toSetup();
   }
   function showCallout(label, detail, cls) {
     const box = $("callout");
@@ -2843,7 +3015,20 @@ function createSession(options) {
     void box.offsetWidth;
     box.classList.add("is-in");
   }
-  function hideCallout() { $("callout").hidden = true; $("delivery").hidden = true; $("run").hidden = true; }
+  function hideCallout() { $("callout").hidden = true; $("delivery").hidden = true; $("run").hidden = true; $("timing").hidden = true; }
+  /* where the player's press fell against the timing windows (as in the nets);
+     the callout's text says the same in words */
+  function showTiming(result) {
+    if (!result || result.error == null || !result.windows) return;
+    const [perfect, good, ok] = result.windows;
+    const box = $("timing");
+    const range = ok * 1.25;
+    const pct = (v) => `${((v / (range * 2)) * 100).toFixed(2)}%`;
+    box.querySelector(".g-timing-bar").style.gridTemplateColumns = [range - ok, ok - good, good - perfect, perfect * 2, good - perfect, ok - good, range - ok].map(pct).join(" ");
+    box.querySelector("em").style.left = `${50 + Math.max(-1, Math.min(1, result.error / range)) * 50}%`;
+    box.dataset.grade = result.grade;
+    box.hidden = false;
+  }
 
   function card(inn) { return scorecardHtml(match, inn, teams); }
   function showBreak() {
@@ -2872,6 +3057,7 @@ function createSession(options) {
   let recorded = false;
   function showResult() {
     phase = "result";
+    $("goals").hidden = true;   /* the result card lists them, judged */
     saveLog = null;
     clearSavedMatch();
     hideCallout();
@@ -2879,12 +3065,14 @@ function createSession(options) {
     $("bowl").hidden = true;
     const res = match.result;
     const won = res.winner === USER;
+    renderGoals(true);
     $("result").innerHTML = `
       <p class="g-kicker">${options.label || (quick ? "Quick Match" : "Practice match")} · ${OVERS} overs · ${level}</p>
       <h2>${res.text}</h2>
       ${res.winner == null ? "" : `<p class="g-best${won ? "" : " m-lost"}">${won ? "You won" : "You lost"}</p>`}
+      ${STORY ? `<ol class="m-goals m-goals-final">${$("goals").innerHTML}</ol>` : ""}
       <div class="m-cards">${match.innings.map(card).join("")}</div>
-      <div class="g-actions">${options.noRestart ? "" : `<button type="button" class="g-btn g-btn-primary" data-act="again">Play again</button>`}<button type="button" class="g-btn${options.noRestart ? " g-btn-primary" : ""}" data-act="quit">${options.onComplete ? "Back to CWC27" : quick ? "Back to home" : "Back to nets"}</button></div>`;
+      <div class="g-actions">${options.noRestart ? "" : `<button type="button" class="g-btn g-btn-primary" data-act="again">Play again</button>`}<button type="button" class="g-btn${options.noRestart ? " g-btn-primary" : ""}" data-act="quit">${options.backLabel ? `Back to ${options.backLabel}` : options.onComplete ? "Back to CWC27" : quick ? "Back to home" : "Back to nets"}</button></div>`;
     $("result").hidden = false;
     $("result").querySelector("button").focus();
     if (options.onComplete && !recorded) { recorded = true; try { options.onComplete(match); } catch (error) { console.error(error); } }
@@ -2976,6 +3164,7 @@ function createSession(options) {
     if (commentary) commentary.skip();
     timeouts = [];
     ballCtx = null;
+    if (simRun) { simRun = null; $("sim").hidden = true; }
     simulateTo(match, "match");
     applyClock();
     emit("matchEnd", { result: match.result });
@@ -3445,6 +3634,7 @@ function createSession(options) {
   function frame(real) {
     if (destroyed) return;
     raf = requestAnimationFrame(frame);
+    frameWatch.tick((real - clock.frameReal) / 1000);
     /* never backwards: a frame stamped before the last update (a stalled or
        background tab) used to run the game clock back */
     const dtReal = Math.max(0, Math.min(0.05, (real - clock.frameReal) / 1000));
@@ -3522,7 +3712,7 @@ function createSession(options) {
   raf = requestAnimationFrame(frame);
   if (options.resume) { phase = "cinematic"; resumeMatch(options.resume); }
   else if (quick) {
-    if (skipIntro) { phase = "cinematic"; cineStart = clock.game; cam.mode = "cine"; setCastVisible(false); audio.startAmbience(); showToss(); } else startIntro();
+    if (skipIntro || options.quickToss) { phase = "cinematic"; cineStart = clock.game; cam.mode = "cine"; setCastVisible(false); audio.startAmbience(); showToss(); } else startIntro();
   } else {
     const startButtons = [...$("intro").querySelectorAll('[data-act="batFirst"], [data-act="bowlFirst"]')];
     startButtons.forEach((b) => { b.disabled = true; });

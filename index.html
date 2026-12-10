@@ -16,13 +16,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="app.css?v=6">
-  <link rel="stylesheet" href="cwc27.css?v=v8">
-  <link rel="stylesheet" href="features.css?v=15">
-  <link rel="stylesheet" href="shell.css?v=2">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="cwc27.css">
+  <link rel="stylesheet" href="features.css">
+  <link rel="stylesheet" href="shell.css">
   <!-- Pro look (default). Remove this line to drop it; Settings > Display > Style switches styles. -->
-  <link rel="stylesheet" href="pro.css?v=8">
-  <link rel="stylesheet" href="game/game.css?v=22">
+  <link rel="stylesheet" href="pro.css">
+  <link rel="stylesheet" href="game/game.css">
+  <link rel="stylesheet" href="story.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }</script>
 </head>
 <body>
@@ -520,6 +521,183 @@
       </footer>
     </section>
 
+    <section id="storyCreatePage" class="career-flow-page story-page" aria-labelledby="storyCreateTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-story-back="modes"><span class="btn-back-icon" aria-hidden="true"></span>Career</button>
+        <div>
+          <p class="eyebrow">Story Mode · Chapter 1</p>
+          <h1 id="storyCreateTitle">Jake Marlow</h1>
+        </div>
+      </header>
+      <div class="create-layout">
+        <form id="storyCreateForm" class="create-form" novalidate>
+          <p class="story-intro">19, from Accrington. Plays for Accrington Cricket Club in the Lancashire League. Choose how he plays.</p>
+          <fieldset class="choice-group">
+            <legend>Role</legend>
+            <div class="choice-grid choice-grid-4">
+              <label class="choice-tile"><input type="radio" name="storyRole" value="Batter" checked><span class="choice-title">Batter</span><span class="choice-copy">Bats at 3</span></label>
+              <label class="choice-tile"><input type="radio" name="storyRole" value="Bowler"><span class="choice-title">Bowler</span><span class="choice-copy">Takes wickets</span></label>
+              <label class="choice-tile"><input type="radio" name="storyRole" value="All-rounder"><span class="choice-title">All-rounder</span><span class="choice-copy">Bats and bowls</span></label>
+              <label class="choice-tile"><input type="radio" name="storyRole" value="Wicketkeeper"><span class="choice-title">Wicketkeeper</span><span class="choice-copy">Gloves and runs</span></label>
+            </div>
+          </fieldset>
+          <div class="create-row">
+            <fieldset class="choice-group">
+              <legend>Batting hand</legend>
+              <div class="segmented">
+                <label><input type="radio" name="storyHand" value="Right-hand bat" checked><span>Right</span></label>
+                <label><input type="radio" name="storyHand" value="Left-hand bat"><span>Left</span></label>
+              </div>
+            </fieldset>
+            <label class="settings-field" for="storyNumber">Shirt number
+              <input id="storyNumber" name="storyNumber" type="number" inputmode="numeric" min="1" max="99" value="27">
+            </label>
+          </div>
+          <p id="storyNumberError" class="field-error" role="alert" hidden>Pick a number from 1 to 99.</p>
+          <label class="settings-field" for="storyBowling">Bowling style
+            <select id="storyBowling" name="storyBowling">
+              <option>Doesn't bowl</option>
+              <option>Right-arm fast</option>
+              <option>Right-arm medium</option>
+              <option>Right-arm off spin</option>
+              <option>Right-arm leg spin</option>
+              <option>Left-arm fast</option>
+              <option>Left-arm orthodox spin</option>
+            </select>
+          </label>
+          <button class="cwc-primary" type="submit">Start the story <span aria-hidden="true">→</span></button>
+        </form>
+        <aside class="player-card" aria-label="Jake Marlow's card">
+          <div class="player-card-top">
+            <span class="player-card-flag" aria-hidden="true"><img src="assets/flags/ENG.svg" alt=""></span>
+            <span class="player-card-ovr"><strong data-story="createOvr">62</strong><span>Overall</span></span>
+          </div>
+          <span class="player-card-number" data-story="createNumber" aria-hidden="true">27</span>
+          <div class="player-card-identity">
+            <span class="player-card-country">Accrington · Lancashire</span>
+            <span class="player-card-name">Jake Marlow</span>
+            <span class="player-card-role" data-story="createRole">Batter · Right-hand bat</span>
+          </div>
+          <dl class="player-skills" data-story="createSkills"></dl>
+        </aside>
+      </div>
+    </section>
+    <section id="storyHubPage" class="career-flow-page story-page" aria-labelledby="storyHubTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-story-back="modes"><span class="btn-back-icon" aria-hidden="true"></span>Career</button>
+        <div>
+          <p class="eyebrow" data-story="hubEyebrow">Story Mode · Chapter 1</p>
+          <h1 id="storyHubTitle">Accrington to Old Trafford</h1>
+        </div>
+      </header>
+      <div class="story-hub">
+        <section class="player-card player-card-hub" aria-label="Jake Marlow">
+          <div class="player-card-top">
+            <span class="player-card-flag" aria-hidden="true"><img src="assets/flags/ENG.svg" alt=""></span>
+            <span class="player-card-ovr"><strong data-story="hubOvr">62</strong><span>Overall</span></span>
+          </div>
+          <span class="player-card-number" data-story="hubNumber" aria-hidden="true">27</span>
+          <div class="player-card-identity">
+            <span class="player-card-country" data-story="hubClub">Accrington · Lancashire</span>
+            <span class="player-card-name">Jake Marlow</span>
+            <span class="player-card-role" data-story="hubRole">Batter</span>
+          </div>
+          <dl class="player-skills" data-story="hubSkills"></dl>
+        </section>
+        <section class="hub-tile story-next" aria-labelledby="storyNextTitle">
+          <span class="hub-tile-kicker" data-story="nextKicker">Up next</span>
+          <h2 id="storyNextTitle" data-story="nextTitle">Cup final night</h2>
+          <p class="hub-tile-meta" data-story="nextMeta"></p>
+          <ul class="story-goals" data-story="nextGoals" hidden></ul>
+          <button class="cwc-primary story-go" type="button" data-story="go">Play scene <span aria-hidden="true">→</span></button>
+        </section>
+        <section class="hub-tile story-road" aria-labelledby="storyRoadTitle">
+          <span class="hub-tile-kicker">Chapter 1</span>
+          <h2 id="storyRoadTitle">Your journey</h2>
+          <ol class="road-steps" data-story="road"></ol>
+        </section>
+        <section class="hub-tile story-standing" aria-labelledby="storyStandingTitle">
+          <span class="hub-tile-kicker">Standing</span>
+          <h2 id="storyStandingTitle" class="sr-only">Followers and personality</h2>
+          <div class="story-followers"><strong data-story="followers">640</strong><span>Followers</span></div>
+          <div class="story-trait">
+            <span class="story-trait-label">Personality: <b data-story="trait">Balanced</b></span>
+            <div class="story-trait-bar" data-story="traitBar" role="img" aria-label="Personality"></div>
+          </div>
+        </section>
+        <section class="hub-tile story-people" aria-labelledby="storyPeopleTitle">
+          <span class="hub-tile-kicker">Relationships</span>
+          <h2 id="storyPeopleTitle" class="sr-only">Relationships</h2>
+          <dl class="story-rel" data-story="rel"></dl>
+        </section>
+        <div class="story-links" aria-label="Story pages">
+          <button class="hub-link" type="button" data-story-open="phone">
+            <span class="hub-link-name">Phone</span>
+            <span class="hub-link-copy">Messages, feed and mail.</span>
+            <span class="hub-link-badge" data-story="phoneBadge" hidden>0 new</span>
+          </button>
+          <button class="hub-link" type="button" data-story-open="training">
+            <span class="hub-link-name">Training</span>
+            <span class="hub-link-copy" data-story="trainCopy">Build your skills.</span>
+          </button>
+          <button class="hub-link" type="button" data-story-open="results">
+            <span class="hub-link-name">Results</span>
+            <span class="hub-link-copy">Matches and objectives.</span>
+          </button>
+        </div>
+      </div>
+      <footer class="hub-footer">
+        <span>Saved on this device.</span>
+        <button class="btn-back" type="button" data-story="restart">Restart the story</button>
+      </footer>
+      <details class="story-credits" data-story="credits" hidden>
+        <summary>Music credits</summary>
+        <ul data-story="creditList"></ul>
+      </details>
+    </section>
+    <section id="storyPhonePage" class="career-flow-page career-subpage story-page" aria-labelledby="storyPhoneTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-story-back="hub"><span class="btn-back-icon" aria-hidden="true"></span>Story</button>
+        <div>
+          <p class="eyebrow">Story Mode</p>
+          <h1 id="storyPhoneTitle">Phone</h1>
+        </div>
+      </header>
+      <div class="story-phone">
+        <div class="segmented story-phone-tabs" role="tablist" aria-label="Phone apps">
+          <button type="button" role="tab" data-phone-tab="messages" aria-selected="true">Messages</button>
+          <button type="button" role="tab" data-phone-tab="feed" aria-selected="false">Feed</button>
+          <button type="button" role="tab" data-phone-tab="mail" aria-selected="false">Mail</button>
+        </div>
+        <ol class="story-phone-list" data-story="phoneList" role="tabpanel" aria-live="polite"></ol>
+        <button class="cwc-primary" type="button" data-story="phoneDone" hidden>Continue the story <span aria-hidden="true">→</span></button>
+      </div>
+    </section>
+    <section id="storyTrainingPage" class="career-flow-page career-subpage story-page" aria-labelledby="storyTrainingTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-story-back="hub"><span class="btn-back-icon" aria-hidden="true"></span>Story</button>
+        <div>
+          <p class="eyebrow">Story Mode</p>
+          <h1 id="storyTrainingTitle">Training</h1>
+        </div>
+      </header>
+      <div class="story-training">
+        <p class="story-note" data-story="trainNote"></p>
+        <p class="story-points"><strong data-story="points">0</strong> training points</p>
+        <ul class="story-skill-list" data-story="trainList"></ul>
+        <button class="cwc-primary" type="button" data-story="trainDone" hidden>Continue the story <span aria-hidden="true">→</span></button>
+      </div>
+    </section>
+    <section id="storyResultsPage" class="career-flow-page career-subpage story-page" aria-labelledby="storyResultsTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-story-back="hub"><span class="btn-back-icon" aria-hidden="true"></span>Story</button>
+        <div>
+          <p class="eyebrow">Story Mode</p>
+          <h1 id="storyResultsTitle">Results</h1>
+        </div>
+      </header>
+      <ol class="story-results" data-story="results"></ol>
+    </section>
     <section id="careerSchedulePage" class="career-flow-page career-subpage" aria-labelledby="careerScheduleTitle" hidden>
       <header class="page-header">
         <button class="btn-back" type="button" data-back-to-hub><span class="btn-back-icon" aria-hidden="true"></span>Hub</button>
@@ -598,8 +776,7 @@
           <li data-qm-step-label="0"><span>1</span>Teams</li>
           <li data-qm-step-label="1"><span>2</span>Format</li>
           <li data-qm-step-label="2"><span>3</span>Conditions</li>
-          <li data-qm-step-label="3"><span>4</span>Toss</li>
-          <li data-qm-step-label="4"><span>5</span>Ready</li>
+          <li data-qm-step-label="3"><span>4</span>Ready</li>
         </ol>
 
         <section class="qm-panel" data-qm-step="0" aria-labelledby="qmTeamsTitle">
@@ -626,10 +803,11 @@
           <h2 id="qmFormatTitle" class="qm-panel-title">Choose the format</h2>
           <fieldset class="choice-group">
             <legend class="visually-hidden">Format</legend>
-            <div class="choice-grid choice-grid-3">
-              <label class="choice-tile"><input type="radio" name="qmFormat" value="T20" checked><span class="choice-title">T20</span><span class="choice-copy">20 overs a side · about 3 hours</span></label>
-              <label class="choice-tile"><input type="radio" name="qmFormat" value="One-day"><span class="choice-title">One-day</span><span class="choice-copy">50 overs a side · a full day</span></label>
-              <label class="choice-tile"><input type="radio" name="qmFormat" value="Test"><span class="choice-title">Test</span><span class="choice-copy">Up to 5 days · two innings each</span></label>
+            <div class="choice-grid choice-grid-4">
+              <label class="choice-tile"><input type="radio" name="qmFormat" value="5" checked><span class="choice-title">5 overs</span><span class="choice-copy">A short T20</span></label>
+              <label class="choice-tile"><input type="radio" name="qmFormat" value="10"><span class="choice-title">10 overs</span><span class="choice-copy">T20 rules</span></label>
+              <label class="choice-tile"><input type="radio" name="qmFormat" value="20"><span class="choice-title">T20</span><span class="choice-copy">20 overs a side</span></label>
+              <label class="choice-tile"><input type="radio" name="qmFormat" value="50"><span class="choice-title">One-day</span><span class="choice-copy">50 overs a side</span></label>
             </div>
           </fieldset>
           <fieldset class="choice-group">
@@ -684,24 +862,8 @@
           </div>
         </section>
 
-        <section class="qm-panel qm-toss" data-qm-step="3" aria-labelledby="qmTossTitle" hidden>
-          <h2 id="qmTossTitle" class="qm-panel-title">The toss</h2>
-          <div class="qm-coin-stage">
-            <div id="qmCoin" class="qm-coin" aria-hidden="true"><span class="qm-coin-face qm-coin-heads">H</span><span class="qm-coin-face qm-coin-tails">T</span></div>
-          </div>
-          <p id="qmTossStatus" class="qm-toss-status" role="status">Your captain calls. Heads or tails?</p>
-          <div id="qmTossCall" class="qm-toss-actions">
-            <button class="qm-choice-button" type="button" data-qm-call="Heads">Heads</button>
-            <button class="qm-choice-button" type="button" data-qm-call="Tails">Tails</button>
-          </div>
-          <div id="qmTossDecision" class="qm-toss-actions" hidden>
-            <button class="qm-choice-button" type="button" data-qm-decide="bat">Bat first</button>
-            <button class="qm-choice-button" type="button" data-qm-decide="bowl">Bowl first</button>
-          </div>
-          <p id="qmTossError" class="field-error qm-error" role="alert" hidden>Finish the toss to continue.</p>
-        </section>
 
-        <section class="qm-panel" data-qm-step="4" aria-labelledby="qmReadyTitle" hidden>
+        <section class="qm-panel" data-qm-step="3" aria-labelledby="qmReadyTitle" hidden>
           <h2 id="qmReadyTitle" class="qm-panel-title">Match ready</h2>
           <div class="qm-summary">
             <div class="qm-summary-teams">
@@ -709,9 +871,16 @@
               <span class="qm-vs" aria-hidden="true">VS</span>
               <span class="qm-summary-team"><span id="qmSumAwayFlag" class="qm-slot-flag" aria-hidden="true"></span><b id="qmSumAway">Team</b></span>
             </div>
-            <p id="qmSumToss" class="qm-summary-toss">Toss</p>
             <dl id="qmSumDetails" class="qm-summary-details"></dl>
           </div>
+          <fieldset class="choice-group">
+            <legend>The toss</legend>
+            <div class="segmented">
+              <label><input type="radio" name="qmStart" value="ceremony" checked><span>Walk out for it</span></label>
+              <label><input type="radio" name="qmStart" value="quick"><span>Quick start</span></label>
+            </div>
+            <p id="qmStartHint" class="qm-hint">The captains, the coin and the commentators, in the middle.</p>
+          </fieldset>
         </section>
       </div>
 
@@ -849,57 +1018,6 @@
         </div>
       </section>
       <div id="drillGrid" class="drill-grid"></div>
-      <section class="movement-lab" aria-labelledby="labTitle">
-        <div class="lab-head">
-          <span class="hub-tile-kicker">Player movement</span>
-          <h2 id="labTitle">Movement lab</h2>
-          <p>Play any batting stroke or bowling action on the real players. Slow it down, step through it frame by frame and turn the camera to see every angle.</p>
-        </div>
-        <div class="lab-body">
-          <div class="lab-stage" id="labStage">
-            <button class="cwc-primary lab-open" type="button" id="labOpen">Open movement lab <span aria-hidden="true">→</span></button>
-            <span class="lab-phase" id="labPhase" hidden></span>
-          </div>
-          <div class="lab-controls" id="labControls" hidden>
-            <fieldset class="choice-group">
-              <legend>Player</legend>
-              <div class="segmented">
-                <label><input type="radio" name="labPlayer" value="batter" checked><span>Batter</span></label>
-                <label><input type="radio" name="labPlayer" value="bowler"><span>Bowler</span></label>
-              </div>
-            </fieldset>
-            <fieldset class="choice-group">
-              <legend>Move</legend>
-              <div class="lab-moves" id="labMoves"></div>
-            </fieldset>
-            <div class="lab-playback">
-              <button class="lab-icon-btn" type="button" id="labBack" aria-label="Back one frame">‹</button>
-              <button class="lab-play" type="button" id="labPlay">Pause</button>
-              <button class="lab-icon-btn" type="button" id="labFwd" aria-label="Forward one frame">›</button>
-              <input type="range" id="labScrub" min="0" max="1000" value="0" aria-label="Position in the move">
-              <output id="labTime">0.00 s</output>
-            </div>
-            <div class="lab-row">
-              <fieldset class="choice-group">
-                <legend>Speed</legend>
-                <div class="segmented">
-                  <label><input type="radio" name="labSpeed" value="0.25"><span>¼×</span></label>
-                  <label><input type="radio" name="labSpeed" value="0.5" checked><span>½×</span></label>
-                  <label><input type="radio" name="labSpeed" value="1"><span>1×</span></label>
-                </div>
-              </fieldset>
-              <fieldset class="choice-group">
-                <legend>Camera</legend>
-                <div class="segmented">
-                  <label><input type="radio" name="labView" value="front" checked><span>Front-on</span></label>
-                  <label><input type="radio" name="labView" value="side"><span>Side-on</span></label>
-                  <label><input type="radio" name="labView" value="behind"><span>Behind</span></label>
-                </div>
-              </fieldset>
-            </div>
-          </div>
-        </div>
-      </section>
     </section>
 
     <section id="profileSettingsPage" class="career-flow-page feature-page profile-page" aria-labelledby="profileSettingsTitle" hidden>
@@ -1014,6 +1132,16 @@
                 <label><input type="radio" name="settingText" value="125"><span>Larger</span></label>
               </div>
             </fieldset>
+            <fieldset class="choice-group">
+              <legend>Graphics</legend>
+              <div class="segmented">
+                <label><input type="radio" name="settingGraphics" value="auto"><span>Auto</span></label>
+                <label><input type="radio" name="settingGraphics" value="low"><span>Low</span></label>
+                <label><input type="radio" name="settingGraphics" value="medium"><span>Medium</span></label>
+                <label><input type="radio" name="settingGraphics" value="high"><span>High</span></label>
+              </div>
+              <p class="settings-hint">For matches and nets. Low turns off shadows and smoothing for steadier play on older phones. Auto picks for your device and steps down if a match runs slowly.</p>
+            </fieldset>
             <button id="motionToggle" class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false">
               <span>Reduce motion</span><span class="switch" aria-hidden="true"></span>
             </button>
@@ -1040,6 +1168,10 @@
 
           <section class="settings-panel" data-settings-panel="controls" aria-labelledby="controlsTitle" hidden>
             <h2 id="controlsTitle">Controls</h2>
+            <label class="volume-field" for="timingOffset"><span>Shot timing</span><output id="timingOffsetValue" for="timingOffset">On time</output>
+              <input id="timingOffset" type="range" min="-150" max="150" step="10" value="0" aria-describedby="timingOffsetHint">
+            </label>
+            <p id="timingOffsetHint" class="settings-hint">If your shots are often late even when you press on time, move this towards Late. A phone or TV with a slow screen usually needs Late 30 to 80 ms.</p>
             <div class="standings-scroll">
               <table class="controls-table">
                 <thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Xbox</th><th scope="col">PlayStation</th></tr></thead>
@@ -1060,9 +1192,12 @@
             <div id="saveSlots" class="save-slots"></div>
             <div class="settings-actions">
               <button id="replayTutorial" class="btn-back" type="button">Replay the tour</button>
+              <button id="backupSave" class="btn-back" type="button">Back up this save</button>
+              <button id="restoreSave" class="btn-back" type="button">Restore a backup</button>
+              <input id="restoreFile" type="file" accept="application/json,.json" hidden>
               <button id="resetSave" class="btn-back btn-danger" type="button">Reset this save</button>
             </div>
-            <p class="settings-hint">Saves are kept in this browser only. Audio and display settings are shared by every save.</p>
+            <p class="settings-hint">Saves are kept on this device. Back one up to a file to move it to another device or keep it safe. Audio and display settings are shared by every save.</p>
           </section>
 
           <section class="settings-panel" data-settings-panel="about" aria-labelledby="aboutTitle" hidden>
@@ -1279,12 +1414,13 @@
   </div>
   <audio id="music" preload="auto"></audio>
 
-  <script src="cwc27.js?v=v16"></script>
+  <script src="save-version.js"></script>
+  <script src="cwc27.js"></script>
   <script src="assets/vendor/d3-array.min.js"></script>
   <script src="assets/vendor/d3-geo.min.js"></script>
   <script src="assets/vendor/topojson-client.min.js"></script>
-  <script src="story-mode.js?v=7"></script>
-  <script src="ui-nav.js?v=5"></script>
+  <script src="story-mode.js"></script>
+  <script src="ui-nav.js"></script>
   <script>
     const splash = document.querySelector("#splash");
     const home = document.querySelector("#home");
@@ -1420,6 +1556,7 @@
       musicVolume = Math.max(0, Math.min(1, Number(musicVolumeInput.value) / 100));
       musicVolumeValue.textContent = `${Math.round(musicVolume * 100)}%`;
       try { localStorage.setItem(musicVolumeStorageKey, String(musicVolume)); } catch (_) { /* Storage may be unavailable. */ }
+      announceMusic();
       if (!crossfadeStarted) {
         activeMusic.volume = musicVolume;
         standbyMusic.volume = 0;
@@ -1448,6 +1585,8 @@
       musicEnabled = enabled;
       try { localStorage.setItem(musicEnabledStorageKey, String(enabled)); } catch (_) { /* Storage may be unavailable. */ }
       syncMusicControls();
+      announceMusic();
+      if (enabled && musicHeld) return;
       if (enabled) {
         try { activeMusic.volume = musicVolume; await activeMusic.play(); }
         catch (_) {
@@ -1515,8 +1654,19 @@
       });
     });
 
-    /* Gameplay silences the menu music; it comes back when you leave. */
-    window.addEventListener("wcc:game-start", () => {
+    /* Gameplay silences the menu music; it comes back when you leave.
+       Story Mode holds it too (its own music plays on the story pages). */
+    let musicHeld = false;
+    const announceMusic = () => window.dispatchEvent(new CustomEvent("wcc:music-settings", { detail: { enabled: musicEnabled, volume: musicVolume } }));
+    window.wccMusicSettings = () => ({ enabled: musicEnabled, volume: musicVolume });
+    window.addEventListener("wcc:music-hold", () => { musicHeld = true; fadeMenuMusic(); });
+    window.addEventListener("wcc:music-release", async () => {
+      musicHeld = false;
+      if (!musicEnabled || document.documentElement.classList.contains("game-on")) return;
+      try { activeMusic.volume = musicVolume; await activeMusic.play(); } catch (_) { /* The browser may block audio. */ }
+    });
+    window.addEventListener("wcc:game-start", () => fadeMenuMusic());
+    function fadeMenuMusic() {
       [music, nextMusic].forEach((player) => {
         if (player.paused) return;
         const from = player.volume;
@@ -1527,9 +1677,9 @@
           if (k >= 1) { clearInterval(timer); player.pause(); }
         }, 40);
       });
-    });
+    }
     window.addEventListener("wcc:game-end", async () => {
-      if (!musicEnabled) return;
+      if (!musicEnabled || musicHeld) return;
       try { activeMusic.volume = musicVolume; await activeMusic.play(); } catch (_) { /* The browser may block audio. */ }
     });
 
@@ -1627,8 +1777,8 @@
       const cwcTeam = window.CWC27 && window.CWC27.savedTeam();
       document.querySelector("#homeCwcFlag").innerHTML = cwcTeam ? flagImg(cwcTeam.flag) : "";
       document.querySelector("#homeCwcResumeText").textContent = cwcTeam ? `Continue as ${cwcTeam.name}` : "Pick your team";
-      const career = readCareer();
-      document.querySelector("#homeCareerMeta").textContent = career ? `Story Mode · ${career.country.teamName}` : "Story Mode";
+      const storyNow = window.StoryMode && window.StoryMode.summary();
+      document.querySelector("#homeCareerMeta").textContent = storyNow ? `Story Mode · ${storyNow.title}` : "Story Mode";
       refreshResume();
     }
     /* a match left part-way: Continue or Discard */
@@ -1705,6 +1855,7 @@
     });
 
     storyModeButton.addEventListener("click", () => {
+      if (window.StoryMode) { window.StoryMode.open(); return; }
       if (readCareer()) openHub();
       else openCountryPicker();
     });
@@ -1998,7 +2149,12 @@
       { code: "AFG", name: "Afghanistan", flag: "assets/flags/AF.svg" },
       { code: "ZIM", name: "Zimbabwe", flag: "assets/flags/ZW.svg" }
     ];
-    const QM_STEPS = ["Teams", "Format", "Conditions", "Toss", "Ready"];
+    const QM_STEPS = ["Teams", "Format", "Conditions", "Ready"];
+    const QM_SETUP_KEY = "world-cricket-champs-quick-match";
+    const QM_START_HINTS = {
+      ceremony: "The captains, the coin and the commentators, in the middle.",
+      quick: "The coin is tossed off camera and you go straight to the first ball."
+    };
     const QM_PITCH_HINTS = {
       Balanced: "An even contest between bat and ball.",
       Flat: "Good for batting. Expect big totals.",
@@ -2011,14 +2167,37 @@
     let qm;
 
     function resetQuickMatch() {
-      qm = { step: 0, home: null, away: null, activeSlot: "home", toss: null };
-      document.querySelector("#qmTossCall").hidden = false;
-      document.querySelector("#qmTossDecision").hidden = true;
-      document.querySelector("#qmTossStatus").textContent = "Your captain calls. Heads or tails?";
-      document.querySelector("#qmCoin").className = "qm-coin";
+      qm = { step: 0, home: null, away: null, activeSlot: "home" };
+      let last = null;
+      try { last = JSON.parse(localStorage.getItem(QM_SETUP_KEY) || "null"); } catch (error) { last = null; }
+      if (last && qmTeam(last.home) && qmTeam(last.away)) {
+        /* your last setup: open on the summary, one tap from the match */
+        qm.home = last.home; qm.away = last.away; qm.activeSlot = "away"; qm.step = QM_STEPS.length - 1;
+        [["qmFormat", last.format], ["qmDifficulty", last.difficulty], ["qmPitch", last.pitch], ["qmWeather", last.weather], ["qmTime", last.time], ["qmStart", last.start]].forEach(([name, value]) => {
+          const input = quickMatchPage.querySelector(`input[name=${name}][value="${value}"]`);
+          if (input) input.checked = true;
+        });
+        const venue = document.querySelector("#qmVenue");
+        if ([...venue.options].some((option) => option.value === last.venue)) venue.value = last.venue;
+        venue.dispatchEvent(new Event("change"));
+        document.querySelector("#qmPitchHint").textContent = QM_PITCH_HINTS[qmValue("qmPitch")];
+        document.querySelector("#qmStartHint").textContent = QM_START_HINTS[qmValue("qmStart")];
+        return;
+      }
       const saved = window.CWC27 && window.CWC27.savedTeam();
       const match = saved && QM_TEAMS.find((team) => team.name === saved.name);
       if (match) { qm.home = match.code; qm.activeSlot = "away"; }
+    }
+
+    /* the setup as the match needs it, saved for next time */
+    function qmSetup() {
+      const setup = {
+        home: qm.home, away: qm.away, format: qmValue("qmFormat"), difficulty: qmValue("qmDifficulty"),
+        venue: document.querySelector("#qmVenue").value, pitch: qmValue("qmPitch"), weather: qmValue("qmWeather"),
+        time: qmValue("qmTime"), start: qmValue("qmStart")
+      };
+      try { localStorage.setItem(QM_SETUP_KEY, JSON.stringify(setup)); } catch (error) { /* private mode: not remembered */ }
+      return setup;
     }
 
     function qmTeam(code) { return QM_TEAMS.find((team) => team.code === code); }
@@ -2045,14 +2224,13 @@
     function renderQmSummary() {
       const home = qmTeam(qm.home);
       const away = qmTeam(qm.away);
-      const format = qmValue("qmFormat");
-      const overs = { T20: "20 overs a side", "One-day": "50 overs a side", Test: "Two innings each" }[format];
+      const overs = Number(qmValue("qmFormat"));
+      const format = `${overs > 20 ? "One-day" : "T20"} · ${overs} overs a side`;
       document.querySelector("#qmSumHomeFlag").innerHTML = flagImg(home.flag);
       document.querySelector("#qmSumAwayFlag").innerHTML = flagImg(away.flag);
       document.querySelector("#qmSumHome").textContent = home.name;
       document.querySelector("#qmSumAway").textContent = away.name;
-      document.querySelector("#qmSumToss").textContent = qm.toss.summary;
-      const rows = [["Format", `${format} · ${overs}`], ["Difficulty", qmValue("qmDifficulty")], ["Venue", document.querySelector("#qmVenue").selectedOptions[0].text], ["Pitch", qmValue("qmPitch")], ["Weather", qmValue("qmWeather")], ["Time", qmValue("qmTime")]];
+      const rows = [["Format", format], ["Difficulty", qmValue("qmDifficulty")], ["Venue", document.querySelector("#qmVenue").selectedOptions[0].text], ["Pitch", qmValue("qmPitch")], ["Weather", qmValue("qmWeather")], ["Time", qmValue("qmTime")]];
       document.querySelector("#qmSumDetails").innerHTML = rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
     }
 
@@ -2093,47 +2271,11 @@
         if (next) next.focus();
         return;
       }
-      const call = event.target.closest("[data-qm-call]");
-      if (call) { runToss(call.dataset.qmCall); return; }
-      const decide = event.target.closest("[data-qm-decide]");
-      if (decide) {
-        const home = qmTeam(qm.home).name;
-        qm.toss = { summary: `${home} won the toss and chose to ${decide.dataset.qmDecide} first.` };
-        document.querySelector("#qmTossStatus").textContent = `${qm.toss.summary} Continue when you're ready.`;
-        document.querySelector("#qmTossDecision").hidden = true;
-        document.querySelector("#qmTossError").hidden = true;
-        qmNext.focus();
-      }
     });
-
-    function runToss(callValue) {
-      const result = Math.random() < .5 ? "Heads" : "Tails";
-      const coin = document.querySelector("#qmCoin");
-      document.querySelector("#qmTossCall").hidden = true;
-      document.querySelector("#qmTossStatus").textContent = `You called ${callValue.toLowerCase()}…`;
-      coin.className = "qm-coin";
-      void coin.offsetWidth;
-      coin.classList.add("is-flipping", result === "Heads" ? "lands-heads" : "lands-tails");
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.setTimeout(() => {
-        if (!qmTeam(qm.home) || !qmTeam(qm.away)) return;
-        const home = qmTeam(qm.home).name;
-        const away = qmTeam(qm.away).name;
-        if (result === callValue) {
-          document.querySelector("#qmTossStatus").textContent = `It's ${result.toLowerCase()}. ${home} won the toss. Bat or bowl?`;
-          document.querySelector("#qmTossDecision").hidden = false;
-          document.querySelector("[data-qm-decide]").focus();
-        } else {
-          const choice = Math.random() < .5 ? "bat" : "bowl";
-          qm.toss = { summary: `${away} won the toss and chose to ${choice} first.` };
-          document.querySelector("#qmTossStatus").textContent = `It's ${result.toLowerCase()}. ${qm.toss.summary}`;
-          qmNext.focus();
-        }
-      }, reduced ? 50 : 1100);
-    }
 
     quickMatchPage.addEventListener("change", (event) => {
       if (event.target.name === "qmPitch") document.querySelector("#qmPitchHint").textContent = QM_PITCH_HINTS[event.target.value];
+      if (event.target.name === "qmStart") document.querySelector("#qmStartHint").textContent = QM_START_HINTS[event.target.value];
     });
 
     qmNext.addEventListener("click", () => {
@@ -2143,12 +2285,8 @@
         renderQmTeams();
         return;
       }
-      if (qm.step === 3 && !qm.toss) {
-        document.querySelector("#qmTossError").hidden = false;
-        return;
-      }
       if (qm.step === QM_STEPS.length - 1) {
-        showToast("The match engine is coming soon. Your setup is ready.");
+        if (window.startQuickMatch) window.startQuickMatch(qmSetup());
         return;
       }
       qm.step += 1;
@@ -2159,13 +2297,6 @@
     qmPrev.addEventListener("click", () => {
       if (qm.step === 0) return;
       qm.step -= 1;
-      if (qm.step <= 2) {
-        qm.toss = null;
-        document.querySelector("#qmTossCall").hidden = false;
-        document.querySelector("#qmTossDecision").hidden = true;
-        document.querySelector("#qmTossStatus").textContent = "Your captain calls. Heads or tails?";
-        document.querySelector("#qmCoin").className = "qm-coin";
-      }
       renderQmStep();
       qmNext.focus();
     });
@@ -2202,10 +2333,11 @@
     });
 
   </script>
-  <script src="features.js?v=68"></script>
-  <script src="shell.js?v=7"></script>
-  <script src="presentation.js?v=2"></script>
+  <script src="features.js"></script>
+  <script type="module" src="story-ui.js"></script>
+  <script src="shell.js"></script>
+  <script src="presentation.js"></script>
   <!-- Pro layout behaviour. Remove together with pro.css to drop Pro. -->
-  <script src="pro.js?v=3"></script>
+  <script src="pro.js"></script>
 </body>
 </html>

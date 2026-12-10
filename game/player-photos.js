@@ -19,8 +19,8 @@
    not paint on it. Ask for as: "dataURL" to get a string for an <img>.
    ========================================================================== */
 import * as THREE from "three";
-import { loadRig, KITS as RIG_KITS } from "./rig.js?v=7";
-import { rigKit } from "./squad-nets.js?v=15";
+import { loadRig, KITS as RIG_KITS } from "./rig.js";
+import { rigKit } from "./squad-nets.js";
 import { KITS as TEAM_KITS } from "./figure.js";
 
 /* Pose presets for the slideshow moments; any field can still be overridden. */
@@ -48,7 +48,7 @@ let queue = Promise.resolve();
 /* ------------------------------------------------------------------ public */
 export function renderPlayerPhoto(opts = {}) {
   const o = resolve(opts);
-  const key = JSON.stringify([o.role, o.kitKey, o.skin, o.clip, o.time, o.shot, o.size, o.backdrop, o.as, o.quality]);
+  const key = JSON.stringify([o.role, o.kitKey, o.skin, o.clip, o.time, o.shot, o.size, o.backdrop, o.as, o.quality, o.look || null, o.mouth]);
   if (!cache.has(key)) {
     const job = queue.then(() => shoot(o));
     queue = job.catch(() => {});
@@ -81,8 +81,10 @@ function resolve(opts) {
   o.skin ||= "#b98563";
   const team = typeof o.kit === "string" ? TEAM_KITS[o.kit] : o.kit;
   o.teamKit = team || TEAM_KITS.IND;
-  o.rigKit = o.role === "umpire" && !o.kit ? { ...RIG_KITS.umpire, skin: o.skin } : rigKit(o.teamKit, o.skin);
-  o.kitKey = typeof o.kit === "string" ? o.kit : JSON.stringify(o.rigKit);
+  /* rig: a ready-made rig kit (clothes from squad-nets rigKit, a story outfit) wins over kit */
+  o.rigKit = o.rig || (o.role === "umpire" && !o.kit ? { ...RIG_KITS.umpire, skin: o.skin } : rigKit(o.teamKit, o.skin));
+  o.kitKey = typeof o.kit === "string" && !o.rig ? o.kit : JSON.stringify(o.rigKit);
+  o.mouth = Math.max(0, Math.min(1, Number(o.mouth) || 0));
   return o;
 }
 
@@ -135,6 +137,7 @@ async function playerFor(rig, role) {
     s.players.set(role, rig.createPlayer(role, { lod: 0 }).then((p) => {
       p.ball.visible = false;
       p.root.visible = false;
+      p._baseLook = p.look;
       s.scene.add(p.root);
       return p;
     }));
@@ -152,8 +155,13 @@ async function shoot(o) {
   /* pose */
   for (const p of await Promise.all([...s.players.values()])) p.root.visible = p === player;
   player.setKit(o.rigKit);
+  /* look: a face, hair and beard of its own (Story Mode's cast), else the role's own */
+  player.setLook({ ...player._baseLook, ...(o.look || {}) });
   const info = rig.manifest.clips[o.clip];
   const action = player.play(o.clip, { fade: 0, loop: false });
+  /* the jaw eases towards setMouth over time: settle it, then pose the clip */
+  player.setMouth(o.mouth);
+  player.mixer.update(0.5);
   action.time = info.loop ? o.time % info.duration : Math.min(o.time, info.duration - 1e-3);
   player.mixer.update(0);
   if (player.bat) player.bat.visible = info.group === "batting";
@@ -226,10 +234,13 @@ async function shoot(o) {
   out.width = w;
   out.height = h;
   const ctx = out.getContext("2d");
-  ctx.drawImage(backdrop(o.backdrop, w, h, o.teamKit), 0, 0);
+  /* backdrop "none": the player alone on transparency (a portrait for a story scene) */
+  const clear = o.backdrop === "none";
+  if (!clear) ctx.drawImage(backdrop(o.backdrop, w, h, o.teamKit), 0, 0);
   ctx.drawImage(s.renderer.domElement, 0, 0, w, h);
-  grade(ctx, w, h);
-  return o.as === "dataURL" ? out.toDataURL("image/jpeg", 0.9) : out;
+  if (!clear) grade(ctx, w, h);
+  player.setMouth(0);
+  return o.as === "dataURL" ? out.toDataURL(clear ? "image/png" : "image/jpeg", 0.9) : out;
 }
 
 /* ------------------------------------------------------------------ backdrops */

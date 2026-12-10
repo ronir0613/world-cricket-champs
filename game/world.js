@@ -5,8 +5,8 @@
    ========================================================================== */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { PITCH } from "./ball.js?v=9";
-import { GROUNDS, buildGround } from "./grounds.js?v=24";
+import { PITCH } from "./ball.js";
+import { GROUNDS, buildGround } from "./grounds.js";
 
 function canvasTexture(width, height, draw, repeat) {
   const canvas = document.createElement("canvas");
@@ -126,7 +126,8 @@ const PITCH_LOOK = {
   hard: { edge: "#c4ae7c", mid: "#d6c497", grain: 0.1, cracks: 0, rough: 0.2, dust: 0 },
   dry: { edge: "#c9b07a", mid: "#dcc690", grain: 0.13, cracks: 90, rough: 0.35, dust: 0.15 },
   dusty: { edge: "#cdb688", mid: "#e2d2a8", grain: 0.16, cracks: 60, rough: 0.8, dust: 0.45 },
-  dead: { edge: "#a48a5e", mid: "#b29a6c", grain: 0.08, cracks: 0, rough: 0.15, dust: 0 }
+  dead: { edge: "#a48a5e", mid: "#b29a6c", grain: 0.08, cracks: 0, rough: 0.15, dust: 0 },
+  green: { edge: "#8e9a62", mid: "#a3ad76", grain: 0.12, cracks: 0, rough: 0.2, dust: 0 }
 };
 function pitchTexture(kind = "hard") {
   const L = PITCH_LOOK[kind] || PITCH_LOOK.hard;
@@ -901,6 +902,8 @@ const KIT = { canvasTexture, noise, seatTexture, screenTexture, lampTexture, rib
 /* labels.venue: a CWC27 ground (grounds.js); without one, the WCC Arena */
 export function buildWorld(renderer, quality, labels = {}) {
   const design = GROUNDS[labels.venue] || null;
+  /* labels.weather: cloud greys the sky and softens the sun; haze pulls the fog in */
+  const air = { overcast: { cloud: 1, haze: 0.7 }, humid: { cloud: 0.35, haze: 0.55 } }[labels.weather] || null;
   if (design) labels = { ...labels, spider: design.spider || false };
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog("#cfdceb", 220, 700);
@@ -963,7 +966,9 @@ export function buildWorld(renderer, quality, labels = {}) {
       const fills = ["#12357a", "#15945e", "#0f1c33", "#e6e9ef"];
       for (let i = 0; i < 16; i++) { ctx.fillStyle = fills[i % fills.length]; ctx.fillRect((i * w) / 16, 0, w / 16, h); }
       ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.font = "bold 30px Arial"; ctx.textBaseline = "middle";
-      for (let i = 0; i < 16; i++) if (i % 4 !== 3) ctx.fillText("WORLD CRICKET CHAMPS", (i * w) / 16 + 4, h / 2, w / 16 - 8);
+      /* labels.boards: a ground's own sponsors (Story Mode's invented brands), else the game's name */
+      const ads = Array.isArray(labels.boards) && labels.boards.length ? labels.boards.map((t) => String(t).toUpperCase()) : null;
+      for (let i = 0; i < 16; i++) if (ads || i % 4 !== 3) ctx.fillText(ads ? ads[i % ads.length] : "WORLD CRICKET CHAMPS", (i * w) / 16 + 4, h / 2, w / 16 - 8);
     }, [-4, 1]), side: THREE.BackSide, roughness: 0.7 }));
   boards.position.y = 0.45;
   scene.add(boards);
@@ -1045,12 +1050,13 @@ export function buildWorld(renderer, quality, labels = {}) {
       });
     }
     const [a, b, t] = lookPair(hours);
-    sky.paint(mixColour(new THREE.Color(), a.top, b.top, t), mixColour(new THREE.Color(), a.horizon, b.horizon, t), mixColour(new THREE.Color(), a.below, b.below, t));
-    mixColour(scene.fog.color, a.fog, b.fog, t);
+    const grey = (c) => { if (air) { const hsl = c.getHSL({}); c.setHSL(hsl.h, hsl.s * (1 - 0.8 * air.cloud), hsl.l + (0.62 - hsl.l) * 0.35 * air.cloud * Math.min(1, hsl.l * 3)); } return c; };
+    sky.paint(grey(mixColour(new THREE.Color(), a.top, b.top, t)), grey(mixColour(new THREE.Color(), a.horizon, b.horizon, t)), grey(mixColour(new THREE.Color(), a.below, b.below, t)));
+    grey(mixColour(scene.fog.color, a.fog, b.fog, t));
     /* air: hazy by the sea (below 1), clear at altitude (above 1) */
-    const air = (design && design.air) || 1;
-    scene.fog.near = mix(a.fogNear, b.fogNear, t) * air;
-    scene.fog.far = mix(a.fogFar, b.fogFar, t) * air;
+    const thin = ((design && design.air) || 1) * (air ? air.haze : 1);
+    scene.fog.near = mix(a.fogNear, b.fogNear, t) * thin;
+    scene.fog.far = mix(a.fogFar, b.fogFar, t) * thin;
     mixColour(hemi.color, a.skyFill, b.skyFill, t);
     mixColour(hemi.groundColor, a.groundFill, b.groundFill, t);
     hemi.intensity = mix(a.fill, b.fill, t);
@@ -1058,7 +1064,8 @@ export function buildWorld(renderer, quality, labels = {}) {
     const dir = da.fromArray(a.sun).normalize().lerp(db.fromArray(b.sun).normalize(), t).normalize();
     sun.position.copy(sun.target.position).addScaledVector(dir, 55.2);
     mixColour(sun.color, a.sunColour, b.sunColour, t);
-    sun.intensity = mix(a.sunIntensity, b.sunIntensity, t);
+    sun.intensity = mix(a.sunIntensity, b.sunIntensity, t) * (air ? 1 - 0.6 * air.cloud : 1);
+    if (air) hemi.intensity *= 1 + 0.15 * air.cloud;
     renderer.toneMappingExposure = baseExposure * mix(a.exposure, b.exposure, t);
     bowl.headMat.emissiveIntensity = mix(a.heads, b.heads, t);
     const beam = mix(a.floods, b.floods, t) * 0.3;

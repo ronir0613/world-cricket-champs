@@ -12,7 +12,7 @@ const splashEl = document.querySelector("#splash");
 
 /* ---------- Global settings, shared by every save ---------- */
 const SETTINGS_KEY = "wcc-settings";
-const SETTINGS_DEFAULTS = { skin: "pro", sfx: true, sfxVolume: 0.6, haptics: true, theme: "day", text: "100", reduceMotion: false, colour: "off" };
+const SETTINGS_DEFAULTS = { skin: "pro", sfx: true, sfxVolume: 0.6, haptics: true, theme: "day", text: "100", reduceMotion: false, colour: "off", timingOffset: 0, graphics: "auto" };
 
 function readSettings() {
   try { return { ...SETTINGS_DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; }
@@ -139,7 +139,7 @@ let commentaryWarm = false;
 function warmCommentarySoon() {
   if (commentaryWarm) return;
   commentaryWarm = true;
-  const go = () => import("./game/commentary-store.js?v=1").then((m) => m.warmCommentary()).catch(() => {});
+  const go = () => import("./game/commentary-store.js").then((m) => m.warmCommentary()).catch(() => {});
   setTimeout(() => (window.requestIdleCallback ? window.requestIdleCallback(go, { timeout: 4000 }) : go()), 1500);
 }
 window.addEventListener("wcc:home", warmCommentarySoon);
@@ -190,7 +190,7 @@ function renderPips() {
 
 /* ---------- Tabs ---------- */
 const TABS = ["home", "career", "cwc27", "quick-match", "store", "trophies"];
-const SECTION_TAB = { homeMenu: "home", careerModesPage: "career", storyTeamSelectPage: "career", careerCreatePage: "career", careerHubPage: "career", careerSchedulePage: "career", careerTrainingPage: "career", careerInboxPage: "career", careerStatsPage: "career", quickMatchPage: "quick-match", teamSheetPage: "quick-match", kitPage: "store", trophyPage: "trophies" };
+const SECTION_TAB = { homeMenu: "home", careerModesPage: "career", storyTeamSelectPage: "career", careerCreatePage: "career", careerHubPage: "career", careerSchedulePage: "career", careerTrainingPage: "career", careerInboxPage: "career", careerStatsPage: "career", storyCreatePage: "career", storyHubPage: "career", storyPhonePage: "career", storyTrainingPage: "career", storyResultsPage: "career", quickMatchPage: "quick-match", teamSheetPage: "quick-match", kitPage: "store", trophyPage: "trophies" };
 const SECTION_SEEN = { netsPage: "nets", venuesPage: "venues" };
 
 function currentTab() {
@@ -451,10 +451,15 @@ function syncSettingsControls() {
   document.querySelector("#motionToggle").setAttribute("aria-checked", String(settings.reduceMotion));
   document.querySelector("#sfxVolume").value = String(Math.round(settings.sfxVolume * 100));
   document.querySelector("#sfxVolumeValue").textContent = `${Math.round(settings.sfxVolume * 100)}%`;
+  const offset = Number(settings.timingOffset) || 0;
+  document.querySelector("#timingOffset").value = String(offset);
+  document.querySelector("#timingOffsetValue").textContent = offset === 0 ? "On time" : offset > 0 ? `Late ${offset} ms` : `Early ${-offset} ms`;
   const skin = settingsPage.querySelector(`input[name=settingSkin][value="${settings.skin}"]`);
   if (skin) skin.checked = true;
   const theme = settingsPage.querySelector(`input[name=settingTheme][value="${settings.theme}"]`);
   if (theme) theme.checked = true;
+  const graphics = settingsPage.querySelector(`input[name=settingGraphics][value="${settings.graphics}"]`);
+  if (graphics) graphics.checked = true;
   const text = settingsPage.querySelector(`input[name=settingText][value="${settings.text}"]`);
   if (text) text.checked = true;
   document.querySelector("#colourMode").value = settings.colour;
@@ -473,10 +478,13 @@ document.querySelector("#hapticsToggle").addEventListener("click", () => { saveS
 document.querySelector("#motionToggle").addEventListener("click", () => { saveSettings({ reduceMotion: !settings.reduceMotion }); syncSettingsControls(); });
 document.querySelector("#sfxVolume").addEventListener("input", (event) => { saveSettings({ sfxVolume: Number(event.target.value) / 100 }); syncSettingsControls(); });
 document.querySelector("#sfxVolume").addEventListener("change", () => WCCSound.play("select"));
+/* shot timing calibration (game/press-time.js): positive = the player presses late */
+document.querySelector("#timingOffset").addEventListener("input", (event) => { saveSettings({ timingOffset: Number(event.target.value) }); syncSettingsControls(); });
 settingsPage.addEventListener("change", (event) => {
   if (event.target.name === "settingSkin") saveSettings({ skin: event.target.value });
   if (event.target.name === "settingTheme") saveSettings({ theme: event.target.value });
   if (event.target.name === "settingText") saveSettings({ text: event.target.value });
+  if (event.target.name === "settingGraphics") saveSettings({ graphics: event.target.value });
   if (event.target.id === "colourMode") saveSettings({ colour: event.target.value });
 });
 
@@ -522,7 +530,8 @@ function confirmAction(title, copy, okLabel) {
 const SLOTS_KEY = "wcc-slots";
 const DATA_PREFIX = "world-cricket-champs-";
 const GLOBAL_DATA_KEYS = ["world-cricket-champs-music-volume", "world-cricket-champs-music-enabled", "world-cricket-champs-recent-tracks"];
-function isSaveKey(key) { return key.startsWith(DATA_PREFIX) && !GLOBAL_DATA_KEYS.includes(key); }
+/* the CWC27 season and its options belong to the save too */
+function isSaveKey(key) { return (key.startsWith(DATA_PREFIX) && !GLOBAL_DATA_KEYS.includes(key)) || key.startsWith("wcc.cwc27."); }
 function readSlots() {
   const stored = storeGet(SLOTS_KEY, null);
   return stored && Array.isArray(stored.slots) ? stored : { active: 0, slots: [null, null, null] };
@@ -584,6 +593,52 @@ document.querySelector("#resetSave").addEventListener("click", async () => {
   window.location.href = window.location.pathname;
 });
 
+/* Backup: the save's keys in one JSON file, with its version (save-version.js) */
+const BACKUP_KIND = "world-cricket-champs-save";
+document.querySelector("#backupSave").addEventListener("click", async () => {
+  const data = currentSaveData();
+  const backup = { kind: BACKUP_KIND, saveVersion: typeof SAVE_VERSION === "number" ? SAVE_VERSION : 1, exportedAt: new Date().toISOString(), data };
+  const name = `world-cricket-champs-save-${new Date().toISOString().slice(0, 10)}.json`;
+  const text = JSON.stringify(backup);
+  const share = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins;
+  try {
+    if (share && share.Filesystem && share.Share) {
+      /* the Android app: write the file to the cache, then offer it to Drive, email and so on */
+      const file = await share.Filesystem.writeFile({ path: name, data: text, directory: "CACHE", encoding: "utf8" });
+      await share.Share.share({ title: "World Cricket Champs save", files: [file.uri] });
+    } else {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      link.download = name;
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
+    showToast("Backup made.");
+  } catch (error) {
+    console.warn(error);
+    showToast("The backup couldn't be made on this device.");
+  }
+});
+const restoreFile = document.querySelector("#restoreFile");
+document.querySelector("#restoreSave").addEventListener("click", () => restoreFile.click());
+restoreFile.addEventListener("change", async () => {
+  const file = restoreFile.files && restoreFile.files[0];
+  restoreFile.value = "";
+  if (!file) return;
+  let backup = null;
+  try { backup = JSON.parse(await file.text()); } catch (_) { backup = null; }
+  const keys = backup && backup.kind === BACKUP_KIND && backup.data && typeof backup.data === "object" ? Object.keys(backup.data).filter(isSaveKey) : [];
+  if (!keys.length) { showToast("That file isn't a World Cricket Champs backup."); return; }
+  if (typeof SAVE_VERSION === "number" && backup.saveVersion > SAVE_VERSION) { showToast("That backup is from a newer version of the game. Update the game first."); return; }
+  const when = backup.exportedAt ? new Date(backup.exportedAt).toLocaleDateString() : "an earlier date";
+  const ok = await confirmAction("Restore this backup?", `It replaces the save you're using with the one backed up on ${when}. The game reloads to the title screen.`, "Restore");
+  if (!ok) return;
+  clearSaveData();
+  keys.forEach((key) => { try { localStorage.setItem(key, String(backup.data[key])); } catch (_) { /* ignore */ } });
+  try { sessionStorage.clear(); } catch (_) { /* ignore */ }
+  window.location.href = window.location.pathname;
+});
+
 /* ---------- Guided tour ---------- */
 const TOUR_KEY = "world-cricket-champs-tour-done";
 const coach = document.querySelector("#coach");
@@ -621,6 +676,8 @@ function renderTourStep() {
 }
 function startTour() {
   if (!splashEl.hidden) return;
+  /* never over a match or a story scene, and never pull the player off a page they chose */
+  if (document.documentElement.classList.contains("game-on") || document.querySelector(".story-screen")) return;
   if (cwcAppEl.classList.contains("is-active")) window.CWC27.close();
   showPage(homeMenu, "Home | World Cricket Champs");
   tourIndex = 0;
@@ -646,8 +703,17 @@ document.querySelector("#start").addEventListener("click", () => window.setTimeo
 }, 1500));
 
 /* ---------- Offline play ---------- */
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => { /* Offline mode is optional. */ }); });
+/* Only a build (tools/build.mjs stamps <meta name="wcc-build">) on the web
+   uses the service worker. The source in development must never be served
+   stale, and the Android app has its files on the device already. */
+const buildId = document.querySelector('meta[name="wcc-build"]');
+const nativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+if ("serviceWorker" in navigator) {
+  if (buildId && !nativeApp && (location.protocol === "https:" || location.hostname === "localhost")) {
+    window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => { /* Offline mode is optional. */ }); });
+  } else {
+    navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => r.unregister())).catch(() => {});
+  }
 }
 
 /* ---------- Start up ---------- */

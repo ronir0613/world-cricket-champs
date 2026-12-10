@@ -20,8 +20,8 @@
 <canvas id="c"></canvas>
 <script type="module">
 import * as THREE from "three";
-import { buildWorld } from "../game/world.js?v=34";
-import { GROUNDS } from "../game/grounds.js?v=24";
+import { buildWorld } from "../game/world.js";
+import { GROUNDS } from "../game/grounds.js";
 for (const id of Object.keys(GROUNDS)) document.querySelector("#venue").append(new Option(id, id));
 const canvas = document.querySelector("#c");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });

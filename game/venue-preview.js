@@ -5,8 +5,8 @@
    for the WCC Arena.
    ========================================================================== */
 import * as THREE from "three";
-import { buildWorld } from "./world.js?v=34";
-import { GROUNDS } from "./grounds.js?v=24";
+import { buildWorld } from "./world.js";
+import { GROUNDS } from "./grounds.js";
 
 const QUALITY = { pixelRatio: 1, shadows: false, shadowSize: 1024, segments: 64 };
 const CENTRE = new THREE.Vector3(0, 6, 10);
@@ -183,4 +183,44 @@ export function mountStadiumView(host, venue, name = "the WCC Arena") {
     }
   };
   return api;
+}
+
+/* ---------------------------------------------------------------------------
+   Story Mode backdrops: the ground from where a scene happens, at the scene's
+   hour, with nobody in it. from / to are world points (metres); the novel
+   screen works them out from the story spots. Kept in memory for the session.
+   ------------------------------------------------------------------------- */
+const sceneStills = new Map();
+let sceneRenderer = null;
+export function sceneStill(venue = "", { from = [-52, 1.7, 13], to = [-120, 9, 22], hour = 15, title = "", boards = null, width = 1280, height = 720, fov = 46 } = {}) {
+  const key = JSON.stringify([venue, from, to, hour, title, boards, width, height, fov]);
+  if (!sceneStills.has(key)) {
+    const job = queue.then(() => new Promise((resolve, reject) => {
+      setTimeout(() => {
+        try {
+          if (!sceneRenderer) {
+            sceneRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+            sceneRenderer.setPixelRatio(1);
+            sceneRenderer.outputColorSpace = THREE.SRGBColorSpace;
+            sceneRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+          }
+          sceneRenderer.setSize(width, height, false);
+          const world = buildWorld(sceneRenderer, { ...QUALITY, segments: 96 }, venue ? { venue, title: title || "CWC27", boards } : {});
+          world.setTimeOfDay(hour);
+          const camera = new THREE.PerspectiveCamera(fov, width / height, 0.3, 1500);
+          camera.position.set(...from);
+          camera.lookAt(new THREE.Vector3(...to));
+          world.update(3, 0);
+          sceneRenderer.render(world.scene, camera);
+          const url = sceneRenderer.domElement.toDataURL("image/jpeg", 0.86);
+          disposeWorld(world);
+          resolve(url);
+        } catch (err) { reject(err); }
+      }, 20);
+    }));
+    queue = job.catch(() => {});
+    sceneStills.set(key, job);
+    job.catch(() => sceneStills.delete(key));
+  }
+  return sceneStills.get(key);
 }
