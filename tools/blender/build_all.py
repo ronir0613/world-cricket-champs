@@ -8,6 +8,8 @@ reference sheet with proportions_sheet.py and check arm angles with probe.py.
 Environment
     CLIPS=pull,cut     only build these clips (faster iteration; packs then hold just these)
     NO_RENDER=1        skip the preview contact sheets
+    PROC_PROPS=1       the procedural bat, ball and helmet instead of the models in
+                       assets/important assets (tools/blender/import_props.py)
     WORK=E:\\blender    where the .blend and previews go
 
 Outputs
@@ -23,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cricket_lib as L
 import clips as C
+import import_props as I
 
 PROJECT = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT = os.environ.get("OUT", os.path.join(PROJECT, "assets", "players", "rig"))
@@ -45,7 +48,7 @@ summary = {}
 L.reset()
 mat = L.make_material(WORK)
 arm = L.build_armature()
-pieces = {"body": L.build_body(arm), "hands": L.build_hands(arm), "helmet": L.build_helmet(), "cap": L.build_cap(), "umpire_hat": L.build_umpire_hat(),
+pieces = {"body": L.build_body(arm), "hands": L.build_hands(arm), "helmet": (None if os.environ.get("PROC_PROPS") else I.build_helmet()) or L.build_helmet(), "cap": L.build_cap(), "umpire_hat": L.build_umpire_hat(),
           "bat_pads": L.build_pads("bat"), "keeper_pads": L.build_pads("keeper"),
           "bat_gloves": L.build_gloves(arm, "bat"), "keeper_gloves": L.build_gloves(arm, "keeper")}
 pieces.update(L.HAIR_PIECES)
@@ -61,10 +64,10 @@ all_meshes = [o for objs in lods.values() for o in objs]
 summary["character_kb"] = L.export_glb(os.path.join(OUT, "character.glb"), [arm] + all_meshes)
 
 # ---------------------------------------------------------------- props
-bat = L.build_bat_mesh()
+bat = (None if os.environ.get("PROC_PROPS") else I.build_bat()) or L.build_bat_mesh()
 bat.data.transform(Matrix.Translation(-L.G0))
 bat.location = L.G0                       # origin at the top-hand grip
-ball = L.build_ball_mesh()
+ball = (None if os.environ.get("PROC_PROPS") else I.build_ball()) or L.build_ball_mesh()
 stumps = [L.build_stump_mesh("stump_" + n, x) for n, x in zip(("off", "middle", "leg"), L.STUMP_X)]
 bails = [L.build_bail_mesh("bail_off", -0.107, -0.002), L.build_bail_mesh("bail_leg", 0.002, 0.107)]
 for o in [bat, ball] + stumps + bails:

@@ -28,6 +28,7 @@ export function cpuTimingSpread({ delivery: d, atx = 0, meter = null, level = "D
   else if (goodLength) hard = 1.2;
   else if ((z > 1.4 && z < (d.spin ? 2.4 : 2.6)) || (short && atx < -0.3)) hard = 0.75;   /* half-volley, or short and wide */
   if (d.style === "Slower ball") hard *= 1.3;
+  else if (/cutter/.test(d.style || "")) hard *= 1.15;
   if (meter != null && Math.abs(meter) < 0.2) hard *= 1.1;   /* a perfect release: a little extra off the pitch */
   return (AI_SIGMA[level] || AI_SIGMA.Domestic) * hard;
 }

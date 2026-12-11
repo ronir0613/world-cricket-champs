@@ -19,7 +19,7 @@ const RIG = new URL("../assets/players/rig/", import.meta.url).href;
 const PROPS = new URL("../assets/props/", import.meta.url).href;
 const loader = new GLTFLoader();
 /* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
-const ASSET_V = "?v=12";
+export const ASSET_V = "?v=13";
 
 export const KITS = {
   blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#14213d", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },

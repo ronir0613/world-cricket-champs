@@ -14,7 +14,7 @@
    ========================================================================== */
 import { graphicsFor, watchFrames } from "./graphics.js";
 import * as THREE from "three";
-import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, setWeather, mirrorPlan } from "./ball.js";
+import { PITCH, LEVELS, VARIATIONS, readOf, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD, timeAtZ, PITCHES, setPitch, setWeather, mirrorPlan } from "./ball.js";
 import { pickShot, shotSuit, shotGuide } from "./shots.js";
 import { cpuTimingSpread } from "./cpu-bat.js";
 import { makePressClock, timingOffset, TOUCH_WINDOWS } from "./press-time.js";
@@ -28,7 +28,7 @@ import { ENDS, RUN_TIME, RUN_DELAY, fieldPositions, playOut, ballAtEnd, runnerZ,
 import { createFieldMap } from "./field-map.js";
 import { createMatch, dismissalText } from "./match-rules.js";
 import { createCommentary } from "./commentary.js";
-import { SQUADS, shortName, batHand, bowlArm } from "./squads.js";
+import { SQUADS, shortName, batHand, bowlArm, bowlStyle } from "./squads.js";
 import { createDirector } from "./match-director.js";
 import { matchClock, periodOf, formatClock, testClock } from "./match-clock.js";
 import { resolveTeam, whitesKit } from "./teams.js";
@@ -70,9 +70,11 @@ const REACT_HOLD = 2.2;           /* the bowler's hands-on-head after beating th
    the stumps, a little to the side away from the bowler; square leg level with
    the striker's popping crease */
 const UMPIRE_BACK = 1.9, UMPIRE_SIDE = 0.32;
-/* seconds from setting off to letting go: a proper approach, long enough to
-   watch him come in and get set for the shot */
-const RUN_TIMES = { fast: 3.6, spin: 2.3 };
+/* seconds from the start of the delivery to letting go: a moment at his mark
+   (ready: shines the ball, eyes on the batter, rocks back), then a proper
+   approach from a jog up to full pace, long enough to watch him come in and
+   get set for the shot */
+const RUN_TIMES = { fast: 4.7, spin: 3.2, ready: { fast: 1.1, spin: 0.9 } };
 const LEG_UMPIRE = { x: 18.5, z: 1.22 };
 let active = null;
 
@@ -340,7 +342,8 @@ function createSession(options) {
   const { scene, strikerStumps, bowlerStumps, update: updateWorld, cheer: crowdCheer, setTimeOfDay, setScreens, dugouts, setBattingDugout } = buildWorld(renderer, quality, labels);
   if (setTimeOfDay && START_HOUR != null) setTimeOfDay(START_HOUR);
   $("pitchNote").textContent = `Pitch: ${pitchInfo.label} · ${pitchInfo.note}${weather.swing > 1 ? ` · ${weather.label}: the ball will swing` : ""}`;
-  const ball = buildBall(scene);
+  /* the white ball for one-day and T20 cricket, the red one for Tests */
+  const ball = buildBall(scene, { white: !TEST });
   /* the last few seconds, for replays and the third umpire (game/replay.js) */
   const tape = createReplay({ seconds: 14, fps: 30 });
   /* unsuccessful reviews allowed per innings: 2 in an ODI, 1 in a T20 */
@@ -1478,7 +1481,7 @@ function createSession(options) {
   const variations = () => VARIATIONS[bowlPlan.kind];
   function speedFor(kind, variation) {
     if (kind === "spin") return 84 + (FLIGHTS[bowlPlan.flight || 0] || FLIGHTS[0]).speed;
-    return variation === "slower" ? 111 : 134;
+    return variation === "slower" ? 111 : variation === "offcut" || variation === "legcut" ? 121 : 134;
   }
   function showBowlPanel() {
     const v = variations()[bowlPlan.variation % variations().length];
@@ -1606,6 +1609,14 @@ function createSession(options) {
   }
 
   /* ---------- a delivery ---------- */
+  /* the CPU bowler's stock ball follows his action: a finger- or wrist-spinner
+     turns it his way every ball, a medium-pacer bowls a little slower */
+  function cpuAction(spin) {
+    const b = quick && match && match.current && match.current.bowler;
+    if (!b) return "auto";
+    const a = bowlStyle(b.name, spin ? "spin" : "pace");
+    return spin ? a : a === "medium" ? "medium" : "auto";
+  }
   function startRunup() {
     const spin = bowlKind() === "spin";
     /* anyone still walking to a new spot hurries there before the ball */
@@ -1640,12 +1651,12 @@ function createSession(options) {
       let d = rng() < stray.wide
         ? planCustomDelivery({ spin, variation: VARIATIONS[spin ? "spin" : "pace"][0].id, speedKmh: spin ? 84 : 132,
           targetX: rng() < 0.6 ? -1.5 : 1.0, targetZ: spin ? 3.6 : 5.6, levelName: level, rng })
-        : planDelivery(spin ? "spin" : "pace", level, rng, "auto");
+        : planDelivery(spin ? "spin" : "pace", level, rng, cpuAction(spin));
       ballCtx.noBall = rng() < stray.noball;
       if (ballCtx.noBall) ballCtx.noBallWhy = "Overstepped";
       d = releaseFrom(mirrorPlan(d, strikerHand()), ballCtx.hand);
       /* a CPU bowler knows the bouncer count: out of bouncers, he bowls another ball */
-      for (let k = 0; k < 4 && bouncersLeft() <= 0 && isBouncerPath(d); k++) d = releaseFrom(mirrorPlan(planDelivery(spin ? "spin" : "pace", level, rng, "auto"), strikerHand()), ballCtx.hand);
+      for (let k = 0; k < 4 && bouncersLeft() <= 0 && isBouncerPath(d); k++) d = releaseFrom(mirrorPlan(planDelivery(spin ? "spin" : "pace", level, rng, cpuAction(spin)), strikerHand()), ballCtx.hand);
       ballCtx.delivery = d;
       ballCtx.plan = contactPlan(d);
       shortBallLaw(ballCtx);
@@ -3114,6 +3125,8 @@ function createSession(options) {
     const inn = match && match.current;
     if (!inn || !bowlerW) return;
     bowlerW.setArm(armOf(inn));
+    /* his own action, pace and spin (the same every match) */
+    if (bowlerW.setStyle && quick && inn.bowler) { bowlerW.setStyle(bowlStyle(inn.bowler.name, "pace")); bowlerW.setStyle(bowlStyle(inn.bowler.name, "spin")); }
     const a = modelOf.get(inn.striker), b = modelOf.get(inn.nonStriker);
     if (a) a.setHand(handOf(inn.striker, inn));
     if (b) b.setHand(handOf(inn.nonStriker, inn));
@@ -3745,9 +3758,11 @@ function createSession(options) {
     const c = ballCtx;
     if (!c) { ball.show(false); return; }
     const tau = now - c.releaseAt;
+    /* the read (seam, spin, trail colour) once the delivery is known */
+    if (c.delivery && c.readOf !== c.delivery) { c.readOf = c.delivery; ball.setRead(readOf(c.delivery), c.delivery, c.releaseAt); }
     if (tau < 0 || !c.delivery) {
       bowlerW.ballHold.getWorldPosition(tmp);
-      ball.show(true); ball.place(tmp); ball.trail.visible = false;
+      ball.show(true); ball.hold(tmp); ball.trail.visible = false;
       return;
     }
     ball.show(true);
@@ -3763,7 +3778,7 @@ function createSession(options) {
       const s = c.delivery.samples, last = s[s.length - 1];
       const take = keeperTakeTime(c);
       if (c.result && c.result.kind === "bowled") { ball.place(sampleAt(s, Math.min(tau, last.t))); return; }
-      if (tau <= last.t && tau <= take) { ball.place(sampleAt(s, tau)); return; }
+      if (tau <= last.t && tau <= take) { ball.place(sampleAt(s, tau), now); return; }
       const keeper = fielders[0];
       if (tau < take) {
         const a = last, k = (tau - last.t) / Math.max(0.01, take - last.t);
