@@ -1,3 +1,4 @@
+import os
 """Shared pieces for building the cricket squad in Blender: palette, skeleton, body,
 outfit pieces, props, the IK animation rig, baking, export and preview renders.
 
@@ -55,11 +56,11 @@ def smooth(x, a, b):
 REGIONS = ["skin", "shirt", "trousers", "white", "helmet", "steel", "shoe", "sole",
            "wood", "grip", "dark", "trim", "strap", "hair", "sticker", "badge",
            "sleeve", "cap", "hat", "kglove", "kweb", "kpad", "ball", "seam",
-           "stump", "bail", "logo", "spare1", "spare2", "spare3", "spare4", "spare5"]
+           "stump", "bail", "logo", "panel", "sponsor", "spare3", "spare4", "spare5"]
 R = {n: i for i, n in enumerate(REGIONS)}
 COLORS = {"skin": "#b98563", "shirt": "#1f5fbf", "trousers": "#1b2a55", "white": "#f1f1ec",
           "helmet": "#14213d", "steel": "#9aa3ad", "shoe": "#efefea", "sole": "#2b2b2b",
-          "wood": "#e2c48f", "grip": "#c8102e", "dark": "#1a1410", "trim": "#f2b705",
+          "wood": "#e2c48f", "grip": "#c8102e", "dark": "#1a1410", "trim": "#f2b705", "panel": "#163f86", "sponsor": "#f1f1ec",
           "strap": "#c3c7cc", "hair": "#17110c", "sticker": "#c8102e", "badge": "#f2b705",
           "sleeve": "#b98563", "cap": "#14213d", "hat": "#f2efe6", "kglove": "#f1f1ec",
           "kweb": "#2b2b2b", "kpad": "#f1f1ec", "ball": "#b3121f", "seam": "#f3e9d2",
@@ -132,6 +133,9 @@ ARM_FREE = PR.LEN["upper_arm"] + PR.LEN["forearm"] - 0.02
 # ...and no closer than an elbow bent to about 65 degrees: tighter than that looks crumpled
 MIN_REACH = 0.34
 GRIP_Y, GRIP_Z, GRIP_ANGLE = PR.GRIP_Y, PR.GRIP_Z, rad(PR.GRIP_ANGLE)
+# each fist's turn about the handle (degrees from the face frame) in the stance: the
+# two-handed grip keeps to these (see grip_frame)
+GRIP_TH = {"L": 96, "R": 264}
 
 
 def build_armature(name="Cricketer"):
@@ -450,15 +454,18 @@ def contour_cut(obj, fn):
     bm.free()
 
 
-def tailor(obj, cuts, bands, base):
+def tailor(obj, cuts, bands, base, panels=()):
     """Cut a garment's openings and colour bands along planes, so hems are straight.
     cuts: (point, normal, keep) - faces beyond the plane (along normal) are removed;
-    bands: (point, normal, keep, depth, region) - a strip just inside a plane is recoloured."""
+    bands: (point, normal, keep, depth, region) - a strip just inside a plane is recoloured;
+    panels: (point, normal, keep, region) - everything beyond a plane is recoloured, in
+    order (a later panel paints over an earlier one; the bands go on top of them all)."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
 
-    def bisect(co, no, keep):
-        faces = [f for f in bm.faces if all(keep(v.co) for v in f.verts)]
+    def bisect(co, no, keep, touch=False):
+        test = any if touch else all              # panels cut every face that reaches into them
+        faces = [f for f in bm.faces if test(keep(v.co) for v in f.verts)]
         geom = faces + list({e for f in faces for e in f.edges}) + list({v for f in faces for v in f.verts})
         bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no)
     for co, no, keep in cuts:
@@ -467,6 +474,8 @@ def tailor(obj, cuts, bands, base):
         bmesh.ops.delete(bm, geom=gone, context='FACES')
     for co, no, keep, depth, reg in bands:
         bisect(co - no * depth, no, keep)
+    for co, no, keep, reg in panels:
+        bisect(co, no, keep, touch=True)
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
     # drop slivers left hanging by the cuts
     loose = [f for f in bm.faces if all(len(e.link_faces) < 2 for e in f.edges)]
@@ -476,6 +485,9 @@ def tailor(obj, cuts, bands, base):
     regions = []
     for poly in obj.data.polygons:
         c, reg = poly.center, base
+        for co, no, keep, r in panels:
+            if (c - co).dot(no) > 0 and keep(c):
+                reg = r
         for co, no, keep, depth, r in bands:
             if -depth < (c - co).dot(no) <= 0.0005 and keep(c):
                 reg = r
@@ -620,7 +632,23 @@ def build_shirt(body, target_tris=1000):
         arm_side = lambda c, sx=sx: c.x * sx > PR.X["shoulder"] + 0.03
         cuts.append((co, no, arm_side))
         bands.append((co, no, arm_side, 0.016, "trim"))
-    tailor(obj, cuts, bands, "shirt")
+    # a modern one-day shirt: sleeves and a yoke over the shoulders in a second tone,
+    # panels down both flanks, and a sponsor's band across the chest
+    front = lambda c: c.y < -0.04
+    torso = lambda c: c.z < 1.34 and abs(c.x) < 0.2
+    panels = [(Vector((0, 0, 1.425)), Vector((0, 0.18, 1)).normalized(), lambda c: True, "panel")]
+    for S, sx in (("L", 1), ("R", -1)):
+        sh, el = J["shoulder_" + S], J["elbow_" + S]
+        u = (el - sh).normalized()
+        panels.append((sh + u * 0.02, u, lambda c, sx=sx: c.x * sx > 0.10, "panel"))
+        panels.append((Vector((0.118 * sx, 0, 0)), Vector((sx, 0, 0.12)).normalized(), lambda c, sx=sx: torso(c) and c.x * sx > 0.08, "panel"))
+    sz0, sz1, sx1 = 1.185, 1.255, 0.098
+    chest = lambda c: front(c) and abs(c.x) < 0.13 and 1.15 < c.z < 1.30
+    panels += [(Vector((0, 0, sz0)), Vector((0, 0, 1)), chest, "sponsor"),
+               (Vector((0, 0, sz1)), Vector((0, 0, 1)), chest, "shirt"),
+               (Vector((sx1, 0, 0)), Vector((1, 0, 0)), chest, "shirt"),
+               (Vector((-sx1, 0, 0)), Vector((-1, 0, 0)), chest, "shirt")]
+    tailor(obj, cuts, bands, "shirt", panels)
     solidify(obj, 0.0045)
     fit_weights(obj, body, ("hips", "spine", "chest", "neck", "shoulder", "upper_arm", "thigh"), sided=True)
     return obj
@@ -1541,12 +1569,13 @@ def make_lods(obj, ratios, keep_source=False):
 
 # ---------------------------------------------------------------- props
 # Bat (standard men's size, Laws limits): 965 mm overall, blade 108 mm wide.
-BAT = dict(toe=0.0, blade_top=0.555, shoulder_top=0.615, handle_top=0.958, width=0.108,
-           face=-0.028, edge=0.040, spine=0.064, spine_at=0.20, handle_r=0.0172)
+BAT = dict(toe=0.0, blade_top=0.555, shoulder_top=0.625, handle_top=0.958, width=0.106,
+           face=-0.028, edge=0.038, spine=0.061, spine_at=0.22, handle_r=0.0165)
 
 
 def _bat_section(z):
-    """Blade cross-section at height z: closed loop of (x, y), face towards -Y."""
+    """Blade cross-section at height z: closed loop of (x, y, part), face towards -Y.
+    part: "face", "edge" or "back", for where the stickers go."""
     b = BAT
     w = b["width"] / 2
     edge = b["edge"] - 0.006 * smooth(z, 0.30, 0.55) - 0.004 * (1 - smooth(z, 0.0, 0.06))
@@ -1554,54 +1583,79 @@ def _bat_section(z):
     spine = max(spine, edge + 0.008)
     yf = b["face"]
     pts = []
-    for t in (-1.0, -0.6, -0.2, 0.2, 0.6, 1.0):            # face, slightly bowed
-        pts.append((t * w * 0.94, yf - 0.002 * (1 - t * t)))
-    pts += [(w, yf + 0.006), (w, yf + edge - 0.007), (w * 0.93, yf + edge)]          # right edge, rounded corners
-    for t in (0.62, 0.30, 0.0, -0.30, -0.62):                # the back: a ridge rising to the spine
+    for t in (-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0):   # face, slightly bowed
+        pts.append((t * w * 0.95, yf - 0.0022 * (1 - t * t), "face"))
+    # right edge: rounded corners, the edge itself a gentle curve
+    pts += [(w * 0.99, yf + 0.004, "edge"), (w, yf + edge * 0.5, "edge"), (w * 0.99, yf + edge - 0.004, "edge"), (w * 0.94, yf + edge, "edge")]
+    for t in (0.75, 0.5, 0.25, 0.0, -0.25, -0.5, -0.75):    # the back: a ridge rising to the spine
         k = 1 - abs(t)
-        pts.append((t * w, yf + edge + (spine - edge) * (k ** 0.85)))
-    pts += [(-w * 0.93, yf + edge), (-w, yf + edge - 0.007), (-w, yf + 0.006)]
+        pts.append((t * w * 0.94, yf + edge + (spine - edge) * (k ** 0.8), "back"))
+    pts += [(-w * 0.94, yf + edge, "edge"), (-w * 0.99, yf + edge - 0.004, "edge"), (-w, yf + edge * 0.5, "edge"), (-w * 0.99, yf + 0.004, "edge")]
     return pts
+
+
+def _bat_region(part, x, z):
+    """Palette region for a blade face: wood with a maker's stickers. Face: a logo band
+    under the shoulders and a small one near the toe; back: the big logo panel with gold
+    lines; edges: a strip each side."""
+    w = BAT["width"] / 2
+    if z < 0.014:
+        return R["dark"]                                       # rubber toe guard
+    if part == "face":
+        if 0.474 < z < 0.506 and abs(x) < w * 0.66:           # maker's name under the shoulders
+            return R["sticker"]
+        if (0.466 < z < 0.472 or 0.508 < z < 0.514) and abs(x) < w * 0.66:
+            return R["trim"]
+        if 0.075 < z < 0.10 and abs(x) < w * 0.3:             # and a small one above the toe
+            return R["sticker"]
+    elif part == "back":
+        if 0.22 < z < 0.42 and abs(x) < w * 0.42:             # the big logo panel up the spine
+            return R["sticker"]
+        if (0.21 < z < 0.22 or 0.42 < z < 0.43) and abs(x) < w * 0.42:
+            return R["trim"]
+    elif part == "edge" and 0.30 < z < 0.42:
+        return R["sticker"]
+    return R["wood"]
 
 
 def build_bat_mesh():
     p = Piece("bat")
     bm = p.bm
     b = BAT
-    zs = [0.0, 0.004, 0.012, 0.04, 0.10, 0.17, 0.24, 0.31, 0.38, 0.45, 0.51, b["blade_top"]]
-    rows = []
+    zs = [0.0, 0.004, 0.009, 0.014, 0.03, 0.075, 0.10, 0.17, 0.21, 0.22, 0.26, 0.30, 0.36, 0.42, 0.43, 0.466,
+          0.472, 0.474, 0.49, 0.506, 0.508, 0.514, b["blade_top"]]
+    rows, parts = [], None
     for z in zs:
         sec = _bat_section(z)
+        parts = [q[2] for q in sec]
         toe = 0.96 + 0.04 * smooth(z, 0.0, 0.012)           # toe corners slightly rounded
-        rows.append([bm.verts.new((X_BAT + x * toe, y * (0.93 + 0.07 * smooth(z, 0.0, 0.012)), z)) for x, y in sec])
-    # shoulders: the blade narrows in a curve into the handle
+        rows.append([bm.verts.new((X_BAT + x * toe, y * (0.93 + 0.07 * smooth(z, 0.0, 0.012)), z)) for x, y, _ in sec])
+    # shoulders: the blade narrows in a long curve into the handle
     top = _bat_section(b["blade_top"])
-    cy = b["face"] + 0.028
-    for z, k in ((0.575, 0.80), (0.592, 0.55), (0.604, 0.34), (b["shoulder_top"], 0.20)):
-        rows.append([bm.verts.new((X_BAT + x * k, cy + (y - cy) * (0.35 + 0.65 * k), z)) for x, y in top])
+    cy = b["face"] + 0.027
+    st = b["shoulder_top"]
+    for z, k in ((0.570, 0.86), (0.585, 0.68), (0.598, 0.50), (0.610, 0.34), (st, 0.22)):
+        rows.append([bm.verts.new((X_BAT + x * k, cy + (y - cy) * (0.35 + 0.65 * k), z)) for x, y, _ in top])
     n = len(rows[0])
-    nface = 6
     for i in range(len(rows) - 1):
         z = (rows[i][0].co.z + rows[i + 1][0].co.z) / 2
         for k in range(n):
             f = bm.faces.new((rows[i][k], rows[i][(k + 1) % n], rows[i + 1][(k + 1) % n], rows[i + 1][k]))
-            back = k >= 9 and k <= 13
-            if (k < nface - 1 and 0.40 < z < 0.53 and 0 < k < 4) or (back and 0.22 < z < 0.46):
-                f[p.reg] = R["sticker"]
-            elif (k in (6, 7) or k in (n - 2, n - 1)) and 0.30 < z < 0.42:
-                f[p.reg] = R["sticker"]                       # edge stickers
-            else:
-                f[p.reg] = R["wood"]
-    bm.faces.new(rows[0][::-1])[p.reg] = R["wood"]
+            x = (rows[i][k].co.x + rows[i][(k + 1) % n].co.x) / 2 - X_BAT
+            part = parts[k] if parts[k] == parts[(k + 1) % n] else "edge"
+            f[p.reg] = _bat_region(part, x, z) if z < b["blade_top"] else R["wood"]
+    bm.faces.new(rows[0][::-1])[p.reg] = R["dark"]
     bm.faces.new(rows[-1])[p.reg] = R["wood"]
     # handle: cane under a rubber grip, a little thicker towards the top
     hy = cy
-    p.tag(add_capsule(bm, (X_BAT, hy, b["shoulder_top"] - 0.03), (X_BAT, hy, 0.66), 0.0158, 0.0158, seg=10, caps=False), "wood")
-    pts = [(X_BAT, hy, z) for z in (0.655, 0.70, 0.80, 0.90, b["handle_top"] - 0.006)]
-    p.tag(add_tube(bm, pts, b["handle_r"], 12), "grip")
-    p.tag(add_ellipsoid(bm, (X_BAT, hy, b["handle_top"] - 0.006), (b["handle_r"], b["handle_r"], 0.008), seg=12, rings=4), "grip")
-    for z in (0.66, 0.952):                                    # grip ends
-        p.tag(add_tube(bm, [(X_BAT, hy, z - 0.004), (X_BAT, hy, z + 0.004)], b["handle_r"] + 0.0012, 12), "dark")
+    p.tag(add_capsule(bm, (X_BAT, hy, st - 0.03), (X_BAT, hy, 0.67), 0.0152, 0.0152, seg=12, caps=False), "wood")
+    pts = [(X_BAT, hy, z) for z in (0.665, 0.70, 0.80, 0.90, b["handle_top"] - 0.006)]
+    p.tag(add_tube(bm, pts, b["handle_r"], 14), "grip")
+    p.tag(add_ellipsoid(bm, (X_BAT, hy, b["handle_top"] - 0.006), (b["handle_r"], b["handle_r"], 0.008), seg=14, rings=4), "grip")
+    for z in (0.668, 0.952):                                   # grip ends
+        p.tag(add_tube(bm, [(X_BAT, hy, z - 0.004), (X_BAT, hy, z + 0.004)], b["handle_r"] + 0.0012, 14), "dark")
+    for z in (0.71, 0.75, 0.79, 0.83, 0.87, 0.91):              # the grip's ribs
+        p.tag(add_tube(bm, [(X_BAT, hy, z - 0.0018), (X_BAT, hy, z + 0.0018)], b["handle_r"] + 0.0007, 14), "dark")
     obj = p.to_object()
     obj.data.shade_smooth()
     return obj
@@ -1691,6 +1745,7 @@ class AnimRig:
             c.target, c.track_axis, c.influence = self.ctrl["look"], 'TRACK_Z', inf
         arm.animation_data_create()
         self._prevq = {}
+        self._gth = {}
         self.len_ua = {S: arm.data.bones["upper_arm_" + S].length for S in ("L", "R")}
         self.len_fa = {S: arm.data.bones["forearm_" + S].length for S in ("L", "R")}
 
@@ -1712,6 +1767,9 @@ class AnimRig:
 
     def key(self, f, P):
         pb, scene = self.pb, bpy.context.scene
+        if f <= getattr(self, "_gth_f", -1) or not (P.get("bat") or P.get("bat1")):
+            self._gth = {}                       # a new clip (or hands off the bat): the grip starts afresh
+        self._gth_f = f
         w = P["hips"] - J["pelvis"]
         pb["hips"].location = (w.x, w.z, -w.y)
         pb["hips"].rotation_quaternion = (Quaternion((0, 1, 0), rad(P["yaw"])) @ Quaternion((1, 0, 0), rad(P["pitch"]))
@@ -1729,7 +1787,10 @@ class AnimRig:
         bat = P.get("bat") or P.get("bat1")
         if bat:
             G, d, fa = (v.copy() for v in bat)
-            offs = (("L", 0.0), ("R", PR.HAND_GAP)) if P.get("bat") else ((P.get("bat_hand", "R"), 0.0),)
+            # one-handed in the right hand (resting, running), he keeps his bottom-hand
+            # grip, so a shot fading into it does not slide the hand up the handle
+            one = P.get("bat_hand", "R")
+            offs = (("L", 0.0), ("R", PR.HAND_GAP)) if P.get("bat") else ((one, PR.HAND_GAP if one == "R" else 0.0),)
             if P.get("bat_hand") == "none":      # bat placed on its own (tucked under an arm), hands free
                 offs = ()
             for _ in range(6):
@@ -1782,9 +1843,36 @@ class AnimRig:
                 X, Y, Zh, W = hand_at(S, th)
                 E, over, _ = elbow_at(S, W, psi)
                 return (W - E).angle(Y) + max(0.0, over) * 20 + abs(rad(psi)) * 0.35
-            best = min(((th, psi) for th in range(0, 360, 8) for psi in range(-45, 46, 15)), key=lambda q: cost(*q))
-            best = min(((th, psi) for th in range(best[0] - 8, best[0] + 9, 2) for psi in range(best[1] - 12, best[1] + 13, 4)),
-                       key=lambda q: cost(*q))
+            # A batter's grip does not turn on the handle: with both hands on the bat
+            # the fist stays at its stance angle to the face (a little give at the
+            # wrist), and from frame to frame it only drifts. Before, the best angle
+            # was searched afresh every frame and the hands spun round the handle,
+            # up to 180 degrees between frames.
+            prev = self._gth.get(S)               # (th, psi) last frame, in this clip
+            two = bool(P.get("bat"))
+            # the right hand alone on the bat keeps near its two-handed grip too
+            win = 24 if two else 60 if (S == "R" and P.get("bat_hand", "R") == "R") else None
+
+            def total(th, psi):
+                c = cost(th, psi)
+                if win:
+                    c += abs(((th - GRIP_TH[S] + 180) % 360) - 180) * 0.004
+                return c
+            if prev is None:
+                ths = range(GRIP_TH[S] - win, GRIP_TH[S] + win + 1, 4) if win else range(0, 360, 8)
+                best = min(((th, psi) for th in ths for psi in range(-45, 46, 15)), key=lambda q: total(*q))
+                best = min(((th, psi) for th in range(best[0] - 4, best[0] + 5, 1) for psi in range(best[1] - 12, best[1] + 13, 4)),
+                           key=lambda q: total(*q))
+            else:
+                # from frame to frame the fist turns at most 5 degrees and the elbow
+                # swivels at most 8 (before, the elbow flipped side to side)
+                lo, hi = (GRIP_TH[S] - win, GRIP_TH[S] + win) if win else (-10 ** 6, 10 ** 6)
+                ths = [th for th in range(prev[0] - 5, prev[0] + 6) if lo <= th <= hi] or [prev[0]]
+                psis = [q for q in range(prev[1] - 8, prev[1] + 9, 2) if -57 <= q <= 57] or [prev[1]]
+                best = min(((th, psi) for th in ths for psi in psis), key=lambda q: total(*q))
+            self._gth[S] = best
+            if os.environ.get("PRINT_TH"):
+                print("GRIP_TH", f, S, best[0] % 360, best[1])
             X, Y, Zh, W = hand_at(S, best[0])
             return self._frame(X, Y, Zh, W), elbow_at(S, W, best[1])[2]
 

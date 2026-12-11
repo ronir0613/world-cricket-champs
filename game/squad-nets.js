@@ -60,7 +60,8 @@ export function lookFor(key, team = "") {
 /* figure.js team kit -> rig palette colours */
 export function rigKit(kit, skin) {
   return { shirt: kit.shirt, trousers: kit.trousers, helmet: kit.helmet, cap: kit.helmet,
-    trim: kit.trim, badge: kit.trim, grip: kit.trim, skin, sleeve: skin };
+    trim: kit.trim, badge: kit.trim, grip: kit.trim, skin, sleeve: skin,
+    ...(kit.panel ? { panel: kit.panel } : {}), ...(kit.sponsor ? { sponsor: kit.sponsor } : {}) };
 }
 
 /* Which clip plays each of the nets' strokes, and the direction (radians from

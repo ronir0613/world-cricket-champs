@@ -19,13 +19,13 @@ const RIG = new URL("../assets/players/rig/", import.meta.url).href;
 const PROPS = new URL("../assets/props/", import.meta.url).href;
 const loader = new GLTFLoader();
 /* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
-const ASSET_V = "?v=10";
+const ASSET_V = "?v=12";
 
 export const KITS = {
   blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#14213d", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },
   green: { shirt: "#0f7a3d", trousers: "#0b3d22", helmet: "#0b3d22", cap: "#0b3d22", trim: "#f2c200", badge: "#f2c200", grip: "#111111" },
   whites: { shirt: "#f4f2ea", trousers: "#f4f2ea", helmet: "#1c2541", cap: "#1c2541", trim: "#1c2541", badge: "#d4af37", grip: "#2a4d9b" },
-  umpire: { shirt: "#f4f2ea", sleeve: "#f4f2ea", trousers: "#2b2f36", hat: "#f2efe6", trim: "#f4f2ea" }
+  umpire: { shirt: "#f4f2ea", sleeve: "#f4f2ea", trousers: "#2b2f36", hat: "#f2efe6", trim: "#f4f2ea", panel: "#f4f2ea", sponsor: "#f4f2ea" }
 };
 
 let shared = null;
@@ -57,7 +57,14 @@ function paletteTexture(manifest, kit) {
   const base = { skin: "#b98563", white: "#f1f1ec", steel: "#9aa3ad", shoe: "#efefea", sole: "#2b2b2b", wood: "#e2c48f",
     dark: "#1a1410", strap: "#c3c7cc", hair: "#17110c", sticker: "#c8102e", sleeve: kit.skin || "#b98563", hat: "#f2efe6",
     kglove: "#f1f1ec", kweb: "#2b2b2b", kpad: "#f1f1ec", ball: "#b3121f", seam: "#f3e9d2", stump: "#efe6cf", bail: "#efe6cf", logo: "#c8102e" };
-  const colors = { ...base, ...kit };
+  /* the shirt's second tone (shoulders, sleeves, flanks) sits between the shirt and
+     the trousers; the sponsor's band is white on a coloured shirt, the cap colour on whites */
+  const shirt = new THREE.Color(kit.shirt || "#1f5fbf");
+  const derived = {
+    panel: shirt.getHSL({}).l > 0.7 ? "#" + shirt.getHexString() : "#" + shirt.clone().lerp(new THREE.Color(kit.trousers || kit.shirt || "#1b2a55"), 0.5).getHexString(),
+    sponsor: shirt.getHSL({}).l > 0.7 ? (kit.helmet || "#1c2541") : "#f4f4f0"
+  };
+  const colors = { ...base, ...derived, ...kit };
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = size;
   const ctx = canvas.getContext("2d");
@@ -81,6 +88,14 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   const rig = await shared;
   const gltf = await loader.parseAsync(rig.charBuf.slice(0), RIG);
   const root = gltf.scene;
+  /* Players only ever turn about the vertical. The game writes root.rotation.y
+     everywhere, so the Euler order must be yaw-first: in three's default XYZ
+     order, putting a quaternion back (a replay, a review, a skipped replay)
+     turns a yaw past 90 degrees into x = 180, z = 180, and every later
+     "rotation.y = ..." then faced the player the opposite way for good (the
+     bowler and non-striker facing the camera, the batter facing the keeper).
+     game/practice-match.js keepUpright() checks this every frame. */
+  root.rotation.order = "YXZ";
   const pieces = rig.manifest.outfits[role];
   const byName = {};
   root.traverse((o) => { if (o.isSkinnedMesh) byName[o.name] = o; });
@@ -221,11 +236,39 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
       b.quaternion.premultiply(_gi);
     }
   }
+  /* The bat in the hands through a blend. Each clip keeps the hands on the
+     handle, but a cross-fade blends the bat (a bone of its own) and the arm
+     joints separately, so they part company: fading from a high finish to the
+     bat resting by his side the bat floated up to 40 cm off the hand. While two
+     clips blend, the bat is put back on the hand that holds it in both, with
+     the grip it has in the stance (every clip keeps to that grip), and the
+     correction fades with the blend so neither end pops. */
+  let gripRel = null;                              /* hand -> bat, per hand, from the stance */
+  const _bm = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bs = new THREE.Vector3();
+  function holdOf(a) { const i = rig.manifest.clips[a.getClip().name]; return i && i.hold; }
+  function keepBatInHand() {
+    if (!bones.bat || !rig.clips.stance) return;
+    const live = mixer._actions.filter((a) => mixer._isActiveAction(a) && a.getEffectiveWeight() > 1e-3);
+    if (live.length !== 2) return;
+    const h0 = holdOf(live[0]), h1 = holdOf(live[1]);
+    const has = (h, S) => h === "both" || h === S;
+    const S = has(h0, "R") && has(h1, "R") ? "R" : has(h0, "L") && has(h1, "L") ? "L" : null;
+    if (!S || !gripRel) return;
+    const w0 = live[0].getEffectiveWeight(), w1 = live[1].getEffectiveWeight();
+    const k = Math.min(1, 14 * (w0 / (w0 + w1)) * (w1 / (w0 + w1)));
+    if (k < 1e-3) return;
+    root.updateMatrixWorld(true);
+    _bm.copy(bones.bat.parent.matrixWorld).invert().multiply(bones["hand_" + S].matrixWorld).multiply(gripRel[S]);
+    _bm.decompose(_bp, _bq, _bs);
+    bones.bat.position.lerp(_bp, k);
+    bones.bat.quaternion.slerp(_bq, k);
+  }
   const step = mixer.update.bind(mixer);
   mixer.update = (dt) => {
     /* the clips may not key every bone every frame: undo last frame's gaze first */
     for (const [i, g] of GAZE.entries()) if (gaze.saved[i]) g.bone.quaternion.copy(gaze.saved[i]);
     step(dt);
+    if (bat) keepBatInHand();
     if (headBone && look.face) headBone.scale.set(headRest.x * look.face.w, headRest.y * look.face.h, headRest.z * look.face.d);
     poseJaw(dt);
     GAZE.forEach((g, i) => { (gaze.saved[i] ||= new THREE.Quaternion()).copy(g.bone.quaternion); });
@@ -253,6 +296,15 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     action.play();
     current = action;
     return action;
+  }
+  /* the stance grip, measured once: each hand's place on the bat */
+  if (bat && rig.clips.stance) {
+    const a = mixer.clipAction(rig.clips.stance);
+    a.reset().play(); step(0); root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4();
+    gripRel = {};
+    for (const S of ["L", "R"]) gripRel[S] = inv.copy(bones["hand_" + S].matrixWorld).invert().multiply(bones.bat.matrixWorld).clone();
+    a.stop();
   }
   return {
     role, root, bones, mixer, play, bat, ball, lods,

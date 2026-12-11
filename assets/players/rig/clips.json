@@ -82,8 +82,8 @@
       "stump",
       "bail",
       "logo",
-      "spare1",
-      "spare2",
+      "panel",
+      "sponsor",
       "spare3",
       "spare4",
       "spare5"
@@ -104,6 +104,7 @@
       "duration": 2.0,
       "loop": true,
       "outfit": "batter",
+      "hold": "both",
       "events": {},
       "notes": ""
     },
@@ -114,6 +115,7 @@
       "duration": 1.633,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.9
       },
@@ -126,6 +128,7 @@
       "duration": 1.633,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.9
       },
@@ -138,6 +141,7 @@
       "duration": 1.867,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.633
       },
@@ -150,6 +154,7 @@
       "duration": 1.8,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.633
       },
@@ -162,6 +167,7 @@
       "duration": 1.6,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.833
       },
@@ -174,6 +180,7 @@
       "duration": 1.533,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.767
       },
@@ -186,6 +193,7 @@
       "duration": 2.0,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {},
       "notes": ""
     },
@@ -196,6 +204,7 @@
       "duration": 1.633,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.9
       },
@@ -208,6 +217,7 @@
       "duration": 1.633,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.9
       },
@@ -220,6 +230,7 @@
       "duration": 1.633,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.9
       },
@@ -232,6 +243,7 @@
       "duration": 1.633,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.9
       },
@@ -244,6 +256,7 @@
       "duration": 1.6,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.633
       },
@@ -256,6 +269,7 @@
       "duration": 1.667,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.633
       },
@@ -268,6 +282,7 @@
       "duration": 1.533,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.767
       },
@@ -280,6 +295,7 @@
       "duration": 1.533,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.767
       },
@@ -292,6 +308,7 @@
       "duration": 1.6,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.833
       },
@@ -304,6 +321,7 @@
       "duration": 1.667,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.733
       },
@@ -316,6 +334,7 @@
       "duration": 1.667,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.733
       },
@@ -328,6 +347,7 @@
       "duration": 1.667,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {
         "contact": 0.733
       },
@@ -340,6 +360,7 @@
       "duration": 2.0,
       "loop": true,
       "outfit": "batter",
+      "hold": "R",
       "events": {},
       "notes": "rest between balls"
     },
@@ -350,6 +371,7 @@
       "duration": 0.667,
       "loop": true,
       "outfit": "batter",
+      "hold": "R",
       "events": {},
       "notes": "in place; move the root at about 3.2 m/s"
     },
@@ -360,6 +382,7 @@
       "duration": 0.867,
       "loop": false,
       "outfit": "batter",
+      "hold": "R",
       "events": {
         "grounded": 0.5
       },
@@ -372,6 +395,7 @@
       "duration": 2.333,
       "loop": false,
       "outfit": "batter",
+      "hold": "L",
       "events": {},
       "notes": "photo pose: bat high in the top hand at 16-64 (acknowledging a fifty or hundred)"
     },
@@ -382,6 +406,7 @@
       "duration": 1.2,
       "loop": true,
       "outfit": "batter",
+      "hold": "none",
       "events": {},
       "notes": "in place, facing -Y; move the root at about 1.0 m/s"
     },
@@ -392,6 +417,7 @@
       "duration": 1.067,
       "loop": true,
       "outfit": "batter",
+      "hold": "L",
       "events": {},
       "notes": "in place, facing -Y; move the root at about 1.2 m/s"
     },
@@ -402,6 +428,7 @@
       "duration": 1.333,
       "loop": false,
       "outfit": "batter",
+      "hold": "both",
       "events": {},
       "notes": "from the stance, under a bouncer; low 7-20, back in his stance at 40"
     },
@@ -412,8 +439,53 @@
       "duration": 1.867,
       "loop": false,
       "outfit": "batter",
+      "hold": "R",
       "events": {},
       "notes": "after being bowled: looks back at the stumps 14-28, head down from 40"
+    },
+    "crouch_dejected": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 80,
+      "duration": 2.667,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "R",
+      "events": {},
+      "notes": "in place facing -Y: on his haunches 20-52, leaning on the bat; standing, bat in the right hand at 80"
+    },
+    "walk_off_shake": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 40,
+      "duration": 1.333,
+      "loop": true,
+      "outfit": "batter",
+      "hold": "R",
+      "events": {},
+      "notes": "in place, facing -Y; move the root at about 0.85 m/s"
+    },
+    "walkout_shoulder": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 32,
+      "duration": 1.067,
+      "loop": true,
+      "outfit": "batter",
+      "hold": "R",
+      "events": {},
+      "notes": "in place, facing -Y; move the root at about 1.25 m/s"
+    },
+    "walkout_helmet": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 64,
+      "duration": 2.133,
+      "loop": true,
+      "outfit": "batter",
+      "hold": "L",
+      "events": {},
+      "notes": "in place, facing -Y; move the root at about 1.2 m/s; hand at the helmet 22-40"
     },
     "bowl_fast": {
       "group": "bowling",
@@ -478,6 +550,36 @@
       "outfit": "bowler",
       "events": {},
       "notes": "facing the batter (+Y, like the appeal); hands on head 11-36"
+    },
+    "celebrate_aeroplane": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 40,
+      "duration": 1.333,
+      "loop": true,
+      "outfit": "bowler",
+      "events": {},
+      "notes": "loop, in place facing -Y; move the root forward at about 3 m/s"
+    },
+    "celebrate_point_sky": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 72,
+      "duration": 2.4,
+      "loop": false,
+      "outfit": "bowler",
+      "events": {},
+      "notes": "photo pose: pointing at the sky 14-34, hand on the badge 46-62"
+    },
+    "celebrate_roar": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 66,
+      "duration": 2.2,
+      "loop": false,
+      "outfit": "bowler",
+      "events": {},
+      "notes": "photo pose: the roar 12-30, fists shaken 35-47"
     },
     "field_idle": {
       "group": "fielding",

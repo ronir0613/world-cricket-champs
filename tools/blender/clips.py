@@ -1120,4 +1120,142 @@ FIELD_CELEBRATE = Clip("field_celebrate", "fielding", 64, Table(PHOTO, [
     FIELD_FLAGS, outfit="fielder", notes="wicket: jump 4-14, fist pump 27-32, claps from 36")
 
 OTHERS += [PORTRAIT, FIELD_CELEBRATE] + DUGOUT
+
+# ================================================================ more moments
+# Wicket celebrations for the bowler (all in place, facing -Y, like bowler_celebrate),
+# sad moments for the dismissed batter, and other ways of walking out to bat.
+
+# celebrate_aeroplane: away on a run with both arms out like wings, banking one way
+# then the other. Move the root forward at about 3 m/s while it plays.
+def aeroplane_post(k, e):
+    gait_post(k, e, 20, "run", arms=False)
+    bank = math.sin(2 * math.pi * k / 40.0)
+    e["handL"] = (0.78, -0.02, 0.42 + 0.20 * bank)
+    e["handR"] = (-0.78, -0.02, 0.42 - 0.20 * bank)
+    p, yw, r = e["chest"]
+    e["chest"] = (p, yw + 6 * bank, r)
+    x, y, z = e["look"]
+    e["look"] = (x - 2.0 * bank, y, z)
+
+
+AERO = dict(RUN_BASE, pitch=6, spine=(0, 0, 0), chest=(-4, 0, 0), poleL=(0.4, 0.3, 0.6), poleR=(-0.4, 0.3, 0.6),
+            look=(0, -10, 2.4))
+AEROPLANE = Clip("celebrate_aeroplane", "bowling", 40, Table(AERO, [(40, dict(AERO))]), dict(mode="free", feet="body"),
+                 post=aeroplane_post, loop=True, outfit="bowler",
+                 notes="loop, in place facing -Y; move the root forward at about 3 m/s")
+
+# celebrate_point_sky: both hands straight up pointing at the sky, eyes up, then a
+# hand slapped on the badge over the heart
+SKY = dict(handL=(0.12, 0.12, 1.06), handR=(-0.12, 0.12, 1.06), pitch=-6, spine=(-8, 0, 0), chest=(-10, 0, 0),
+           poleL=(0.7, -0.2, 0.3), poleR=(-0.7, -0.2, 0.3), look=(0, -4, 9.0))
+BADGE = dict(handR=(0.06, 0.20, 0.47), handL=(0.24, 0.10, 0.02), pitch=2, spine=(0, 0, 0), chest=(-4, -6, 0),
+             poleR=(-0.8, -0.3, -0.4), poleL=(0.45, -0.5, 0.0), look=(0.6, -10, 2.0))
+POINT_SKY = Clip("celebrate_point_sky", "bowling", 72, Table(PHOTO, [
+    (6, dict(hips=(0.02, 0, 0.88), pitch=6, handL=(0.20, 0.18, 0.30), handR=(-0.20, 0.18, 0.30))),
+    (14, dict(SKY, hips=(0.0, 0, 0.93), _hold=True)),
+    (34, dict(SKY, hips=(0.0, 0, 0.93), look=(0.4, -4, 9.5))),
+    (42, dict(BADGE, hips=(0.01, 0, 0.91))),
+    (46, dict(BADGE, handR=(0.05, 0.22, 0.47), _hold=True)),
+    (62, dict(BADGE, handR=(0.05, 0.22, 0.47))),
+    (72, dict(PHOTO, look=(0.3, -10, 1.8))),
+]), FIELD_FLAGS, outfit="bowler", notes="photo pose: pointing at the sky 14-34, hand on the badge 46-62")
+
+# celebrate_roar: knees bent, fists clenched down by the hips, chest out and a roar,
+# then two fists shaken
+ROAR = dict(hips=(0.02, 0.02, 0.78), pitch=16, spine=(4, 0, 0), chest=(-12, 0, 0),
+            handL=(0.40, 0.16, 0.10), handR=(-0.40, 0.16, 0.10), poleL=(0.9, -0.2, -0.4), poleR=(-0.9, -0.2, -0.4),
+            footL=((0.24, 0.04, 0.0), 16, 0), footR=((-0.24, -0.04, 0.0), -16, 0), look=(0, -10, 2.2))
+ROAR_SHAKE = dict(ROAR, handL=(0.34, 0.22, 0.30), handR=(-0.34, 0.22, 0.30))
+ROAR_C = Clip("celebrate_roar", "bowling", 66, Table(PHOTO, [
+    (6, dict(ROAR, hips=(0.02, 0.02, 0.84), handL=(0.30, 0.16, 0.14), handR=(-0.30, 0.16, 0.14))),
+    (12, dict(ROAR, _hold=True)),
+    (30, dict(ROAR, chest=(-14, 0, 0))),
+    (35, dict(ROAR_SHAKE)),
+    (39, dict(ROAR)),
+    (43, dict(ROAR_SHAKE)),
+    (47, dict(ROAR)),
+    (56, dict(PHOTO, hips=(0.02, 0, 0.90), handL=(0.24, 0.10, 0.04), handR=(-0.24, 0.10, 0.04))),
+    (66, dict(PHOTO)),
+]), FIELD_FLAGS, outfit="bowler", notes="photo pose: the roar 12-30, fists shaken 35-47")
+
+BOWLING += [AEROPLANE, POINT_SKY, ROAR_C]
+
+# crouch_dejected: out. He sinks onto his haunches leaning on the bat like a stick,
+# head bowed, stays there, then pushes himself up. Bat in the right hand.
+CROUCH = dict(FREE_STAND, hips=(0.0, 0.10, 0.52), pitch=34, spine=(22, 0, 0), chest=(16, 0, 0),
+              footL=((0.20, 0.02, 0.0), 14, 18), footR=((-0.20, -0.04, 0.0), -14, 18),
+              bat=((-0.04, 0.44, 0.30), (0.02, 0.28, -0.96), (1, 0, 0)), handL=(0.24, 0.32, -0.06),
+              poleL=(0.6, -0.6, 0.0), poleR=(-0.5, -0.6, 0.2), look=(0.0, -0.9, -0.1))
+CROUCH_DEJECTED = Clip("crouch_dejected", "batting", 80, Table(dict(FREE_STAND, bat=BAT_IN_R, look=(0, -10, 1.4)), [
+    (8, dict(hips=(0.0, 0.03, 0.84), pitch=10, spine=(8, 0, 0), look=(0, -3, 0.4))),
+    (20, dict(CROUCH, _hold=True)),
+    (52, dict(CROUCH, look=(0.15, -0.9, -0.05))),
+    (64, dict(FREE_STAND, hips=(0.0, 0.04, 0.80), pitch=14, spine=(10, 0, 0), chest=(8, 0, 0), bat=BAT_IN_R,
+              handL=(0.20, 0.12, 0.08), look=(0, -4, 0.6))),
+    (80, dict(FREE_STAND, pitch=6, spine=(6, 0, 0), bat=BAT_IN_R, look=(0, -6, 1.0))),
+]), dict(mode="bat1", bat_space="body", bat_hand="R", feet="body"), outfit="batter",
+    notes="in place facing -Y: on his haunches 20-52, leaning on the bat; standing, bat in the right hand at 80")
+
+# walk_off_shake: a slower trudge, the bat trailing from the right hand, the head shaking
+WOS_BASE = dict(FREE_STAND, pitch=8, spine=(10, 0, 0), chest=(10, 0, 0), bat=BAT_IN_R,
+                poleL=(0.45, -0.4, 0.0), poleR=(-0.45, -0.4, 0.0), look=(0.0, -2.0, 0.0))
+
+
+def walk_off_shake_post(k, e):
+    gait_post(k, e, 40, "walk", arms=False)
+    sw = math.sin(2 * math.pi * k / 40.0)
+    hx, hy, hz = e["handL"]
+    e["handL"] = (hx, hy + 0.12 * sw, hz + 0.02 * abs(sw))
+    x, y, z = e["look"]
+    e["look"] = (x + 0.45 * math.sin(2 * math.pi * k / 20.0), y, z)
+
+
+WALK_OFF_SHAKE = Clip("walk_off_shake", "batting", 40, Table(WOS_BASE, [(40, dict(WOS_BASE))]),
+                      dict(mode="bat1", bat_space="body", bat_hand="R", feet="body"), post=walk_off_shake_post, loop=True,
+                      outfit="batter", notes="in place, facing -Y; move the root at about 0.85 m/s")
+
+# walkout_shoulder: out to bat with the bat over his right shoulder, blade behind,
+# the left arm swinging, chin up
+BAT_SHOULDER_R = ((-0.20, 0.16, 0.42), (-0.05, -0.55, 0.83), (1, 0, 0))
+WOSH_BASE = dict(FREE_STAND, pitch=2, spine=(0, 0, 0), chest=(-2, 0, 0), bat=BAT_SHOULDER_R,
+                 poleR=(-0.7, -0.2, -0.5), poleL=(0.45, -0.4, 0.0), look=(0.0, -10, 1.8))
+
+
+def walkout_shoulder_post(k, e):
+    gait_post(k, e, 32, "walk", arms=False)
+    sw = math.sin(2 * math.pi * k / 32.0)
+    hx, hy, hz = e["handL"]
+    e["handL"] = (hx, hy + 0.14 * sw, hz + 0.03 * abs(sw))
+
+
+WALKOUT_SHOULDER = Clip("walkout_shoulder", "batting", 32, Table(WOSH_BASE, [(32, dict(WOSH_BASE))]),
+                        dict(mode="bat1", bat_space="body", bat_hand="R", feet="body"), post=walkout_shoulder_post, loop=True,
+                        outfit="batter", notes="in place, facing -Y; move the root at about 1.25 m/s")
+
+# walkout_helmet: out to bat, bat down in the top hand, the right hand up at the helmet
+# straightening the grille, then down again
+WOH_UP = dict(handR=(-0.06, 0.20, 0.76), poleR=(-0.8, -0.1, -0.2))
+
+
+def walkout_helmet_post(k, e):
+    gait_post(k, e, 32, "walk", arms=False)
+    if 18 <= k <= 46:
+        return
+    ph = k / 32.0
+    sw = math.sin(2 * math.pi * ph)
+    hx, hy, hz = e["handR"]
+    e["handR"] = (hx, hy + 0.10 * sw, hz + 0.02 * abs(sw))
+
+
+WALKOUT_HELMET = Clip("walkout_helmet", "batting", 64, Table(WALK_IN_BASE, [
+    (12, dict(WALK_IN_BASE)),
+    (22, dict(WALK_IN_BASE, **WOH_UP, look=(0.0, -10, 2.4))),
+    (30, dict(WALK_IN_BASE, handR=(-0.07, 0.21, 0.78), poleR=(-0.8, -0.1, -0.2), look=(0.3, -10, 2.2))),
+    (40, dict(WALK_IN_BASE, **WOH_UP, look=(-0.3, -10, 1.9))),
+    (52, dict(WALK_IN_BASE)),
+    (64, dict(WALK_IN_BASE)),
+]), dict(mode="bat1", bat_space="body", bat_hand="L", feet="body"), post=walkout_helmet_post, loop=True, outfit="batter",
+    notes="in place, facing -Y; move the root at about 1.2 m/s; hand at the helmet 22-40")
+
+BATTING += [CROUCH_DEJECTED, WALK_OFF_SHAKE, WALKOUT_SHOULDER, WALKOUT_HELMET]
 CLIPS = BATTING + BOWLING + OTHERS

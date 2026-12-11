@@ -928,8 +928,9 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     if (Math.abs(camera.fov - cam.fov) > 0.01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
     /* Keep the ball readable on screen: never smaller than ~0.7% of the height. */
     const d = camera.position.distanceTo(ball.ball.position);
-    const minSize = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.007;
-    ball.ball.scale.setScalar(Math.max(1, minSize / 0.104));
+    /* only far off (a broadcast view of the outfield) is it kept from shrinking to nothing */
+    const minSize = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.0055;
+    ball.ball.scale.setScalar(Math.max(1, minSize / (PITCH.ballRadius * 2)));
   }
 
   function frame(real) {

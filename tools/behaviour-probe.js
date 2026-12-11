@@ -15,6 +15,10 @@
      ground     feet on the grass (no sinking, no floating)
      overlap    two people never stand inside each other
      running    the batters face the way they run
+     upright    no root carries pitch or roll in its Euler angles
+     body       the bowler's body faces the striker on his mark and run-up, the
+                non-striker's faces down the pitch, the striker's stance is
+                side-on to the off side
 
    const probe = await import("/tools/behaviour-probe.js");
    const report = await probe.run(session, { balls: 6 });
@@ -38,6 +42,15 @@ function forward(bone) {
   return Math.hypot(x, z) / len < 0.3 ? null : yawOf(x, z);
 }
 function gaze(p) { return forward(p.bones.head); }
+/* which way the body faces: square to the shoulder line, flat on the ground.
+   Positions only (no bone axes, which the head tracking and the clips' own
+   bone rolls make unreliable), corrected for a mirrored left-hander. */
+function body(p) {
+  const V = p.bones.hips.position.constructor;
+  const L = p.bones.upper_arm_L.getWorldPosition(new V()), R = p.bones.upper_arm_R.getWorldPosition(new V());
+  const s = Math.sign(p.root.scale.x) || 1;
+  return Math.atan2(-(L.z - R.z) * s, (L.x - R.x) * s);
+}
 /* the chest bone's own forward, which follows the shoulders round */
 function chest(p) { return forward(p.bones.chest || p.bones.spine); }
 function headPos(p) { const V = p.bones.head.position.constructor; return p.bones.head.getWorldPosition(new V()); }
@@ -50,7 +63,7 @@ function clipInfo(p) {
   const a = p.action;
   if (!a) return { clip: null };
   const c = a.getClip();
-  return { clip: c.name, t: a.time, dur: c.duration, once: a.loop === 2200, done: a.loop === 2200 && a.time >= c.duration - 1e-3 };
+  return { clip: c.name, t: a.time, dur: c.duration, w: a.getEffectiveWeight(), once: a.loop === 2200, done: a.loop === 2200 && a.time >= c.duration - 1e-3 };
 }
 
 function people(dbg) {
@@ -75,7 +88,8 @@ function sample(dbg) {
          like the delivery stride, moves the root without the body jumping) */
       const V = p.bones.hips.position.constructor;
       const hip = p.bones.hips.getWorldPosition(new V());
-      return { who, role, x: hip.x, z: hip.z, rx: p.root.position.x, rz: p.root.position.z, hx: h.x, hz: h.z, gaze: gaze(p), chest: chest(p), feet: footY(p), ...clipInfo(p) };
+      return { who, role, x: hip.x, z: hip.z, rx: p.root.position.x, rz: p.root.position.z, hx: h.x, hz: h.z, gaze: gaze(p), chest: chest(p), body: body(p),
+        tilt: Math.max(Math.abs(p.root.rotation.x), Math.abs(p.root.rotation.z)), feet: footY(p), ...clipInfo(p) };
     })
   };
 }
@@ -101,6 +115,22 @@ function check(frames) {
         if (want) {
           const off = angleTo(q.gaze, { x: q.hx, z: q.hz }, want);
           if (off > tol) add("facing", q.who, f.t, f.phase, `face ${off.toFixed(0)}° off (${q.clip})`);
+        }
+      }
+      /* a root with pitch or roll in its Euler angles: every "rotation.y = ..."
+         after it turns him the wrong way (replays used to leave x = z = 180) */
+      if (q.tilt > 1e-3) add("upright", q.who, f.t, f.phase, `root Euler tilted ${(q.tilt * DEG).toFixed(0)}° (${q.clip})`);
+      /* the body, not the head: the bowler runs in and waits at his mark facing
+         the striker (never the camera); the non-striker faces down the pitch */
+      /* (not mid-blend into the clip, and not a new batter still walking in) */
+      if (q.body != null && (f.phase === "setup" || f.phase === "runup") && !(q.w < 0.99) && q.clip !== "walk_in") {
+        let want = null, tol = 60;
+        if (q.role === "bowler" && (f.phase === "setup" || /^(field_idle|bowler_run)$/.test(q.clip || ""))) want = striker;
+        if (q.role === "nonStriker") { want = { x: q.x, z: -100 }; tol = 50; }
+        if (q.role === "striker" && /^stance$/.test(q.clip || "")) { want = { x: q.x - 100 * f.hand, z: q.z }; tol = 35; }
+        if (want) {
+          const off = angleTo(q.body, { x: q.x, z: q.z }, want);
+          if (off > tol) add("body", q.who, f.t, f.phase, `body turned ${off.toFixed(0)}° from where he should face (${q.clip})`);
         }
       }
       /* the bowler between balls and on his run-up: only his own clips (the
