@@ -5,7 +5,8 @@
    replays.
 
    const tape = createReplay({ seconds: 9, fps: 30 });
-   tape.track(object3d, { bones: true })   record it (and its bones)
+   tape.track(object3d, { bones: true })   record it (and its bones); a person, kept upright
+   uprightYaw(object3d)                    yaw-only, yaw-first Euler (see below)
    tape.record(t)                          each frame while play is live
    tape.mark(name, t)                      remember a moment (release, impact ...)
    tape.has(t)                             is t still on the tape?
@@ -14,6 +15,18 @@
    tape.end()                              back to the present
    tape.clear()                            forget everything (a new ball)
    ========================================================================== */
+/* Keep an object's Euler angles yaw-only and yaw-first (order YXZ), so code
+   that writes rotation.y alone turns it the way it means to. Any roll or
+   pitch folded in (from a quaternion read back in XYZ order) is dropped: a
+   player's root never leans. Returns true if it had to fix something. */
+export function uprightYaw(obj) {
+  const r = obj.rotation;
+  if (r.order === "YXZ" && Math.abs(r.x) < 1e-4 && Math.abs(r.z) < 1e-4) return false;
+  r.setFromQuaternion(obj.quaternion, "YXZ");
+  r.set(0, r.y, 0, "YXZ");
+  return true;
+}
+
 export function createReplay({ seconds = 9, fps = 30 } = {}) {
   const tracked = [];          /* { obj, nodes: [Object3D] } */
   let nodes = [];              /* flat list of every recorded node */
@@ -52,14 +65,22 @@ export function createReplay({ seconds = 9, fps = 30 } = {}) {
       n.quaternion.set(A[o + 3] + (bx - A[o + 3]) * k, A[o + 4] + (by - A[o + 4]) * k, A[o + 5] + (bz - A[o + 5]) * k, A[o + 6] + (bw - A[o + 6]) * k).normalize();
       n.visible = !!(k < 0.5 ? a.vis[i] : b.vis[i]);
     }
+    /* a tracked root only turns about the vertical: read its quaternion back
+       as yaw-first Euler angles. In the default XYZ order a yaw past 90
+       degrees came back as x = 180, z = 180, and every later
+       "rotation.y = ..." faced the player the wrong way round for good. */
+    for (const e of tracked) if (e.upright) uprightYaw(e.obj);
   }
 
   return {
-    track(obj, { bones = false } = {}) {
+    /* upright: a person (turns about the vertical only); the ball, stumps
+       and bails tumble freely and keep their full rotation. Defaults to on
+       for anything tracked with its bones. */
+    track(obj, { bones = false, upright = bones } = {}) {
       if (!obj || tracked.some((e) => e.obj === obj)) return;
       const list = [obj];
       if (bones) obj.traverse((o) => { if (o !== obj && o.isBone) list.push(o); });
-      tracked.push({ obj, nodes: list });
+      tracked.push({ obj, nodes: list, upright });
       rebuild();
     },
     record(t) {

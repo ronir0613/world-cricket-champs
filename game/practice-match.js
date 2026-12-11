@@ -30,16 +30,17 @@ import { createMatch, dismissalText } from "./match-rules.js";
 import { createCommentary } from "./commentary.js";
 import { SQUADS, shortName, batHand, bowlArm } from "./squads.js";
 import { createDirector } from "./match-director.js";
-import { matchClock, periodOf, formatClock } from "./match-clock.js";
+import { matchClock, periodOf, formatClock, testClock } from "./match-clock.js";
+import { resolveTeam, whitesKit } from "./teams.js";
 import { createCutscenes } from "./cutscenes.js";
-import { simulateTo, nextEvent as simNextEvent, chooseBowler as simChooseBowler } from "./match-sim.js";
+import { simulateTo, nextEvent as simNextEvent, chooseBowler as simChooseBowler, captainCalls, shouldDeclare, shouldEnforceFollowOn, stopper } from "./match-sim.js";
 import { createEvents } from "./match-events.js";
 import { isHeroBall, heroOverPlan } from "./story/hero-plan.js";
 import { createInput } from "./match-input.js";
 import { renderHints, runKey, scorecardHtml } from "./match-hud.js";
 import { lbwTracking, edgeCheck, onField, reviewResult, reviewPace, runOutMargin, runOutTruth, createReviews, cpuWantsReview,
   REVIEWS_PER_INNINGS, REFER_MARGIN } from "./umpiring.js";
-import { createReplay } from "./replay.js";
+import { createReplay, uprightYaw } from "./replay.js";
 import { createPrematch, wearArmband } from "./prematch.js";
 
 const USER = 0, CPU = 1;
@@ -63,6 +64,8 @@ const SCREEN_DECISION = (out, sub) => ({ lines: [["DECISION", 56, "#ffffff", 0.2
 const OVERTHROW_CHANCE = 0.07;
 /* seconds the bowler holds his appeal (the clip is 1.67 s) before walking back */
 const APPEAL_HOLD = 2.6;
+const DUCK_HIGH = 1.3;            /* a ball passing the stumps above this, unplayed, is ducked */
+const REACT_HOLD = 2.2;           /* the bowler's hands-on-head after beating the edge */
 /* where the officials stand: the bowler's-end umpire a couple of strides behind
    the stumps, a little to the side away from the bowler; square leg level with
    the striker's popping crease */
@@ -82,7 +85,35 @@ export function currentPracticeMatch() { return active; }
    Starting the match again with options.resume replays the log through the
    rules engine and picks up at the next ball. A finished match clears it. */
 export const SAVE_KEY = "world-cricket-champs-match-in-progress";
-const SAVE_OPTIONS = ["mode", "level", "difficulty", "teamCode", "oppCode", "overs", "wickets", "format", "startHour", "knockout", "label", "noRestart", "pitch", "cwc", "venue"];
+const SAVE_OPTIONS = ["mode", "level", "difficulty", "teamCode", "oppCode", "overs", "wickets", "format", "startHour", "knockout", "label", "noRestart", "pitch", "cwc", "venue",
+  "days", "oversPerDay", "comp", "backLabel", "weather"];
+/* what autoplay can run to (the pause menu): [until, label] */
+const AUTOPLAY = [["over", "Rest of this over"], ["overs:5", "Next 5 overs"], ["overs:10", "Next 10 overs"], ["innings", "End of the innings"], ["match", "End of the match"]];
+const AUTOPLAY_TEST = [["session", "To the next session break"], ["day", "To stumps"]];
+const AUTOPLAY_LABEL = Object.fromEntries([...AUTOPLAY, ...AUTOPLAY_TEST]);
+/* the settings the pause menu can change during a match: [key, label, hint] */
+const LIVE_PREFS = [
+  ["skipWalkouts", "Skip walk-outs", "The teams and new batters walking out"],
+  ["skipCelebrations", "Skip celebrations", "Wickets, fifties and hundreds, the dugout"],
+  ["skipOverCards", "Skip end-of-over summaries", ""],
+  ["skipReplays", "Skip replays", "The ball again while the commentators talk"],
+  ["skipReviews", "Skip reviews", "Straight to the third umpire's decision"],
+  ["autoBowler", "Pick my bowlers for me", "The captain's choice at the start of each over"],
+  ["timingBar", "Timing bar", "Early, perfect or late after each shot"],
+  ["hints", "Button hints", ""],
+  ["ballTrail", "Ball trail", ""],
+  ["camFollow", "Follow the ball after the shot", ""],
+  ["camFixed", "Fixed batting camera", "The camera stays back instead of riding the run-up"]
+];
+const PREF_DEFAULTS = { skipIntro: false, skipWalkouts: false, skipCelebrations: false, skipOverCards: false, skipReplays: false, skipReviews: false,
+  autoBowler: false, autoplaySpeed: "watch", timingBar: true, hints: true, ballTrail: true, camFollow: true, camFixed: false, commentary: true, commentaryVolume: 0.9 };
+function readPrefs() { return { ...PREF_DEFAULTS, ...readSettings() }; }
+function writePrefs(patch) {
+  try {
+    const all = { ...JSON.parse(localStorage.getItem("wcc-settings") || "{}"), ...patch };
+    localStorage.setItem("wcc-settings", JSON.stringify(all));
+  } catch (_) { /* not remembered */ }
+}
 export function savedMatch() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
@@ -102,12 +133,20 @@ function createSession(options) {
   const quick = mode === "quick";
   /* Easy / Medium / Hard: Easy shows where each ball will pitch while the bowler runs in */
   const DIFFICULTY = ["Easy", "Medium", "Hard"].includes(options.difficulty) ? options.difficulty : level === "Club" ? "Easy" : level === "International" ? "Hard" : "Medium";
-  const OVERS = options.overs || (quick ? 5 : 2);
+  const TEST = options.format === "Test";
+  const DAYS = TEST ? Math.max(1, options.days || 5) : 0;
+  const OVERS = TEST ? Math.max(1, options.oversPerDay || 90) : options.overs || (quick ? 5 : 2);
   const WICKETS = options.wickets || (quick ? 10 : 3);
   const FORMAT = options.format || (OVERS > 20 ? "ODI" : "T20");
+  /* "20 overs a side", or "5-day Test" */
+  const SPAN = TEST ? `${DAYS}-day Test${OVERS !== 90 ? ` · ${OVERS} overs a day` : ""}` : `${OVERS} overs a side`;
+  let prefs = readPrefs();
+  const QUICK_TOSS = !!(options.quickToss || prefs.skipIntro);
   /* the day clock: a fixture's real start (14:00 by default) through the match schedule */
   const START_HOUR = options.startHour ?? (quick ? 14 : null);
-  const mclock = START_HOUR != null ? matchClock({ format: FORMAT, startHour: START_HOUR, overs: OVERS }) : null;
+  const mclock = START_HOUR != null && !TEST ? matchClock({ format: FORMAT, startHour: START_HOUR, overs: OVERS }) : null;
+  /* a Test's day: sessions, lunch and tea, stumps */
+  const tclock = TEST && quick ? testClock({ oversPerDay: OVERS, startHour: options.startHour ?? 10.5 }) : null;
   const settings = readSettings();
   const audio = makeAudio(settings);
   const levelCfg = LEVELS[level] || LEVELS.Club;
@@ -118,21 +157,29 @@ function createSession(options) {
   window.dispatchEvent(new Event("wcc:game-start"));
 
   const cpuCode = oppCode || (teamCode === "AUS" ? (quick ? "IND" : "ENG") : "AUS");
-  const squadTeam = (code) => ({ ...SQUADS[code], short: code, kit: KITS[code] || KITS[KIT_ALIAS[code]] || KITS.NET });
-  const teams = options.teams
+  /* a national squad, or a league franchise (game/teams.js) */
+  const squadTeam = (code) => {
+    if (SQUADS[code]) return { ...SQUADS[code], short: code, kit: KITS[code] || KITS[KIT_ALIAS[code]] || KITS.NET };
+    const t = resolveTeam(code);
+    return { ...t, short: t.short || code, kit: t.kit || KITS.NET };
+  };
+  /* a Test is played in whites: the team's colour on the cap, helmet and trim */
+  const dressFor = (t) => (TEST ? { ...t, kit: whitesKit(t.kit) } : t);
+  const teams = (options.teams
     ? options.teams.map((t) => ({ ...t, short: t.short || t.code, kit: t.kit || KITS.NET }))
     : quick
     ? [squadTeam(teamCode), squadTeam(cpuCode)]
     : [
       { name: teamCode, short: teamCode, code: teamCode, players: NAMES.user, kit: KITS[teamCode] || KITS.IND },
       { name: cpuCode, short: cpuCode, code: cpuCode, players: NAMES.cpu, kit: KITS[cpuCode] }
-    ];
+    ]).map(dressFor);
   let match = null;
   /* everything that happens in the match goes out as an event (game/match-events.js) */
   const events = createEvents();
   const emit = (name, payload = {}) => events.emit(name, { ...payload, match, innings: match && match.current, teams, quick });
   const struck = new Set();      /* batters who have faced a ball, for firstStrike */
-  const commentary = quick ? createCommentary({ volume: Math.min(1, (settings.sfxVolume ?? 0.6) * 1.5), enabled: settings.sfx !== false }) : null;
+  const commentary = quick ? createCommentary({ volume: Math.min(1, (prefs.commentaryVolume ?? 0.9) * Math.min(1, (settings.sfxVolume ?? 0.6) * 1.5 + 0.1)),
+    enabled: settings.sfx !== false && prefs.commentary !== false }) : null;
   /* ball calls stay live in this file (sayNow); the director picks everything longer */
   const director = commentary ? createDirector({ commentary, events, ballCalls: false,
     matchInfo: { overs: OVERS, hour: START_HOUR, timeOfDay: START_HOUR != null ? periodOf(START_HOUR) : undefined, userTeam: USER, knockout: !!options.knockout } }) : null;
@@ -151,10 +198,10 @@ function createSession(options) {
       <canvas class="g-canvas" aria-label="${quick ? "Quick Match" : "Practice match"}"></canvas>
       <div class="g-scorebug" aria-live="polite">
         <span class="g-bug-drill" data-g="team">${teams[0].short}</span>
-        <span class="g-bug-score"><b data-g="runs">0/0</b><small>(<span data-g="overs">0.0</span>/<span data-g="oversOf">${OVERS}</span>)</small></span>
+        <span class="g-bug-score"><b data-g="runs">0/0</b><small>(<span data-g="overs">0.0</span><span data-g="oversOf">${TEST ? "" : `/${OVERS}`}</span>)</small></span>
         <span class="g-bug-overs" data-g="over"></span>
         <span class="m-need" data-g="need" hidden></span>
-        <span class="m-clock" data-g="clock"${mclock ? "" : " hidden"}></span>
+        <span class="m-clock" data-g="clock"${mclock || tclock ? "" : " hidden"}></span>
       </div>
       <ol class="m-goals" data-g="goals" aria-label="Story objectives"${STORY ? "" : " hidden"}></ol>
       <div class="m-sim" data-g="sim" role="status" aria-live="polite" hidden></div>
@@ -211,7 +258,7 @@ function createSession(options) {
         <button type="button" class="g-view" data-field="1" aria-label="Set the field"><span>Field</span></button>
       </div>
       <div class="m-cine" data-g="cine" hidden>
-        <p class="g-kicker">${options.label || "Quick Match"} · ${OVERS} overs a side</p>
+        <p class="g-kicker">${options.label || "Quick Match"} · ${SPAN}</p>
         <h2>${title}</h2>
         <button type="button" class="g-btn" data-act="skipIntro">Skip intro <kbd class="cs-key">Space</kbd></button>
       </div>
@@ -240,7 +287,7 @@ function createSession(options) {
           <div class="m-pause-score" data-g="pauseScore"></div>
         </header>
         <div class="m-pause-body" data-g="pauseCard"></div>
-        <div class="m-pause-actions"><button type="button" class="g-btn g-btn-primary" data-act="resume">Resume</button><button type="button" class="g-btn" data-act="controls" data-g="controlsBtn">Controls</button><button type="button" class="g-btn" data-act="restart">Restart match</button>${quick ? `<button type="button" class="g-btn" data-act="simEnd">Simulate to the end</button>` : ""}<button type="button" class="g-btn m-pause-quit" data-act="quit">${quitLabel}</button></div>
+        <div class="m-pause-actions"><button type="button" class="g-btn g-btn-primary" data-act="resume">Resume</button><button type="button" class="g-btn" data-act="controls" data-g="controlsBtn">Controls</button>${options.noRestart ? "" : `<button type="button" class="g-btn" data-act="restart">Restart match</button>`}${STORY ? "" : `<button type="button" class="g-btn" data-act="autoMenu" data-g="autoBtn">Autoplay</button>`}<button type="button" class="g-btn" data-act="declare" data-g="declareBtn" hidden>Declare</button><button type="button" class="g-btn" data-act="prefsMenu" data-g="prefsBtn">Settings</button><button type="button" class="g-btn m-pause-quit" data-act="quit">${quitLabel}</button></div>
       </div>
       <div class="g-panel m-break" data-g="break" hidden role="dialog" aria-modal="true" aria-label="Innings break"></div>
       <div class="g-panel m-pick" data-g="pickBowler" hidden role="dialog" aria-modal="true" aria-label="Choose the bowler"></div>
@@ -278,7 +325,7 @@ function createSession(options) {
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = quality.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  const labels = quick ? { title: `${teams[0].short} v ${teams[1].short}`, board: [["WORLD CRICKET CHAMPS", 70, "#ffffff", 0.22], [`${teams[0].name.toUpperCase()} v ${teams[1].name.toUpperCase()}`, 96, "#f2c230", 0.52], [`${OVERS} OVERS A SIDE`, 46, "#ffffff", 0.93]] } : {};
+  const labels = quick ? { title: `${teams[0].short} v ${teams[1].short}`, board: [["WORLD CRICKET CHAMPS", 70, "#ffffff", 0.22], [`${teams[0].name.toUpperCase()} v ${teams[1].name.toUpperCase()}`, 96, "#f2c230", 0.52], [SPAN.toUpperCase(), 46, "#ffffff", 0.93]] } : {};
   /* the pitch for this match: given by the fixture, else the groundsman's choice */
   const pitchKind = PITCHES[options.pitch] ? options.pitch : (() => { const r = Math.random(); return r < 0.35 ? "hard" : r < 0.65 ? "dry" : r < 0.82 ? "dusty" : "dead"; })();
   const pitchInfo = setPitch(pitchKind);
@@ -297,7 +344,7 @@ function createSession(options) {
   /* the last few seconds, for replays and the third umpire (game/replay.js) */
   const tape = createReplay({ seconds: 14, fps: 30 });
   /* unsuccessful reviews allowed per innings: 2 in an ODI, 1 in a T20 */
-  const reviews = createReviews(FORMAT === "ODI" ? 2 : REVIEWS_PER_INNINGS);
+  const reviews = createReviews(TEST ? 3 : FORMAT === "ODI" ? 2 : REVIEWS_PER_INNINGS);
   const stumpsAt = { A: strikerStumps, B: bowlerStumps };
 
   /* bowling target: a ring on the pitch */
@@ -401,7 +448,7 @@ function createSession(options) {
         const w = c.walking;
         const left = w.until - w.done;
         if (left > 0) {
-          const step = Math.min(left, 1.15 * dt);
+          const step = Math.min(left, (w.speed || 1.15) * dt);
           w.done += step;
           c.player.root.position.addScaledVector(w.dir, step);
           /* down off the dugout floor once past its front edge */
@@ -450,7 +497,7 @@ function createSession(options) {
        right. He takes whichever puts him nearer where he starts, so a ball
        on his right is no longer chased round to his left */
     let mirror = false, hh = h;
-    if (name === "dive_left" && from) {
+    if ((name === "dive_left" || name === "keeper_dive") && from) {
       const hm = new THREE.Vector3(-local.x, local.y, local.z).applyAxisAngle(up, yaw);
       const dl = Math.hypot(F.at.x - h.x - from.x, F.at.z - h.z - from.z), dm = Math.hypot(F.at.x - hm.x - from.x, F.at.z - hm.z - from.z);
       if (dm < dl) { mirror = true; hh = hm; }
@@ -460,8 +507,11 @@ function createSession(options) {
     const lift = Math.max(0, Math.min(0.4, F.at.y - hh.y));
     return { yaw, frame, lift, mirror, rest: hh.y + lift - F.at.y, root: new THREE.Vector3(F.at.x - hh.x, 0, F.at.z - hh.z) };
   }
+  let rigRef = null;
+  const hasClip = (name) => !!(rigRef && rigRef.clips[name]);
   const loading = (async () => {
     const rig = await loadRig(["batting", "bowling", "fielding", "umpire"]);
+    rigRef = rig;
     const kitOf = (team, i) => rigKit(team.kit, SKINS[i % SKINS.length]);
     [batters, bowlerW] = await Promise.all([
       Promise.all([0, 1].map((i) => createSquadBatter({ kit: teams[0].kit, skin: SKINS[i], lod: rigLod, home: BATTER_SPOT }))),
@@ -572,7 +622,42 @@ function createSession(options) {
   const cam = { snap: false, mode: "broadcast", pos: new THREE.Vector3(0.6, 9.5, 47), look: new THREE.Vector3(0.1, 1.1, 12), fov: 28 };
   /* the bowler cam: wide behind the mark between balls, then in over the
      umpire's head by the release (see updateCamera) */
-  const BOWLER_CAM = { start: new THREE.Vector3(0.6, 9.5, 47), end: new THREE.Vector3(0.3, 7.2, 31.5) };
+  /* the TV camera: up in the stand behind the bowler's end on a long lens. From
+     that far back the far stands are not much further off than the batter, so they
+     stand big behind him (telephoto compression), and the bowler runs away from the
+     camera into the picture instead of appearing at its edge. It dollies in with
+     the run-up and settles a little closer by the release. */
+  const BOWLER_CAM = { start: new THREE.Vector3(0.6, 15.5, 82), end: new THREE.Vector3(0.3, 10.8, 61) };
+  /* what the frame is built round: the far stands behind the striker */
+  const FAR_STAND = new THREE.Vector3(0, 9, -92);
+  /* aim and lens to hold these points, with a margin: angles about the camera,
+     vertically and across, for the current aspect (so it works in portrait too) */
+  const _fd = new THREE.Vector3(), _fq = new THREE.Quaternion(), _fm = new THREE.Matrix4();
+  function frameOn(pos, pts, margin = 1.15, minFov = 11, maxFov = 42) {
+    let c = new THREE.Vector3();
+    pts.forEach((q) => c.add(q)); c.multiplyScalar(1 / pts.length);
+    for (let pass = 0; pass < 2; pass++) {
+      _fm.lookAt(pos, c, THREE.Object3D.DEFAULT_UP); _fq.setFromRotationMatrix(_fm).invert();
+      let lo = Infinity, hi = -Infinity, wx = 0;
+      pts.forEach((q) => {
+        _fd.copy(q).sub(pos).applyQuaternion(_fq);
+        const depth = Math.max(0.1, -_fd.z);
+        const ay = Math.atan2(_fd.y, depth), ax = Math.abs(Math.atan2(_fd.x, depth));
+        lo = Math.min(lo, ay); hi = Math.max(hi, ay); wx = Math.max(wx, ax);
+      });
+      const mid = (lo + hi) / 2, dist = c.distanceTo(pos);
+      /* tilt the aim to the middle of the vertical spread */
+      _fd.set(0, Math.tan(mid) * dist, -dist).applyQuaternion(_fq.invert());
+      c = pos.clone().add(_fd);
+      if (pass === 1) {
+        const aspect = camera.aspect || 16 / 9;
+        const vSpan = (hi - lo) * margin;
+        const hSpan = 2 * Math.atan(Math.tan(wx * margin) / aspect);
+        const fov = THREE.MathUtils.radToDeg(Math.max(vSpan, hSpan));
+        return { look: c, fov: THREE.MathUtils.clamp(fov, minFov, maxFov) };
+      }
+    }
+  }
   function baseFov() {
     const aspect = camera.aspect || 16 / 9;
     return Math.min(40, Math.max(18, 22 * Math.pow(1.78 / aspect, 0.75)));
@@ -623,17 +708,24 @@ function createSession(options) {
     if (!act) return;
     audio.unlock();
     if (act.dataset.act === "pickBowler") { chooseBowler(act.dataset.name); return; }
-    if (act.dataset.act === "controls") { showControls(pauseView === "controls" ? null : controlsTab()); return; }
+    if (act.dataset.act === "controls") { if (pauseView !== "card" && pauseView !== "controls") { showPauseView(null); return; } showControls(pauseView === "controls" ? null : controlsTab()); return; }
     if (act.dataset.act === "ctlTab") { showControls(act.dataset.tab); return; }
+    if (act.dataset.act === "auto") { autoplay(act.dataset.until); return; }
+    if (act.dataset.act === "pref") { setPref(act.dataset.key, !prefs[act.dataset.key]); renderPrefs(act.dataset.key); return; }
+    if (act.dataset.act === "prefSpeed") { setPref("autoplaySpeed", act.dataset.value); renderPrefs(); return; }
     ({ simEnd: simulateRest, batFirst: () => (phase === "toss" ? chooseToss(true) : begin(USER)), bowlFirst: () => (phase === "toss" ? chooseToss(false) : begin(CPU)), resume, restart, quit, again: restart, next: startSecondInnings,
       skipIntro: () => commentary && commentary.skip(), skipReview: () => skipNow(),
       simSkip: () => { if (simRun) simRun.fast = true; },
+      simStop: () => { if (simRun) { simRun.stop = true; const b = $("sim").querySelector('[data-act="simStop"]'); if (b) b.textContent = "Stopping after this over"; } },
+      autoMenu: () => showPauseView("auto"), prefsMenu: () => showPauseView("prefs"), declare: () => requestDeclare(),
+      followOnYes: () => followOnChoice(true), followOnNo: () => followOnChoice(false), nextDay: () => startNextDay(),
       sideOver: () => { if (bowlPlan.round) switchSide(); }, sideRound: () => { if (!bowlPlan.round) switchSide(); },
       review: () => answerReview(true), accept: () => answerReview(false), callHeads: () => runToss("Heads"), callTails: () => runToss("Tails"),
       tossStart: () => finishToss(tossFirst) })[act.dataset.act]?.();
   });
 
   refreshHints();
+  $("hints").hidden = !prefs.hints;
 
   /* ---------- Match state ---------- */
   const rng = makeRng((Date.now() ^ 0x2545f491) >>> 0);
@@ -706,7 +798,7 @@ function createSession(options) {
     setCastVisible(false);
     $("toss").hidden = false;
     $("tossCall").hidden = true;
-    if (options.quickToss) { quickToss(); return; }
+    if (QUICK_TOSS) { quickToss(); return; }
     $("tossStatus").textContent = `${teams[0].captain} and ${teams[1].captain} walk out for the toss.`;
     await playersReady;
     await pre.startToss();
@@ -773,7 +865,7 @@ function createSession(options) {
     $("tossDecide").hidden = true;
     tossFirst = bat ? USER : CPU;
     $("tossStatus").textContent = `${teams[USER].name} won the toss and chose to ${bat ? "bat" : "bowl"} first.`;
-    if (options.quickToss) await pauseMs(900);
+    if (QUICK_TOSS) await pauseMs(900);
     else await sayAndWait(`toss-won-${bat ? "bat" : "bowl"}`, 2600);
     finishToss(tossFirst);
   }
@@ -823,11 +915,14 @@ function createSession(options) {
     pre.startWalkout(clock.game, walkers);
     audio.swell(1.8, 2);
     audio.crowd("milestone");
-    await cutscenes.play([
+    const walking = cutscenes.play([
       { kicker: `${bowlT.name} take the field`, title: bowlT.captain, sub: "Captain, leading the side out", shot: { kind: "walkout_field" }, ms: 6500 },
       { kicker: `${batT.name} · the openers`, title: openers.map((o) => o.name).join(" & "), sub: "Out to bat", shot: { kind: "walkout_bat" }, ms: 5600 },
-      { kicker: `${batT.name} v ${bowlT.name}`, title: "Play is about to begin", sub: `${OVERS} overs a side`, shot: { kind: "walkout_wide" }, ms: 4200 }
+      { kicker: `${batT.name} v ${bowlT.name}`, title: "Play is about to begin", sub: SPAN, shot: { kind: "walkout_wide" }, ms: 4200 }
     ]);
+    /* Settings: skip walk-outs ends the scene through the usual Skip */
+    if (prefs.skipWalkouts && cutscenes.open) skipScene();
+    await walking;
     if (destroyed) return;
     /* everyone to their places: the match takes them over from here */
     pre.endWalkout();
@@ -892,6 +987,12 @@ function createSession(options) {
         title: `${teams[USER].name} v ${teams[CPU].name}`, summary }));
     } catch (_) { /* storage full or blocked: the match just can't be resumed */ }
   }
+  /* a captain's call in the save: { bowler }, { declare }, { newBall }, { followOn } */
+  function logStep(step) {
+    if (!saveLog) return;
+    saveLog.log.push(step);
+    writeSave();
+  }
   function logBall(event) {
     if (!saveLog) return;
     const w = event.wicket ? { how: event.wicket.how, index: event.wicket.index, fielder: event.wicket.fielder || null } : null;
@@ -903,11 +1004,14 @@ function createSession(options) {
   async function resumeMatch(saved) {
     await playersReady;
     if (destroyed) return;
-    match = createMatch({ overs: OVERS, wickets: WICKETS, teams, first: saved.first, format: FORMAT, superOver: FORMAT === "T20" || !!options.knockout });
+    match = createMatch({ overs: OVERS, wickets: WICKETS, teams, first: saved.first, format: FORMAT, superOver: FORMAT === "T20" || !!options.knockout, days: DAYS, oversPerDay: OVERS });
     for (const step of saved.log) {
       if (match.result) break;
       if (step.bowler) match.setBowler(step.bowler);
       else if (step.b) match.ball(step.b);
+      else if (step.declare) match.declare();
+      else if (step.newBall) match.takeNewBall();
+      else if (step.followOn != null) { match.setFollowOn(step.followOn); if (match.followOnOffer) match.followOnOffer.decided = true; }
     }
     if (match.result) { clearSavedMatch(); showResult(); return; }
     saveLog = { first: saved.first, log: saved.log.slice() };
@@ -934,12 +1038,13 @@ function createSession(options) {
     applyClock();
     showCallout("Welcome back", `${teams[inn.bat].name} ${inn.runs}/${inn.wkts} · ${match.oversText(inn)} overs`, "");
     later(2.4, hideCallout);
+    if (TEST && match.innings.length === 3 && match.current.legal === 0 && match.followOnOffer && !match.followOnOffer.decided) { showBreak(); return; }
     toSetup();
   }
   function begin(first) {
     if (!options.resume) { saveLog = STORY ? null : { first, log: [] }; }
     /* ties go to a super over in T20s, and in ODI knockouts */
-    match = createMatch({ overs: OVERS, wickets: WICKETS, teams, first, format: FORMAT, superOver: FORMAT === "T20" || !!options.knockout });
+    match = createMatch({ overs: OVERS, wickets: WICKETS, teams, first, format: FORMAT, superOver: FORMAT === "T20" || !!options.knockout, days: DAYS, oversPerDay: OVERS });
     writeSave();
     $("intro").hidden = true;
     $("toss").hidden = true;
@@ -972,6 +1077,14 @@ function createSession(options) {
   }
   /* the time of day follows the match: sun, then floodlights */
   function applyClock() {
+    if (tclock) {
+      const info = match ? match.testInfo() : { day: 1, dayBall: 0 };
+      const h = tclock.timeAt(info.dayBall);
+      if (setTimeOfDay) setTimeOfDay(h);
+      if (commentary) commentary.night = false;
+      $("clock").textContent = `Day ${info.day} · ${formatClock(h)}`;
+      return h;
+    }
     if (!mclock) return;
     const inn = match && match.current;
     const h = mclock.timeAt(match ? match.innings.length - 1 : 0, inn ? inn.legal : 0);
@@ -981,6 +1094,53 @@ function createSession(options) {
     return h;
   }
   function startSecondInnings() {
+    $("break").hidden = true;
+    startInnings();
+  }
+  /* ---------- Test match: the captains' calls between overs ---------- */
+  let declarePending = false;
+  let lastSession = null;
+  /* at the start of an over: a new ball when it is due, and the declaration
+     (the CPU's when it bats, yours from the pause menu). true: the innings
+     ended here and the break or the result is showing */
+  function testOverStart() {
+    const inn = match && match.current;
+    if (!TEST || !inn || inn.overs[inn.overs.length - 1].length) return false;
+    if ((declarePending && inn.bat === USER) || (inn.bat === CPU && shouldDeclare(match))) {
+      declarePending = false;
+      const who = teams[inn.bat].name, score = `${inn.runs}/${inn.wkts}`;
+      match.declare();
+      logStep({ declare: true });
+      emit("inningsEnd", { finished: inn, declared: true });
+      updateScore(inn);
+      if (match.result) { emit("matchEnd", { result: match.result }); showResult(); return true; }
+      showBreak(`${who} declare at ${score}`);
+      return true;
+    }
+    declarePending = false;
+    if (match.newBallDue()) {
+      match.takeNewBall();
+      logStep({ newBall: true });
+      showCallout("New ball", `${teams[inn.bowl].name} take the new ball`, "");
+      later(2.4, hideCallout);
+    }
+    return false;
+  }
+  function requestDeclare() {
+    if (!TEST || !userBatting() || !match || match.result) return;
+    declarePending = true;
+    $("pause").hidden = true;
+    resume();
+    if (phase === "setup") { ballCtx = null; toSetup(); }
+    else showCallout("Declaring", "At the end of this ball", "");
+  }
+  /* the follow-on: yours to call, or the CPU captain's */
+  function followOnChoice(enforce) {
+    const offer = match.followOnOffer;
+    if (!offer || offer.decided) return;
+    offer.decided = true;
+    match.setFollowOn(enforce);
+    logStep({ followOn: !!enforce });
     $("break").hidden = true;
     startInnings();
   }
@@ -1020,6 +1180,7 @@ function createSession(options) {
     }
   }
   function toSetup() {
+    if (TEST && testOverStart()) return;
     if (STORY && match && !match.result) {
       storyBowler(match.current);
       if (!heroTurn()) { fastForward(); return; }
@@ -1033,7 +1194,11 @@ function createSession(options) {
       bowlPlan.variation = 0;
       bowlPlan.flight = 0;
       if (bowlPlan.kind === "spin") bowlPlan.z = Math.min(bowlPlan.z, 4.2);
-      if (innNow.legal % 6 === 0 && match.eligibleBowlers && !STORY) later(0.2, showBowlerPick);
+      if (innNow.legal % 6 === 0 && match.eligibleBowlers && !STORY) {
+        /* Settings: the captain's choice instead of the list */
+        if (prefs.autoBowler) { const name = simChooseBowler(match, rng) || innNow.bowler.name; later(0.2, () => { if (phase === "setup") chooseBowler(name); }); }
+        else later(0.2, showBowlerPick);
+      }
     }
     if (quick && innNow.bat === USER && cpuSide.over !== `${match.innings.length}:${innNow.overs.length}`) {
       /* a CPU bowler now and then goes round the wicket for an over */
@@ -1051,6 +1216,7 @@ function createSession(options) {
     ballCtx = null;
     if (input.clearFeet) input.clearFeet();
     startWalkIn();
+    if (walkIn && prefs.skipWalkouts) skipScene();
     /* a new ball: whoever a skipped cutscene left acting goes back to the
        match (the bowler kept his celebration, facing the camera, otherwise) */
     if (shotActor) { if (bowlerW && shotActor.player === bowlerW.player) bowlerW.resume(Math.PI); shotActor = null; }
@@ -1084,6 +1250,12 @@ function createSession(options) {
   const fieldPlan = { preset: null, spots: null, last: null };
   function overIndex() { return match && match.current ? match.current.overs.length - 1 : 0; }
   function cpuPreset(spin) {
+    if (TEST) {
+      const inn = match && match.current;
+      const age = inn ? (inn.legal - inn.ballFrom) / 6 : 0;
+      if (spin) return "spin";
+      return age < 15 || (inn && inn.batters[inn.striker] && inn.batters[inn.striker].balls < 10) ? "attacking" : "balanced";
+    }
     const k = overIndex() / Math.max(1, OVERS);
     const pp = overIndex() < Math.max(1, Math.round(OVERS * (FORMAT === "ODI" ? 0.2 : 0.3)));
     const inn = match && match.current;
@@ -1236,7 +1408,7 @@ function createSession(options) {
         e.spot = s.name; e.name = names[i];
         const k = Math.min(1, 18 / far);
         e.pos.set(s.x + (cur.x - s.x) * k, 0, s.z + (cur.z - s.z) * k);
-        e.move = { from: e.pos.clone(), to: new THREE.Vector3(s.x, 0, s.z), t0, t1: t0 + Math.max(0.6, Math.min(far, 18) / 6) };
+        e.move = { from: e.pos.clone(), to: new THREE.Vector3(s.x, 0, s.z), t0, t1: t0 + Math.max(0.8, Math.min(far, 18) / 4.2) };
         return;
       }
       e.pos.set(s.x, 0, s.z);
@@ -1355,14 +1527,15 @@ function createSession(options) {
     if (!list.length) return;
     const each = Math.max(1, Math.ceil(OVERS / 5));
     const left = `${each} over${each === 1 ? "" : "s"} each`;
+    const info = TEST ? match.testInfo() : null;
     $("pickBowler").innerHTML = `
-      <p class="g-kicker">${inn.super ? "Super over · any one bowler" : `Over ${inn.overs.length} of ${OVERS} · ${left}`}</p>
+      <p class="g-kicker">${inn.super ? "Super over · any one bowler" : TEST ? `Over ${inn.overs.length} · Day ${info.day} · the ball is ${Math.floor((inn.legal - inn.ballFrom) / 6)} overs old` : `Over ${inn.overs.length} of ${OVERS} · ${left}`}</p>
       <h2>Who bowls?</h2>
       <div class="m-pick-list">${list.map((b) => {
         const f = (inn.bowling || []).find((x) => x.name === b.name);
         const fig = f && f.balls ? `${Math.floor(f.balls / 6)}.${f.balls % 6}-${f.runs}-${f.wkts}` : "Yet to bowl";
         return `<button type="button" class="m-pick-row" data-act="pickBowler" data-name="${b.name}"${b.ok ? "" : " disabled"}>
-          <b>${b.name}</b><span>${b.kind === "spin" ? "Spin" : "Pace"}</span><span>${fig}</span><span>${b.ok ? `${b.left} left` : b.reason}</span></button>`;
+          <b>${b.name}</b><span>${b.kind === "spin" ? "Spin" : "Pace"}</span><span>${fig}</span><span>${b.ok ? (TEST ? `${b.overs} bowled` : `${b.left} left`) : b.reason}</span></button>`;
       }).join("")}</div>`;
     $("pickBowler").hidden = false;
     const first = $("pickBowler").querySelector(`[data-name="${CSS.escape(inn.bowler.name)}"]:not([disabled])`) || $("pickBowler").querySelector("button:not([disabled])");
@@ -1568,9 +1741,11 @@ function createSession(options) {
     const short = d.bounce && d.bounce.z > (d.spin ? 4.6 : 6.6);
     const ballsLeft = match.ballsIn(inn) - inn.legal;
     const need = inn.target != null ? inn.target - inn.runs : null;
-    const chasing = need != null ? need / Math.max(1, ballsLeft) : 1.2;
+    const chasing = TEST ? (need != null ? (need / Math.max(1, ballsLeft)) * 2.2 : 0.6) : need != null ? need / Math.max(1, ballsLeft) : 1.2;
     const H = handOf(inn.striker, inn);
     const atx = at.x * H;            /* the line as the batter sees it */
+    /* a bouncer he lets go: under it */
+    if (d.crossed && d.crossed.y > DUCK_HIGH && !d.stumps && rng() < 0.75) { c.result = resolveShot(d, { pressTime: null }, level, rng, { field: true }); c.resolved = true; c.bat = { phase: "leave", t0: c.releaseAt + plan.t, duck: true }; c.cpuLeave = true; return; }
     if (atx < -0.42 && !d.stumps && rng() < 0.6) { c.result = resolveShot(d, { pressTime: null }, level, rng, { field: true }); c.resolved = true; c.bat = { phase: "leave", t0: c.releaseAt + plan.t }; c.cpuLeave = true; return; }
     let shot = "ground";
     /* play with the line of the ball, into the widest gap on that side */
@@ -1691,10 +1866,13 @@ function createSession(options) {
     }
     if (phase === "live") {
       const [, , ok] = levelCfg.windows;
+      /* nothing played yet and it's coming at the head: he ducks (a late press still plays a shot) */
+      if (userBatting() && !c.press && !c.resolved && c.bat && (c.bat.phase === "stance" || c.bat.phase === "backlift") &&
+          c.delivery.crossed && c.delivery.crossed.y > DUCK_HIGH && tau >= c.plan.t - 0.38) c.bat = { phase: "leave", t0: now, duck: true };
       if (userBatting() && !c.press && tau > c.plan.t + ok + 0.05 && !c.resolved) {
         c.result = resolveShot(c.delivery, { pressTime: null, advanced: !!c.advanced }, level, rng, { field: true });
         c.resolved = true;
-        c.bat = { phase: "leave", t0: now };
+        if (!c.bat.duck) c.bat = { phase: "leave", t0: now };
       }
       if (!c.resolved) return;
       const r = c.result;
@@ -1712,10 +1890,11 @@ function createSession(options) {
         if (r.kind === "bowled" && c.delivery.stumps && tau >= c.delivery.stumps.t && !c.stumpsBroken) {
           c.stumpsBroken = true;
           audio.stumps();
-          breakStumps("A", c.delivery.stumps.x, 1);
+          breakStumps("A", c.delivery.stumps.x, 1, { y: c.delivery.stumps.y, spin: !!c.spin, inside: r.edge === "inside" });
           const out = !c.freeHit && !c.noBall;
           if (out) later(0.25, () => audio.crowd("wicket"));
           if (out) sayNow(c, "bowled");
+          if (out) later(0.4, () => { if (ballCtx === c && c.modelA && !c.modelA.manual) c.bat = { phase: "bowled", t0: clock.game }; });
           finish(c, { runs: 0, wicket: out ? { how: "bowled", index: c.strikerIdx } : null, extra: c.noBall ? "noball" : null },
             out ? "Bowled" : c.noBall ? "No ball" : "Not out", out ? "Through the gate" : "Free hit: bowled, but not out", out, 0.2);
           return;
@@ -1730,7 +1909,7 @@ function createSession(options) {
         if (!c.said && tau >= c.plan.t + 0.05 && r.kind !== "bowled" && !c.noBall && !isWide(c)) sayNow(c, "miss-and-leave");
         const take = keeperTakeTime(c);
         /* down the track and beaten by a spinner: the keeper is standing up */
-        if (r.stranded && c.spin && r.kind !== "bowled" && !c.freeHit && !c.noBall && tau >= take + 0.2 && !c.stumpTried) {
+        if (r.stranded && c.spin && r.kind !== "bowled" && !c.freeHit && !c.noBall && tau >= take + 0.27 && !c.stumpTried) {
           c.stumpTried = true;
           const margin = rng.range(-1.4, 0.45);
           c.scramble = margin;
@@ -1756,13 +1935,17 @@ function createSession(options) {
           const roll = rng();
           if (c.noBall) finish(c, { runs: 0, extra: "noball" }, "No ball", `${c.noBallWhy || "Overstepped"} · free hit next`, false, 0);
           else if (wide) { umpireSignal("umpire_wide"); finish(c, { runs: 0, extra: "wide" }, "Wide", cr && cr.y > WIDE_HIGH ? "Over head height" : "Too far from the stumps", false, 0); }
-          else if (pad && roll < 0.4) finish(c, { runs: 1, extra: "legbye" }, "Leg bye", "Off the pad, they scamper through", false, 0.3);
+          else if (pad && roll < 0.4) { umpireSignal("umpire_legbye"); finish(c, { runs: 1, extra: "legbye" }, "Leg bye", "Off the pad, they scamper through", false, 0.3); }
           else if (roll > (c.spin ? 0.95 : 0.975)) {
             const four = rng() < 0.25;
-            if (four) umpireSignal("umpire_four");
+            umpireSignal(four ? "umpire_four" : "umpire_bye");
             finish(c, { runs: four ? 0 : 1, boundary: four ? 4 : 0, extra: "bye" }, four ? "Four byes" : "Bye", "Past the keeper", false, 0.3);
           }
-          else finish(c, { runs: 0 }, r.kind === "leave" ? "Left" : "Beaten", r.kind === "leave" ? "Good leave" : r.detail || "Past the edge", false, 0);
+          else {
+            /* beaten by a whisker: the bowler can't believe it */
+            if (r.kind === "beaten" && (r.gap < 0.35 || c.nick) && hasClip("hands_on_head") && rng() < 0.75) { c.reactAt = now + 0.2; c.reactClip = "hands_on_head"; }
+            finish(c, { runs: 0 }, r.kind === "leave" ? "Left" : "Beaten", r.kind === "leave" ? "Good leave" : r.detail || "Past the edge", false, 0);
+          }
         }
       }
     }
@@ -1779,7 +1962,7 @@ function createSession(options) {
      - a full toss passing the popping crease above waist height is a no ball
      (a ball over his head is still a wide, but counts as a bouncer too) */
   const SHOULDER = 1.45, WAIST = 1.0;
-  const BOUNCERS = FORMAT === "ODI" ? 2 : 1;
+  const BOUNCERS = FORMAT === "ODI" || TEST ? 2 : 1;
   const bouncerCount = new Map();
   function shortBallLaw(c) {
     const d = c.delivery;
@@ -1830,7 +2013,7 @@ function createSession(options) {
     c.field = field;
     c.fielding = playOut(r.flight, field, rng, skill);
     const F = c.fielding;
-    if (r.flight.distance > 9 || F.kind !== "fielded" || F.t > 1.2) later(0.2, () => { if (ballCtx === c) { cam.mode = "follow"; cam.snap = true; } });
+    if (prefs.camFollow && (r.flight.distance > 9 || F.kind !== "fielded" || F.t > 1.2)) later(0.2, () => { if (ballCtx === c) { cam.mode = "follow"; cam.snap = true; } });
     planFielders(c, now);
     if (F.dropped) {
       emit("dropped", { fielder: fielders[F.fielder] && fielders[F.fielder].name });
@@ -1878,8 +2061,9 @@ function createSession(options) {
       /* the clip by the height of the ball: a dive for a low one, hands up for a high one */
       const cordon = e.role === "keeper" || /slip|gully/.test(e.id);
       const dive = e.role !== "keeper" && (F.at.y < 0.55 || (F.dive && F.at.y < 1.5));
-      const name = dive ? "dive_left" : cordon && F.at.y < 1.3 ? "keeper_take" : "catch_high";
-      const pose = catchPose(F, c.result.flight.samples, name, { dive_left: 0.6, keeper_take: 0.4, catch_high: 0.467 }[name], e.pos);
+      const keeperDive = e.role === "keeper" && F.dive && F.at.y < 1.2 && hasClip("keeper_dive");
+      const name = keeperDive ? "keeper_dive" : dive ? "dive_left" : cordon && F.at.y < 1.3 ? "keeper_take" : F.at.y < 0.85 && hasClip("catch_low") ? "catch_low" : "catch_high";
+      const pose = catchPose(F, c.result.flight.samples, name, { dive_left: 0.6, keeper_dive: 0.4, keeper_take: 0.4, catch_high: 0.467, catch_low: 0.4 }[name], e.pos);
       F.handRest = pose.rest;
       const at = t0 + F.t - pose.frame;
       /* run there and arrive as the clip starts; the clip plays on the spot */
@@ -1905,8 +2089,23 @@ function createSession(options) {
     /* fielded: the chaser runs to the ball, picks up and throws */
     const e = fielders[F.fielder];
     e.override = true;
-    e.move = { from: e.pos.clone(), to: new THREE.Vector3(F.at.x, 0, F.at.z), t0: t0 + 0.28, t1: t0 + Math.max(0.3, F.arrive) };
-    e.timed = { name: "pickup_throw", at: t0 + F.collect - 0.4 };
+    /* a long chase in the deep that only just gets there: he slides to stop it.
+       The slide carries him on, so he runs to a spot short of the ball (where
+       the clip's hand meets it) and is still sprinting as the clip starts */
+    const run = Math.hypot(F.at.x - e.pos.x, F.at.z - e.pos.z);
+    const slide = !F.fumble && F.collect - F.arrive < 0.12 && run > 9 && Math.hypot(F.at.x, F.at.z) > PITCH.boundary - 22 &&
+      hasClip("slide_throw") && poseProbe && rng() < 0.7;
+    if (slide) {
+      const yaw = Math.atan2(F.at.x - e.pos.x, F.at.z - e.pos.z);
+      const hand = handOffset("slide_throw", 0.4).clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+      const to = new THREE.Vector3(F.at.x - hand.x, 0, F.at.z - hand.z);
+      const at = t0 + F.collect - 0.4;
+      e.move = { from: e.pos.clone(), to, t0: t0 + 0.28, t1: Math.max(t0 + 0.4, at) };
+      e.timed = { name: "slide_throw", at: Math.max(t0 + 0.4, at) };
+    } else {
+      e.move = { from: e.pos.clone(), to: new THREE.Vector3(F.at.x, 0, F.at.z), t0: t0 + 0.28, t1: t0 + Math.max(0.3, F.arrive) };
+      e.timed = { name: "pickup_throw", at: t0 + F.collect - 0.4 };
+    }
     e.face = () => (c.throwInfo ? { x: 0, z: ENDS[c.throwInfo.end].stumps } : { x: F.at.x, z: F.at.z });
     /* the keeper comes up to the stumps, the bowler goes to his */
     if (keeper !== e) { keeper.move = { from: keeper.pos.clone(), to: new THREE.Vector3(0.05, 0, -0.55), t0: t0 + 0.2, t1: t0 + 0.2 + keeper.pos.distanceTo(new THREE.Vector3(0.05, 0, -0.55)) / 5.5 }; keeper.face = () => ({ x: F.at.x, z: F.at.z }); }
@@ -1986,7 +2185,10 @@ function createSession(options) {
         recv.override = true;
         recv.catchPose = null;
         recv.move = { from: recv.pos.clone(), to: spot, t0: now, t1: Math.max(now + 0.15, Math.min(meet - 0.45, now + recv.pos.distanceTo(spot) / 4)) };
-        recv.timed = { name: "keeper_take", at: Math.max(recv.move.t1, meet - 0.4) };
+        /* a run on: he takes it and whips the bails off in one movement (the gloves
+           reach the stumps as the ball does); otherwise he just takes it */
+        const onRun = r.target > r.p + 1e-6 || r.p - Math.floor(r.p) > 1e-6;
+        recv.timed = { name: onRun && hasClip("take_break") ? "take_break" : "keeper_take", at: Math.max(recv.move.t1, meet - 0.4) };
         recv.face = () => ({ x: from.x, z: from.z });
       }
     }
@@ -2073,7 +2275,11 @@ function createSession(options) {
       applyClock();
       phase = "dead";
       lastBall = c;
-      const slides = quick ? scenesFor(event, res, innBefore, before, bowlerBefore, c) : [];
+      /* Settings: celebrations and the end-of-over card can be skipped */
+      const slides = quick ? scenesFor(event, res, innBefore, before, bowlerBefore, c).filter((sl) => {
+        const over = sl.shot && sl.shot.kind === "wide";
+        return over ? !prefs.skipOverCards : !prefs.skipCelebrations;
+      }) : [];
       later(slides.length ? 1.6 : 2.4, () => {
         if (!slides.length) { afterBall(res); return; }
         /* no hold on the last shot: a commentary moment still running plays over a replay (afterBall) */
@@ -2513,7 +2719,7 @@ function createSession(options) {
   /* the last ball again at half speed, the camera following the ball */
   let lastBall = null;
   function startHighlight(c) {
-    if (!c || !c.delivery || tape.first == null) return false;
+    if (prefs.skipReplays || !c || !c.delivery || tape.first == null) return false;
     const hit = c.fielding && c.contactAbs != null;
     const after = hit ? Math.min(4.5, (c.fielding.kind === "fielded" ? c.fielding.collect : c.fielding.t) + 0.8) : (c.pad ? c.pad.t : c.plan.t) + 0.8;
     const from = Math.max(tape.first, c.releaseAt - 0.6);
@@ -2586,6 +2792,8 @@ function createSession(options) {
     $("tvBody").innerHTML = "";
     $("tv").hidden = false;
     $("tv").querySelector("button").focus();
+    /* Settings: replays and reviews go straight through, by the Skip path */
+    if (by === "Replay" ? prefs.skipReplays : prefs.skipReviews) skipNow();
   }
   function hideTv() { $("tv").hidden = true; }
   function row(name, [text, tone]) {
@@ -2653,21 +2861,67 @@ function createSession(options) {
       };
       cam.mode = "shot"; cam.snap = true;
     };
+    const pick = (list) => { const ok = list.filter(hasClip); return ok.length ? ok[Math.floor(Math.random() * ok.length)] : null; };
+    /* a slow crane: from `from` to `to` (offsets from the actor), the aim rising from `lookA` to `lookB` above his feet */
+    const crane = (root, from, to, lookA, lookB, fov, dur = 3.2) => {
+      const base = root.position.clone();
+      cam.shot = { at(t) {
+        const k = settings.reduceMotion ? 1 : ease(Math.min(1, (t - now) / dur));
+        return { pos: base.clone().add(from.clone().lerp(to, k)), look: base.clone().add(V3(0, THREE.MathUtils.lerp(lookA, lookB, k), 0)), fov };
+      } };
+      cam.mode = "shot"; cam.snap = true;
+    };
     if (shot.kind === "celebrate" && bowlerW) {
-      /* the bowler turns to his team-mates, arms up; the far stand behind him */
+      /* the bowler's moment, a different one each time: arms up and a fist pump, a
+         roar from a low camera, a point to the sky as the camera cranes up, or away
+         on a run with his arms out like wings, the camera backing off ahead of him */
       const root = bowlerW.root;
-      root.rotation.y = Math.PI;
-      bowlerW.player.play("bowler_celebrate", { fade: 0.2, loop: false });
+      const clip = pick(["bowler_celebrate", "celebrate_roar", "celebrate_point_sky", "celebrate_aeroplane"]) || "bowler_celebrate";
       shotActor = { player: bowlerW.player, root };
-      push(root, V3(1.1, 1.2, -4.8), V3(0.55, 1.45, -3.1), 24);
+      if (clip === "celebrate_aeroplane") {
+        const a = Math.PI + (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.3);
+        root.rotation.y = a;
+        bowlerW.player.play(clip, { fade: 0.25 });
+        shotActor.walk = V3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(3.0);
+        const ahead = V3(Math.sin(a), 0, Math.cos(a));
+        const side = V3(ahead.z, 0, -ahead.x);
+        push(root, ahead.clone().multiplyScalar(7.5).addScaledVector(side, 1.6).setY(1.1), ahead.clone().multiplyScalar(5.2).addScaledVector(side, 1.0).setY(1.35), 30, 3.2, true);
+      } else {
+        root.rotation.y = Math.PI;
+        bowlerW.player.play(clip, { fade: 0.2, loop: false });
+        if (clip === "celebrate_roar") push(root, V3(1.3, 0.45, -5.0), V3(0.7, 0.7, -3.2), 26);
+        else if (clip === "celebrate_point_sky") crane(root, V3(0.5, 1.1, -2.6), V3(1.4, 2.3, -5.4), 1.7, 1.35, 30, 3.4);
+        else push(root, V3(1.1, 1.2, -4.8), V3(0.55, 1.45, -3.1), 24);
+      }
     } else if (shot.kind === "walkoff" && shot.model) {
-      /* the dismissed batter trudges off towards square leg, the camera backing away ahead of him */
+      /* the dismissed batter. Either he trudges off towards square leg, the camera
+         backing away ahead of him; or he shakes his head all the way, seen from low
+         at his side; or he sinks onto his haunches first, the camera holding off,
+         then gets up and goes */
       const m = shot.model;
       m.setManual(true);
       m.root.rotation.y = Math.PI / 2;
-      m.player.play("walk_off", { fade: 0.3 });
-      shotActor = { player: m.player, root: m.root, walk: V3(1.0, 0, 0) };
-      push(m.root, V3(4.4, 1.35, 1.3), V3(3.2, 1.5, 0.9), 26, 3.4, true);
+      const clip = pick(["walk_off", "walk_off_shake", "crouch_dejected"]) || "walk_off";
+      if (clip === "crouch_dejected") {
+        m.root.rotation.y = Math.PI * 0.8;
+        m.player.play(clip, { fade: 0.35, loop: false });
+        shotActor = { player: m.player, root: m.root };
+        crane(m.root, V3(2.6, 0.55, -2.4), V3(3.4, 0.9, -3.4), 0.6, 0.9, 26, 3.4);
+        later(2.55, () => {
+          if (!shotActor || shotActor.root !== m.root) return;
+          m.root.rotation.y = Math.PI / 2;
+          m.player.play(hasClip("walk_off_shake") ? "walk_off_shake" : "walk_off", { fade: 0.45 });
+          shotActor.walk = V3(0.85, 0, 0);
+        });
+      } else if (clip === "walk_off_shake") {
+        m.player.play(clip, { fade: 0.3 });
+        shotActor = { player: m.player, root: m.root, walk: V3(0.85, 0, 0) };
+        push(m.root, V3(2.2, 0.7, 2.4), V3(2.0, 0.85, 1.7), 30, 3.4, true);
+      } else {
+        m.player.play("walk_off", { fade: 0.3 });
+        shotActor = { player: m.player, root: m.root, walk: V3(1.0, 0, 0) };
+        push(m.root, V3(4.4, 1.35, 1.3), V3(3.2, 1.5, 0.9), 26, 3.4, true);
+      }
     } else if (shot.kind === "milestone" && shot.model) {
       const m = shot.model;
       m.setManual(true);
@@ -2710,12 +2964,30 @@ function createSession(options) {
       const start = c.home.clone().addScaledVector(D.fwd, 0.35);
       c.player.root.position.copy(start);
       c.player.root.quaternion.copy(D.q);
-      castClip(c, "walk_in");
-      c.walking = { dir: D.fwd.clone(), done: 0, until: 7.5, floorEnd: 1.4, y0: start.y };
+      /* how he walks out (bat down, bat on the shoulder, fixing his helmet) and how
+         it is filmed, a different pairing each time: tracking alongside from the
+         field; low in front of him, backing off as he comes on; or from behind his
+         shoulder as he steps out and the ground opens up in front of him */
+      const walks = ["walk_in", "walkout_shoulder", "walkout_helmet"].filter(hasClip);
+      const clip = walks.length ? walks[Math.floor(Math.random() * walks.length)] : "walk_in";
+      castClip(c, clip);
+      c.walking = { dir: D.fwd.clone(), done: 0, until: 7.5, floorEnd: 1.4, y0: start.y, speed: clip === "walkout_shoulder" ? 1.25 : 1.15 };
       const root = c.player.root;
+      const style = Math.floor(Math.random() * 3);
       cam.shot = { at(t) {
         const k = settings.reduceMotion ? 1 : ease(Math.min(1, (t - now) / dur));
         const p = root.position;
+        if (style === 1) {
+          /* low in front: he walks at the camera, which keeps backing off */
+          const pos = p.clone().addScaledVector(D.fwd, 3.6 - k * 0.8).addScaledVector(D.side, 0.45).setY(0.75);
+          return { pos, look: p.clone().setY(1.35 + 0.1 * k), fov: 34 };
+        }
+        if (style === 2) {
+          /* behind his shoulder: the aim swings from his back out to the ground */
+          const pos = p.clone().addScaledVector(D.fwd, -1.0 - k * 1.2).addScaledVector(D.side, 0.5).setY(1.8 + 0.1 * k);
+          const look = p.clone().addScaledVector(D.fwd, THREE.MathUtils.lerp(1.5, 22, k)).setY(THREE.MathUtils.lerp(1.4, 3.2, k));
+          return { pos, look, fov: THREE.MathUtils.lerp(32, 44, k) };
+        }
         const pos = p.clone().addScaledVector(D.fwd, 4.3 - k * 1.0).addScaledVector(D.side, -D.gate * (1.4 - k * 0.5)).setY(1.5);
         return { pos, look: p.clone().setY(1.25), fov: 30 };
       } };
@@ -2780,7 +3052,7 @@ function createSession(options) {
       const over = now.overs[now.overs.length - 2] || [];
       const bw = (now.bowling || []).find((x) => bowler && x.name === bowler.name) || bowler;
       const crease = [now.batters[now.striker], now.batters[now.nonStriker]].filter(Boolean);
-      const need = now.target != null ? `Need ${now.target - now.runs} off ${match.ballsIn(now) - now.legal}` : `Run rate ${(now.runs * 6 / Math.max(1, now.legal)).toFixed(2)}`;
+      const need = TEST ? testSituation(now) || `Run rate ${(now.runs * 6 / Math.max(1, now.legal)).toFixed(2)}` : now.target != null ? `Need ${now.target - now.runs} off ${match.ballsIn(now) - now.legal}` : `Run rate ${(now.runs * 6 / Math.max(1, now.legal)).toFixed(2)}`;
       slides.push({
         kicker: `End of over ${now.legal / 6}${mclock ? ` · ${$("clock").textContent}` : ""}`,
         title: `${batTeam.name} ${now.runs}/${now.wkts}`, sub: need, ms: 3800, shot: { kind: "wide" },
@@ -2799,7 +3071,21 @@ function createSession(options) {
     if (res.inningsEnd) { if (match.innings.length === 2) say("innings-end"); showBreak(); return; }
     /* drinks at halfway in 20 and 50-over matches (the coffee chat once a match) */
     const innNow = match.current;
-    if (res.overEnd && OVERS >= 20 && innNow.legal === OVERS * 3 && !drinksDone.has(match.innings.length)) {
+    if (TEST && res.dayEnd) { showDayBreak(); return; }
+    if (TEST && res.overEnd) {
+      const info = match.testInfo();
+      if (lastSession != null && info.session !== lastSession && info.dayBall > 0) {
+        const name = info.session === 2 ? "Lunch" : "Tea";
+        lastSession = info.session;
+        showCallout(name, `Day ${info.day} · ${teams[innNow.bat].name} ${innNow.runs}/${innNow.wkts}`, "");
+        applyClock();
+        resetPlayers();
+        later(4, toSetup);
+        return;
+      }
+      lastSession = info.session;
+    }
+    if (!TEST && res.overEnd && OVERS >= 20 && innNow.legal === OVERS * 3 && !drinksDone.has(match.innings.length)) {
       drinksDone.add(match.innings.length);
       showCallout("Drinks", `${teams[innNow.bat].name} ${innNow.runs}/${innNow.wkts} after ${OVERS / 2} overs`, "");
       if (!drinksDone.has("said") && say("drinks")) drinksDone.add("said");
@@ -2878,7 +3164,7 @@ function createSession(options) {
     $("team").textContent = teams[inn.bat].short;
     $("runs").textContent = `${inn.runs}/${inn.wkts}`;
     $("overs").textContent = match.oversText(inn);
-    $("oversOf").textContent = inn.super ? "1" : String(OVERS);
+    $("oversOf").textContent = TEST ? "" : `/${inn.super ? "1" : String(OVERS)}`;
     const over = inn.overs[inn.overs.length - 1] || [];
     $("over").innerHTML = over.map((v) => `<i class="${v === "W" ? "is-out" : v === "4" || v === "6" ? "is-boundary" : v === "0" ? "is-dot" : ""}">${v === "0" ? "•" : v}</i>`).join("");
     if (inn.batters[inn.striker] && !inn.done) {
@@ -2886,10 +3172,18 @@ function createSession(options) {
       $("striker").textContent = `${quick ? shortName(b.name) : b.name} ${b.runs}* (${b.balls})`;
       $("bowlerName").textContent = inn.bowler ? `${quick ? shortName(inn.bowler.name) : inn.bowler.name} ${Math.floor(inn.bowler.balls / 6)}.${inn.bowler.balls % 6}-${inn.bowler.runs}-${inn.bowler.wkts}` : "";
     }
-    const need = match.needText(inn);
+    const need = TEST ? testSituation(inn) : match.needText(inn);
     $("need").textContent = need || (inn.target == null ? "" : "");
     $("need").hidden = !need;
     renderGoals();
+  }
+  /* a Test's state of play for the batting side: lead, trail or the chase */
+  function testSituation(inn) {
+    if (!inn || !match || !match.test) return "";
+    if (inn.target != null) { const need = inn.target - inn.runs; return need > 0 ? `Need ${need} to win` : ""; }
+    if (match.innings.length === 1) return "";
+    const lead = match.totalFor(inn.bat) - match.totalFor(inn.bowl);
+    return lead > 0 ? `Lead by ${lead}` : lead < 0 ? `Trail by ${-lead}` : "Scores level";
   }
   function renderGoals(final = false) {
     if (!STORY || !match) return;
@@ -2940,47 +3234,106 @@ function createSession(options) {
     stepSim();
   }
   const ballNo = (legal) => (legal ? `${Math.floor((legal - 1) / 6)}.${((legal - 1) % 6) + 1}` : "0.0");
+  /* autoplay's captains: the CPU logic makes both sides' calls, and each is
+     written to the save so a resumed match replays it */
+  function simCalls() {
+    const inn = match.current;
+    if (!inn || inn.overs[inn.overs.length - 1].length) return null;
+    const offer = match.followOnOffer;
+    const enforcedBefore = offer ? offer.enforced : null;
+    const balls = inn.newBalls;
+    const r = captainCalls(match, rng);
+    if (offer && offer.enforced !== enforcedBefore) logStep({ followOn: offer.enforced });
+    if (r === "declared") { logStep({ declare: true }); return r; }
+    if (match.current && match.current === inn && inn.newBalls > balls) logStep({ newBall: true });
+    if (match.current) logStep({ bowler: match.current.bowler.name });
+    return null;
+  }
   function simBalls(max) {
     let n = 0;
+    const auto = simRun.auto;
     for (;;) {
       if (match.result) return "match";
-      const inn = match.current;
-      storyBowler(inn);
-      if (heroTurn()) return "hero";
+      let inn = match.current;
+      if (auto) {
+        if (simCalls() === "declared") {
+          simRun.notes.unshift({ cls: "", text: `${teams[inn.bat].name} declare at ${inn.runs}/${inn.wkts}` });
+          if (match.result) return "match";
+          if (auto.done({ inningsEnd: true })) return "innings";
+          continue;
+        }
+        inn = match.current;
+      } else {
+        storyBowler(inn);
+        if (heroTurn()) return "hero";
+      }
       if (n >= max) return "more";
       const name = inn.batters[inn.striker].name, bowler = inn.bowler.name;
       const event = simNextEvent(match, rng);
       const res = match.ball(event);
+      if (auto) { if (res.matchEnd) { saveLog = null; clearSavedMatch(); } else logBall(event); }
       const over = ballNo(inn.legal);      /* this ball's number: 0.1 for the first, 0.6 for the last of the over */
       n++; simRun.balls++;
       if (event.wicket) simRun.notes.unshift({ cls: "is-out", text: `${over} · ${shortName(name)} out, ${shortName(bowler)}` });
       else if (event.boundary) simRun.notes.unshift({ cls: "is-boundary", text: `${over} · ${event.boundary} by ${shortName(name)}` });
       if (res.matchEnd || match.result) return "match";
-      if (res.inningsEnd) return "innings";
+      if (auto) {
+        const stop = auto.done(res);
+        if (res.inningsEnd && (stop || auto.until === "innings")) return "innings";
+        if (res.inningsEnd) simRun.notes.unshift({ cls: "", text: `${teams[inn.bat].name} ${inn.runs}/${inn.wkts}${inn.declared ? "d" : ""} · innings over` });
+        if (stop) return "stop";
+        if (simRun.stop && res.overEnd) return "stop";
+      } else if (res.inningsEnd) return "innings";
     }
+  }
+  /* Autoplay (pause menu): the simulator plays on to the over's end, N overs,
+     the innings, a Test's session or day, or the match, then hands back with
+     the field, batters and bowler set for the next ball */
+  function autoplay(until) {
+    if (!match || match.result || STORY || !match.current) return;
+    paused = false;
+    if (commentary) { commentary.pause(false); commentary.skip(); }
+    $("pause").hidden = true;
+    timeouts = [];
+    ballCtx = null;
+    if (cutscenes.open) cutscenes.skip();
+    stopReplay(); hideTv();
+    $("verdict").hidden = true; $("drs").hidden = true; $("pickBowler").hidden = true; $("break").hidden = true;
+    if (fieldMap.open && fieldMap.close) fieldMap.close();
+    walkIn = null; pendingWalkIn = null;
+    resetPlayers();
+    phase = "sim";
+    hideCallout();
+    target.visible = false;
+    $("bowl").hidden = true;
+    $("meter").hidden = true;
+    simRun = { notes: [], balls: 0, fast: prefs.autoplaySpeed === "instant", why: null, stop: false, startInnings: match.innings.length,
+      auto: { until, label: AUTOPLAY_LABEL[until] || "Autoplay", done: stopper(match, until) } };
+    stepSim();
   }
   function stepSim() {
     if (destroyed || !simRun) return;
-    const why = simBalls(simRun.fast ? 5000 : 6);
+    const why = simBalls(simRun.fast ? 20000 : simRun.auto ? 12 : 6);
     renderSim(why);
-    updateScore();
-    applyClock();
+    updateScore(match.current || match.innings[match.innings.length - 1]);
+    if (match.current) applyClock();
     if (why === "more") { later(0.5, stepSim); return; }
     simRun.why = why;
     later(simRun.fast ? 0.2 : simRun.balls <= 2 ? 0.9 : 1.8, endSim);
   }
   function renderSim(why) {
-    const inn = match.current;
+    const inn = match.current || match.innings[match.innings.length - 1];
     const batT = teams[inn.bat];
     let next = "Simulating…";
+    if (why === "stop") next = "Your turn";
     if (why === "hero") next = inn.bat === USER ? (inn.batters[inn.striker].balls ? `${HERO} is back on strike` : `${HERO} walks out to bat`) : `${HERO} has the ball`;
     if (why === "innings") next = "Innings over";
     if (why === "match") next = "Match over";
     $("sim").innerHTML = `
-      <p class="g-kicker">${why === "more" ? "Simulating" : next}</p>
-      <h2>${batT.name} ${inn.runs}/${inn.wkts} <small>${match.oversText(inn)} ov${inn.target != null ? ` · target ${inn.target}` : ""}</small></h2>
+      <p class="g-kicker">${why === "more" ? (simRun.auto ? `Autoplay · ${simRun.auto.label.toLowerCase()}` : "Simulating") : next}</p>
+      <h2>${batT.name} ${inn.runs}/${inn.wkts} <small>${match.oversText(inn)} ov${inn.target != null ? ` · target ${inn.target}` : ""}${TEST ? ` · ${$("clock").textContent}` : ""}</small></h2>
       <ul>${simRun.notes.slice(0, 4).map((n) => `<li class="${n.cls}">${n.text}</li>`).join("")}</ul>
-      ${why === "more" ? `<button type="button" class="g-btn" data-act="simSkip">Skip <kbd class="cs-key">Enter</kbd></button>` : ""}`;
+      ${why === "more" ? `<div class="g-actions"><button type="button" class="g-btn" data-act="simSkip">Skip <kbd class="cs-key">Enter</kbd></button>${simRun.auto ? `<button type="button" class="g-btn" data-act="simStop">${simRun.stop ? "Stopping after this over" : "Stop after this over"}</button>` : ""}</div>` : ""}`;
     $("sim").hidden = false;
     const skip = $("sim").querySelector("button");
     if (skip) skip.focus({ preventScroll: true });
@@ -2988,10 +3341,17 @@ function createSession(options) {
   function endSim() {
     if (destroyed || !simRun) return;
     const why = simRun.why;
+    const auto = simRun.auto, changed = simRun.startInnings !== match.innings.length;
     simRun = null;
     $("sim").hidden = true;
     if (why === "match") { emit("matchEnd", { result: match.result }); showResult(); return; }
     if (why === "innings") { if (match.innings.length === 2) say("innings-end"); showBreak(); return; }
+    if (auto) {
+      lastSession = TEST ? match.testInfo().session : null;
+      applyClock();
+      /* a new innings since autoplay began: its kits and openers, then play */
+      if (changed) { startInnings(); return; }
+    }
     /* back to the middle: the two batters now in, dressed as themselves; a
        hero who has just come in walks out */
     const inn = match.current;
@@ -3004,6 +3364,8 @@ function createSession(options) {
     bowlerW.player._dressedAs = null;
     updateScore();
     if (inn.bat === USER && inn.batters[inn.striker].name === HERO && !inn.batters[inn.striker].balls) pendingWalkIn = inn.striker;
+    /* autoplay ended at stumps: the close-of-play panel */
+    if (auto && TEST && match.testInfo().dayBall === 0 && match.totalBalls() > 0) { showDayBreak(); return; }
     toSetup();
   }
   function showCallout(label, detail, cls) {
@@ -3019,7 +3381,7 @@ function createSession(options) {
   /* where the player's press fell against the timing windows (as in the nets);
      the callout's text says the same in words */
   function showTiming(result) {
-    if (!result || result.error == null || !result.windows) return;
+    if (!prefs.timingBar || !result || result.error == null || !result.windows) return;
     const [perfect, good, ok] = result.windows;
     const box = $("timing");
     const range = ok * 1.25;
@@ -3031,11 +3393,12 @@ function createSession(options) {
   }
 
   function card(inn) { return scorecardHtml(match, inn, teams); }
-  function showBreak() {
+  function showBreak(note) {
     phase = "break";
     hideCallout();
     target.visible = false;
     $("bowl").hidden = true;
+    if (TEST) { showTestBreak(note); return; }
     const first = match.innings[match.innings.length - 2], second = match.current;
     const youBat = second.bat === USER;
     const balls = match.ballsIn(second);
@@ -3054,6 +3417,75 @@ function createSession(options) {
     $("break").hidden = false;
     $("break").querySelector("button").focus();
   }
+  /* a Test: the innings break (with the follow-on call), and stumps */
+  const autoButtons = (list) => (STORY ? "" : list.map(([u, l]) => `<button type="button" class="g-btn" data-act="auto" data-until="${u}">${l}</button>`).join(""));
+  function inningsLine(inn, i) {
+    return `${teams[inn.bat].name} ${inn.runs}/${inn.wkts}${inn.declared ? "d" : ""} <small>${["1st", "2nd", "3rd", "4th"][i] || ""} innings${inn.followOn ? " (following on)" : ""}</small>`;
+  }
+  function showTestBreak(note) {
+    const done = match.innings.filter((x) => x.done);
+    const last = done[done.length - 1];
+    const now = match.current;
+    const info = match.testInfo();
+    const offer = match.followOnOffer;
+    let sub, actions;
+    const askFollowOn = match.innings.length === 3 && now.legal === 0 && offer && !offer.decided;
+    if (askFollowOn && offer.team === USER) {
+      sub = `You lead by ${offer.lead}. Make ${teams[CPU].name} follow on, or bat again?`;
+      actions = `<button type="button" class="g-btn g-btn-primary" data-act="followOnYes">Enforce the follow-on</button><button type="button" class="g-btn g-btn-primary" data-act="followOnNo">Bat again</button>`;
+    } else {
+      if (askFollowOn) {
+        offer.decided = true;
+        const enforce = shouldEnforceFollowOn(match);
+        if (!enforce) match.setFollowOn(false);
+        logStep({ followOn: enforce });
+      }
+      const n = match.current;
+      const youBat = n.bat === USER;
+      if (n.target != null) sub = youBat ? `You need ${n.target - n.runs} to win in ${Math.floor(info.ballsLeftMatch / 6)} overs.` : `${teams[n.bat].name} need ${n.target} to win. Bowl them out to win; ${Math.floor(info.ballsLeftMatch / 6)} overs left.`;
+      else if (n.followOn) sub = youBat ? `${teams[CPU].name} enforce the follow-on: you bat again, ${-testLead(n)} behind.` : `${teams[n.bat].name} follow on, ${-testLead(n)} behind.`;
+      else sub = `${teams[n.bat].name} bat${match.innings.length === 1 ? " first" : ""}${match.innings.length > 1 ? `, ${testLead(n) >= 0 ? `${testLead(n)} ahead` : `${-testLead(n)} behind`}` : ""}.`;
+      actions = `<button type="button" class="g-btn g-btn-primary" data-act="next">${youBat ? "Start batting" : "Start bowling"}</button>${autoButtons([["innings", "Autoplay this innings"]])}`;
+    }
+    $("break").innerHTML = `
+      <p class="g-kicker">${note || "End of the innings"} · Day ${info.day}</p>
+      <h2>${inningsLine(last, done.length - 1)}</h2>
+      <p class="g-sub">${sub}</p>
+      <ul class="m-test-inns">${done.map((x, i) => `<li>${inningsLine(x, i)}</li>`).join("")}</ul>
+      ${card(last)}
+      <div class="g-actions">${actions}<button type="button" class="g-btn" data-act="quit">${quitLabel}</button></div>`;
+    $("break").hidden = false;
+    $("break").querySelector("button").focus();
+  }
+  const testLead = (inn) => match.totalFor(inn.bat) - match.totalFor(inn.bowl);
+  function showDayBreak() {
+    phase = "break";
+    hideCallout();
+    target.visible = false;
+    $("bowl").hidden = true;
+    resetPlayers();
+    const info = match.testInfo();
+    const inn = match.current;
+    const day = info.day - 1;
+    $("break").innerHTML = `
+      <p class="g-kicker">Stumps · Day ${day} of ${DAYS}</p>
+      <h2>${teams[inn.bat].name} ${inn.runs}/${inn.wkts}</h2>
+      <p class="g-sub">${testSituation(inn) || "First innings"} · ${Math.floor(info.ballsLeftMatch / 6)} overs left in the match</p>
+      <ul class="m-test-inns">${match.innings.map((x, i) => `<li>${inningsLine(x, i)}${x === inn ? " <small>batting</small>" : ""}</li>`).join("")}</ul>
+      <div class="g-actions"><button type="button" class="g-btn g-btn-primary" data-act="nextDay">Start day ${info.day}</button>${autoButtons([["day", `Autoplay day ${info.day}`], ["match", "Autoplay to the end"]])}<button type="button" class="g-btn" data-act="quit">${quitLabel}</button></div>`;
+    $("break").hidden = false;
+    $("break").querySelector("button").focus();
+    writeSave();
+  }
+  function startNextDay() {
+    $("break").hidden = true;
+    lastSession = 1;
+    applyClock();
+    showCallout(`Day ${match.testInfo().day}`, `${teams[match.current.bat].name} ${match.current.runs}/${match.current.wkts}`, "");
+    later(2.4, hideCallout);
+    toSetup();
+  }
+
   let recorded = false;
   function showResult() {
     phase = "result";
@@ -3067,21 +3499,24 @@ function createSession(options) {
     const won = res.winner === USER;
     renderGoals(true);
     $("result").innerHTML = `
-      <p class="g-kicker">${options.label || (quick ? "Quick Match" : "Practice match")} · ${OVERS} overs · ${level}</p>
+      <p class="g-kicker">${options.label || (quick ? "Quick Match" : "Practice match")} · ${TEST ? SPAN : `${OVERS} overs`} · ${level}</p>
       <h2>${res.text}</h2>
       ${res.winner == null ? "" : `<p class="g-best${won ? "" : " m-lost"}">${won ? "You won" : "You lost"}</p>`}
       ${STORY ? `<ol class="m-goals m-goals-final">${$("goals").innerHTML}</ol>` : ""}
       <div class="m-cards">${match.innings.map(card).join("")}</div>
       <div class="g-actions">${options.noRestart ? "" : `<button type="button" class="g-btn g-btn-primary" data-act="again">Play again</button>`}<button type="button" class="g-btn${options.noRestart ? " g-btn-primary" : ""}" data-act="quit">${options.backLabel ? `Back to ${options.backLabel}` : options.onComplete ? "Back to CWC27" : quick ? "Back to home" : "Back to nets"}</button></div>`;
     $("result").hidden = false;
+    $("sim").hidden = true;
     $("result").querySelector("button").focus();
     if (options.onComplete && !recorded) { recorded = true; try { options.onComplete(match); } catch (error) { console.error(error); } }
     try { window.dispatchEvent(new CustomEvent("wcc:practice-match-complete", { detail: { level, result: res.text, won } })); } catch (_) { /* optional */ }
   }
 
+  let umpireSignalUntil = 0;
   function umpireSignal(name) {
     if (!umpire) return;
     umpire.play(name, { fade: 0.2, loop: false });
+    umpireSignalUntil = clock.game + 2.4;          /* the signal's own head (the not-out shake) wins */
     later(2.2, () => umpire && umpire.play("umpire_idle", { fade: 0.4 }));
   }
 
@@ -3094,14 +3529,18 @@ function createSession(options) {
     if (match) {
       const inn = match.current;
       const need = match.needText(inn);
-      $("pauseScore").innerHTML = `<span>${teams[inn.bat].short || teams[inn.bat].name}</span><b>${inn.runs}/${inn.wkts}</b><small>${match.oversText(inn)} of ${inn.super ? 1 : OVERS} overs</small>`;
-      $("pauseMeta").textContent = [need || (inn.target == null ? `Run rate ${(inn.runs * 6 / Math.max(1, inn.legal)).toFixed(2)}` : ""), `Pitch: ${pitchInfo.label}`, mclock ? $("clock").textContent : ""].filter(Boolean).join(" · ");
+      const info = TEST ? match.testInfo() : null;
+      $("pauseScore").innerHTML = `<span>${teams[inn.bat].short || teams[inn.bat].name}</span><b>${inn.runs}/${inn.wkts}</b><small>${TEST ? `${match.oversText(inn)} overs · Day ${info.day}, session ${info.session}` : `${match.oversText(inn)} of ${inn.super ? 1 : OVERS} overs`}</small>`;
+      $("pauseMeta").textContent = [TEST ? testSituation(inn) : need || (inn.target == null ? `Run rate ${(inn.runs * 6 / Math.max(1, inn.legal)).toFixed(2)}` : ""), `Pitch: ${pitchInfo.label}`, mclock || tclock ? $("clock").textContent : ""].filter(Boolean).join(" · ");
       $("pauseCard").innerHTML = `<div class="m-cards">${match.innings.map(card).join("")}</div>`;
     } else {
       $("pauseScore").innerHTML = ""; $("pauseMeta").textContent = ""; $("pauseCard").innerHTML = "";
     }
     pauseView = "card";
     $("controlsBtn").textContent = "Controls";
+    $("declareBtn").hidden = !(TEST && userBatting() && match && !match.result);
+    $("declareBtn").textContent = declarePending ? "Declaring after this ball" : "Declare";
+    if ($("autoBtn")) $("autoBtn").hidden = !match || !!match.result;
     $("pause").hidden = false;
     $("pause").querySelector("button").focus();
   }
@@ -3131,6 +3570,42 @@ function createSession(options) {
     return `<p class="g-sub">Directions as a right-hander sees them; a left-hander's are mirrored (off side on the right).</p>
       <div class="m-shot-scroll"><table class="m-shot-table"><thead><tr><th scope="col">Aim</th>${cols.map((c) => `<th scope="col">${c[2]}</th>`).join("")}</tr></thead>
       <tbody>${DIRS.map(([id, key, where]) => `<tr><th scope="row"><kbd>${key}</kbd> ${where}</th>${cols.map(([m, f]) => `<td>${name(m, f, id)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }
+  /* the pause menu's autoplay and settings views, in place of the scorecard */
+  function showPauseView(view) {
+    if (pauseView === "card") savedCard = $("pauseCard").innerHTML;
+    if (pauseView === view || !view) { pauseView = "card"; $("pauseCard").innerHTML = savedCard; $("controlsBtn").textContent = "Controls"; return; }
+    pauseView = view;
+    $("controlsBtn").textContent = "Scorecard";
+    if (view === "auto") {
+      const list = [...AUTOPLAY.slice(0, 4), ...(TEST ? AUTOPLAY_TEST : []), AUTOPLAY[4]]
+        .filter(([u]) => TEST || !u.startsWith("overs:") || Number(u.slice(6)) < OVERS);
+      $("pauseCard").innerHTML = `<section class="m-auto"><h3>Autoplay</h3>
+        <p class="g-sub">The match plays itself to the point you pick, then hands back to you for the next ball. Skip on the ticker finishes at once.</p>
+        <div class="m-auto-list">${list.map(([u, l]) => `<button type="button" class="g-btn" data-act="auto" data-until="${u}">${l}</button>`).join("")}</div></section>`;
+      $("pauseCard").querySelector("button").focus();
+      return;
+    }
+    renderPrefs();
+  }
+  function renderPrefs(focusKey) {
+    $("pauseCard").innerHTML = `<section class="m-prefs"><h3>Settings</h3><p class="g-sub">These apply now and are kept for every match. More in Settings on the home screen.</p>
+      <div class="m-prefs-list">${LIVE_PREFS.map(([k, label, hint]) => `<button type="button" class="m-pref" role="switch" aria-checked="${!!prefs[k]}" data-act="pref" data-key="${k}">
+        <span><b>${label}</b>${hint ? `<small>${hint}</small>` : ""}</span><i aria-hidden="true"></i></button>`).join("")}
+        <div class="m-pref m-pref-choice" role="group" aria-label="Autoplay speed"><span><b>Autoplay speed</b></span>
+          <span class="m-seg">${[["watch", "Watch the ticker"], ["instant", "Instant"]].map(([v, l]) => `<button type="button" data-act="prefSpeed" data-value="${v}" aria-pressed="${prefs.autoplaySpeed === v}">${l}</button>`).join("")}</span></div>
+      </div></section>`;
+    const f = focusKey && $("pauseCard").querySelector(`[data-key="${focusKey}"]`);
+    if (f) f.focus();
+  }
+  function setPref(key, value) {
+    prefs = { ...prefs, [key]: value };
+    writePrefs({ [key]: value });
+    applyPrefs();
+  }
+  function applyPrefs() {
+    $("hints").hidden = !prefs.hints;
+    if (!prefs.timingBar) $("timing").hidden = true;
   }
   function showControls(tab) {
     if (pauseView === "card") savedCard = $("pauseCard").innerHTML;
@@ -3175,27 +3650,56 @@ function createSession(options) {
 
   /* ---------- stumps ---------- */
   const flying = [];
-  /* force 1: bowled, the ball at full pace: the stump it hits is torn out of
-     the ground and cartwheels back towards the keeper, the ones beside it
-     splay, the bails spin high away. Lower force (run outs, stumpings):
-     the bails fly and the stumps just lean. */
-  function breakStumps(endKey, x, force = 0.45) {
+  /* How the stumps go, by what hit them:
+     force 1 (bowled) picks a style from how the ball arrived (how: { y, spin, inside }):
+       cartwheel  - full pace into one stump: it is torn out and cartwheels back
+       splatter   - a fast yorker into the middle: two stumps out, the third flat
+       flattened  - full and low: the stump it hits is knocked flat back, still in the ground
+       feather    - a spinner or a slow ball at the top: the bails roll off, the stumps rock
+       dragged    - an inside edge on: the stumps lean over sideways, slowly
+     lower force (run outs, stumpings): the bails fly and the stumps rock in the ground.
+     Leaning stumps pivot at the ground (not their middle) and rock before they settle. */
+  const STUMP_H = PITCH.stumpHeight;
+  function breakStumps(endKey, x, force = 0.45, how = {}) {
     const s = stumpsAt[endKey];
     const dir = endKey === "A" ? -1 : 1;
     const R = () => Math.random() - 0.5;
-    s.bails.forEach((bail, i) => flying.push({ obj: bail, v: new THREE.Vector3((i ? 1 : -1) * (1 + force) + x * 4 + R(), 2.6 + force * 2.4 + i * 0.6 + R(), (2 + force * 4) * dir),
-      spin: 10 + force * 14, spinZ: R() * 16 }));
-    /* which stump took the ball */
     let hit = 1, best = Infinity;
     s.stumps.forEach((st, i) => { const d = Math.abs(s.home.stumps[i].x - x); if (d < best) { best = d; hit = i; } });
+    let style = "rock";
+    if (force > 0.8) {
+      const y = how.y ?? 0.35;
+      if (how.inside) style = "dragged";
+      else if (how.spin || y > 0.6) style = Math.random() < 0.7 ? "feather" : "cartwheel";
+      else if (y < 0.2 && hit === 1 && Math.random() < 0.6) style = "splatter";
+      else if (y < 0.28 && Math.random() < 0.5) style = "flattened";
+      else style = "cartwheel";
+    }
+    const pop = style === "feather" ? 0.25 : style === "dragged" ? 0.5 : force;
+    s.bails.forEach((bail, i) => flying.push({ obj: bail, v: new THREE.Vector3((i ? 1 : -1) * (0.6 + pop) + x * 4 + R() * pop, (style === "feather" ? 1.0 : 2.6 + pop * 2.4) + i * 0.5 + R() * 0.4,
+      (style === "feather" ? 0.8 : 2 + pop * 4) * dir), spin: 6 + pop * 18, spinZ: R() * 16 * pop }));
+    const lean = (stump, i, ax, az, rate, wobble = 0.35) => flying.push({ obj: stump, base: s.home.stumps[i].clone().setY(0), lean: { x: ax, z: az }, t: 0, rate, wobble });
+    const tear = (stump, i, sp) => flying.push({ obj: stump, stump: true, v: new THREE.Vector3(x * 3 + (s.home.stumps[i].x - x) * 6 + R() * 1.2, 1.4 + Math.random() * 1.4, sp * dir), spin: 11 * -dir * (0.8 + Math.random() * 0.4), spinZ: R() * 6 });
     s.stumps.forEach((stump, i) => {
-      if (force > 0.8 && i === hit) {
-        flying.push({ obj: stump, stump: true, v: new THREE.Vector3(x * 3 + R() * 1.2, 1.6 + Math.random() * 1.2, (5 + Math.random() * 3) * dir), spin: 11 * -dir, spinZ: R() * 6 });
+      const side = i - hit, near = 1 - Math.min(1, Math.abs(side) * 0.5), jitter = 0.9 + Math.random() * 0.2;
+      if (style === "cartwheel") {
+        if (i === hit) tear(stump, i, 5 + Math.random() * 3);
+        else lean(stump, i, (0.35 + 0.55 * (0.5 + near)) * dir * jitter, side * 0.4 + x * 1.2, 8, 0.25);
+      } else if (style === "splatter") {
+        if (i !== 2) tear(stump, i, 6 + Math.random() * 3);
+        else lean(stump, i, 1.45 * dir, 0.3, 9, 0.08);
+      } else if (style === "flattened") {
+        if (i === hit) lean(stump, i, 1.48 * dir, R() * 0.3, 10, 0.06);
+        else lean(stump, i, 0.3 * near * dir * jitter + 0.08 * dir, side * 0.22, 6, 0.45);
+      } else if (style === "feather") {
+        lean(stump, i, (0.05 + 0.07 * near) * dir * jitter, side * 0.03, 7, 0.9);
+      } else if (style === "dragged") {
+        lean(stump, i, (0.45 + 0.25 * near) * dir * jitter, (x > 0 ? 1 : -1) * (0.35 + 0.15 * Math.random()), 2.2, 0.15);
       } else {
-        const near = 1 - Math.min(1, Math.abs(i - hit) * 0.5);
-        flying.push({ obj: stump, lean: { x: (0.35 + 0.55 * force * (0.5 + near)) * dir * (0.9 + Math.random() * 0.2), z: (i - hit) * (0.18 + force * 0.25) + x * 1.2 }, t: 0, rate: 3 + force * 5 });
+        lean(stump, i, (0.2 + 0.4 * force * (0.5 + near)) * dir * jitter, side * (0.18 + force * 0.25) + x * 1.2, 3 + force * 5, 0.5);
       }
     });
+    return style;
   }
   function resetStumps() {
     flying.length = 0;
@@ -3204,6 +3708,7 @@ function createSession(options) {
       s.bails.forEach((b, i) => { b.position.copy(s.home.bails[i]); b.rotation.set(0, 0, 0); });
     }
   }
+  const _up = new THREE.Vector3(), _eu = new THREE.Euler();
   function updateFlying(dt) {
     for (const f of flying) {
       if (f.v) {
@@ -3217,11 +3722,19 @@ function createSession(options) {
           f.v.multiplyScalar(0.3); f.v.y = Math.abs(f.v.y) * (f.stump ? 0.5 : 1); f.spin *= 0.5; f.spinZ = (f.spinZ || 0) * 0.5;
           /* a stump comes to rest lying on the grass */
           if (f.stump && f.v.length() < 0.6) { f.v.set(0, 0, 0); f.spin = f.spinZ = 0; f.obj.rotation.x = Math.round(f.obj.rotation.x / Math.PI - 0.5) * Math.PI + Math.PI / 2; f.obj.position.y = 0.02; }
+          /* a bail settles flat */
+          if (!f.stump && f.v.length() < 0.4) { f.v.set(0, 0, 0); f.spin = f.spinZ = 0; f.obj.rotation.x = Math.round(f.obj.rotation.x / (Math.PI / 2)) * (Math.PI / 2); f.obj.rotation.z = 0; }
         }
       } else {
-        f.t = Math.min(1, f.t + dt * (f.rate || 4));
-        f.obj.rotation.x = f.lean.x * f.t;
-        f.obj.rotation.z = f.lean.z * f.t;
+        /* a stump knocked over in the ground: it swings to its lean, overshoots
+           and rocks back, the rock dying away (wobble: how much) */
+        f.t += dt * f.rate;
+        const u = Math.min(1, f.t), ease = 1 - Math.pow(1 - u, 3);
+        const rock = f.t > 1 ? Math.exp(-(f.t - 1) * 2.2) * Math.sin((f.t - 1) * 7) * f.wobble : 0;
+        const k = ease + rock;
+        _eu.set(f.lean.x * k, 0, f.lean.z * k);
+        f.obj.rotation.copy(_eu);
+        if (f.base) f.obj.position.copy(f.base).add(_up.set(0, STUMP_H / 2, 0).applyEuler(_eu));
       }
     }
   }
@@ -3238,7 +3751,7 @@ function createSession(options) {
       return;
     }
     ball.show(true);
-    ball.trail.visible = true;
+    ball.trail.visible = !!prefs.ballTrail;
     const F = c.fielding;
     if (!F && c.pad && tau >= c.pad.t) {
       /* off the pad: it drops and rolls a little towards point */
@@ -3299,9 +3812,68 @@ function createSession(options) {
   /* ---------- players per frame ---------- */
   let clockDt = 0;
   let hitStopUntil = 0;           /* a well-struck ball: time nearly stops for a moment */
+  /* idles start at each player's own point in the loop and run at his own
+     pace, so eleven fielders don't breathe and shift their weight in step */
+  const PHASED = new Set(["field_idle", "field_ready", "keeper_crouch"]);
   function loopClip(e, name, scale = 1) {
-    if (e.clip !== name) { e.action = e.player.play(name, { fade: 0.18 }); e.clip = name; }
-    e.action.timeScale = scale;
+    if (e.seed == null) e.seed = Math.random();
+    if (e.clip !== name) {
+      e.action = e.player.play(name, { fade: 0.18 }); e.clip = name;
+      if (PHASED.has(name)) e.action.time = e.seed * e.action.getClip().duration;
+    }
+    e.action.timeScale = scale * (PHASED.has(name) ? 0.88 + 0.24 * e.seed : 1);
+  }
+  /* A run from A to B that must arrive at t1: he gets up to speed over the
+     first strides and eases down at the end (to a stop, or still moving into
+     a pickup or a catch), instead of gliding at one speed from a standing
+     start. Returns the fraction of the way covered and the speed now. */
+  function runProfile(m, now, endFrac) {
+    const T = Math.max(0.05, m.t1 - m.t0), D = m.from.distanceTo(m.to);
+    if (!m.prof) {
+      const ta = Math.min(0.45, T * 0.35), td = Math.min(0.35, T * 0.3);
+      const vmax = D / Math.max(0.05, T - ta / 2 - td * (1 - endFrac) / 2);
+      m.prof = { ta, td, vmax, vend: vmax * endFrac };
+    }
+    const { ta, td, vmax, vend } = m.prof;
+    const u = THREE.MathUtils.clamp(now - m.t0, 0, T);
+    let d, v;
+    if (u < ta) { d = vmax * u * u / (2 * ta); v = vmax * u / ta; }
+    else if (u < T - td) { d = vmax * (u - ta / 2); v = vmax; }
+    else { const x = u - (T - td); d = vmax * (T - td - ta / 2) + vmax * x - (vmax - vend) * x * x / (2 * td); v = vmax - (vmax - vend) * x / td; }
+    return { k: D > 1e-4 ? Math.min(1, d / D) : 1, speed: v, vmax };
+  }
+  /* The walk-in: as the bowler runs in, everyone fielding away from the bat
+     walks a few paces in towards the striker, and strolls back to his mark
+     once the ball is dead. Close catchers and the keeper stay put. */
+  const WALK_IN_RATE = 1.3;                  /* m/s, a brisk walk */
+  function walkInDir(e) {
+    const H = strikerHand();
+    const dx = BATTER_SPOT.x * H - e.base.x, dz = BATTER_SPOT.z - e.base.z, d = Math.hypot(dx, dz);
+    return d > 1e-3 ? { x: dx / d, z: dz / d, d } : { x: 0, z: 0, d: 0 };
+  }
+  function updateWalkInFielder(e, now, dt) {
+    if (e.walkIn == null) e.walkIn = 0;
+    if (e.role !== "fielder" || !e.base) { e.walkIn = 0; return 0; }
+    const dir = walkInDir(e);
+    const c = ballCtx;
+    const span = dir.d > 15 ? 1.6 + 1.6 * (e.seed ?? 0.5) : 0;
+    let want;
+    if ((phase === "runup" || phase === "live") && c) want = span * THREE.MathUtils.smoothstep(now - c.releaseAt, -2.4, -0.3);
+    else if (phase === "field") want = e.walkIn;       /* the ball is in play: he stays where he is */
+    else want = 0;
+    const step = THREE.MathUtils.clamp(want - e.walkIn, -WALK_IN_RATE * dt, WALK_IN_RATE * dt);
+    e.walkIn += step;
+    return dt > 0 ? step / dt : 0;
+  }
+  /* the walk-in is only drawn on top of his spot; the moment he has to go
+     somewhere (a chase, a catch, a throw to take) it becomes where he is */
+  function bakeWalkIn(e) {
+    if (!e.walkIn || e.walkIn < 0.01 || !e.base) { e.walkIn = 0; return; }
+    const dir = walkInDir(e);
+    const off = new THREE.Vector3(dir.x * e.walkIn, 0, dir.z * e.walkIn);
+    e.pos.add(off);
+    if (e.move && !e.move.baked) e.move.from.add(off);
+    e.walkIn = 0;
   }
   function timedClip(e, name, at, now) {
     if (e.clip !== name) { e.action = e.player.play(name, { fade: 0.1, loop: false }); e.clip = name; e.action.timeScale = 0; }
@@ -3322,7 +3894,23 @@ function createSession(options) {
   function updateFielder(e, now, dt) {
     const c = ballCtx;
     const ballLive = c && phase !== "setup";
-    if (e.timed && now >= e.timed.at && e.catchPose) {
+    if (e.move && !e.move.baked) { bakeWalkIn(e); e.move.baked = true; }
+    else if ((e.timed || e.override) && e.walkIn) bakeWalkIn(e);
+    let gazeAt = null, gazeW = 0;
+    /* a wicket: once his own part is done (a catch held, a throw in) each fielder
+       within reach of the pitch jumps, punches the air and claps, a beat apart */
+    const won = c && c.outcome && c.outcome.wicket && phase === "dead" && c.outcomeAt != null && e.role !== "bowler" && hasClip("field_celebrate");
+    const busy = e.timed && now < e.timed.at + (e.action ? e.action.getClip().duration : 1.5);
+    const celebrate = won && !busy && !(e.move && now < e.move.t1) && now - c.outcomeAt < 5 &&
+      Math.hypot(e.pos.x, e.pos.z - PITCH.length / 2) < 40;
+    if (celebrate) {
+      const lag = 0.25 + (fielders.indexOf(e) % 5) * 0.12;
+      const mid = V3(0, 0, PITCH.length / 2);
+      faceTo(e, bowlerW ? bowlerW.root.position : mid, Math.min(1, dt * 5));
+      if (e.move && now >= e.move.t1) e.pos.copy(e.move.to);
+      if (now >= c.outcomeAt + lag) timedClip(e, "field_celebrate", c.outcomeAt + lag, now);
+      else if (e.clip !== "field_celebrate") loopClip(e, "field_idle");
+    } else if (e.timed && now >= e.timed.at && e.catchPose) {
       /* the catch: on the spot the hands meet the ball, turning square to it */
       const cp = e.catchPose;
       if (cp.startYaw == null) cp.startYaw = e.yaw;
@@ -3340,11 +3928,14 @@ function createSession(options) {
       timedClip(e, e.timed.name, e.timed.at, now);
       if (e.face) faceTo(e, e.face(), Math.min(1, dt * 8));
     } else if (e.move && now >= e.move.t0 && now < e.move.t1) {
-      const k = (now - e.move.t0) / (e.move.t1 - e.move.t0);
+      /* into a pickup or a catch he is still moving at the end; anywhere else he pulls up */
+      const { k, speed, vmax } = runProfile(e.move, now, e.timed ? 0.45 : 0);
       e.pos.lerpVectors(e.move.from, e.move.to, k);
-      const speed = e.move.from.distanceTo(e.move.to) / Math.max(0.05, e.move.t1 - e.move.t0);
       faceTo(e, e.move.to, Math.min(1, dt * 10));
-      loopClip(e, "run", Math.min(2.2, Math.max(0.8, speed / 3.2)));
+      /* a short stroll is a walk; anything quicker is a run, its stride matched to the speed */
+      if (vmax < 2.4) loopClip(e, "walk", THREE.MathUtils.clamp(speed / 1.2, 0.6, 1.8));
+      else loopClip(e, "run", THREE.MathUtils.clamp(speed / 3.2, 0.75, 2.2));
+      if (ballLive && phase === "field") { gazeAt = ball.ball.position; gazeW = 0.7; }
     } else if (c && c.appealAt != null && now >= c.appealAt && now - c.appealAt < 3.2 && !c.fielding && appealsWith(e)) {
       /* the appeal: the keeper and the close catchers go up with the bowler,
          each a beat apart, turned to the umpire */
@@ -3361,39 +3952,58 @@ function createSession(options) {
       /* a long way round (just jogged back to his spot, back to the batter):
          he turns briskly, not a slow spin on the spot in his crouch */
       const off = Math.abs(Math.atan2(Math.sin(Math.atan2(look.x - e.pos.x, look.z - e.pos.z) - e.yaw), Math.cos(Math.atan2(look.x - e.pos.x, look.z - e.pos.z) - e.yaw)));
-      faceTo(e, look, Math.min(1, dt * (off > 1.2 ? 9 : 4)));
+      const walkV = updateWalkInFielder(e, now, dt);
+      if (walkV < -0.3 && e.walkIn > 0.4) {
+        /* strolling back to his mark: he turns and walks there */
+        faceTo(e, { x: e.base.x, z: e.base.z }, Math.min(1, dt * 5));
+      } else faceTo(e, look, Math.min(1, dt * (off > 1.2 ? 9 : 4)));
       /* the keeper crouches for the ball; between balls he stands up */
       if (e.role === "keeper" && (phase === "setup" || phase === "runup" || phase === "live")) {
         const take = c && c.delivery && !c.fielding ? c.releaseAt + keeperTakeTime(c) - 0.4 : null;
-        if (take != null && now >= take && c.result && c.result.kind !== "bowled") timedClip(e, "keeper_take", take, now);
+        if (take != null && now >= take && c.result && c.result.kind !== "bowled") {
+          /* a ball passing well wide of him (down leg, or a thick edge) gets the full-length dive */
+          if (c.keeperDive === undefined) {
+            const b = sampleAt(c.delivery.samples, take - c.releaseAt + 0.4);
+            const lx = (b.x - e.pos.x) * Math.cos(e.yaw) - (b.z - e.pos.z) * Math.sin(e.yaw);
+            c.keeperDive = Math.abs(lx) > 0.8 && Math.abs(lx) < 2.4 && b.y < 1.3 && !c.stumpTried && hasClip("keeper_dive") ? { mirror: lx < 0 } : null;
+          }
+          timedClip(e, c.keeperDive ? "keeper_dive" : c.stumpTried && hasClip("take_break") ? "take_break" : "keeper_take", take, now);
+        }
         else loopClip(e, "keeper_crouch");
-      } else loopClip(e, phase === "runup" || phase === "live" ? "field_ready" : "field_idle");
+      } else if (Math.abs(walkV) > 0.3) loopClip(e, "walk", THREE.MathUtils.clamp(Math.abs(walkV) / 1.2, 0.7, 1.3));
+      else loopClip(e, phase === "runup" || phase === "live" ? "field_ready" : "field_idle");
+      /* eyes on the ball once it's bowled (the keeper from the bowler's hand), on the batter before */
+      if (e.role === "keeper" && c && (phase === "runup" || phase === "live")) { gazeAt = ball.ball.position; gazeW = 1; }
+      else if (ballLive && phase !== "runup") { gazeAt = ball.ball.position; gazeW = 0.9; }
+      else if (!e.face) { gazeAt = { x: look.x, y: 1.1, z: look.z }; gazeW = 0.6; }
     }
+    if (gazeAt && e.player.setLookAt) e.player.setLookAt(gazeAt, gazeW);
     e.player.update(dt);
     e.player.root.position.copy(e.pos);
+    if (e.walkIn) { const dir = walkInDir(e); e.player.root.position.x += dir.x * e.walkIn; e.player.root.position.z += dir.z * e.walkIn; }
     e.player.root.rotation.y = e.yaw;
     /* a dive to the right is the left one mirrored (the bowler keeps his own arm's mirror) */
-    if (e.role !== "bowler") e.player.root.scale.x = e.catchPose && e.catchPose.mirror && e.timed && now >= e.timed.at ? -1 : 1;
+    const mirrored = (e.catchPose && e.catchPose.mirror && e.timed && now >= e.timed.at) ||
+      (e.role === "keeper" && e.clip === "keeper_dive" && c && c.keeperDive && c.keeperDive.mirror);
+    if (e.role !== "bowler") e.player.root.scale.x = mirrored ? -1 : 1;
   }
 
   /* The non-striker. Between balls he stands easy at his end, bat down,
-     watching the bowler walk back to his mark. When the bowler sets off he
-     turns to face the striker, stands up ready, and as the ball is bowled
-     backs up a stride or two out of his crease, ready to run. */
+     facing the striker; as the ball is bowled he backs up a stride or two out
+     of his crease, ready to run. */
   function updateNonStriker(model, now, dt) {
     if (!model || !model.manual || (shotActor && shotActor.player === model.player)) return;
     if (phase !== "setup" && phase !== "runup" && phase !== "live") return;
     const c = ballCtx;
     const home = { x: ENDS.B.ground.x * sideSign(), z: ENDS.B.ground.z };
     const p = model.root.position;
-    let yawWant, clip = "bat_idle", backUp = 0, speed = 1;
+    /* he always faces down the pitch towards the striker. He used to turn to
+       watch the bowler walk back to his mark, which is behind him, so between
+       balls he stood with his back to the striker, facing the camera. */
+    const yawWant = Math.PI;
+    let clip = "bat_idle", backUp = 0, speed = 1;
     const tau = c ? now - c.releaseAt : null;
-    if (!c || phase === "setup") {
-      /* watching the bowler (wherever he is) */
-      const b = bowlerW ? bowlerW.root.position : V3(0, 0, PITCH.length + 14);
-      yawWant = Math.atan2(b.x - p.x, b.z - p.z);
-    } else {
-      yawWant = Math.PI;
+    if (c && phase !== "setup") {
       /* backing up: off as the bowler gathers, a couple of walking strides */
       const start = -0.55, dur = 1.0;
       const k = THREE.MathUtils.clamp((tau - start) / dur, 0, 1);
@@ -3413,8 +4023,58 @@ function createSession(options) {
     }
   }
 
+  /* Who watches what: everyone's head follows the ball once it is bowled
+     (rig setLookAt), on top of the clips. A shot clip keeps its own head
+     until the ball is hit; then the batter watches where it went. */
+  function setGazes(now) {
+    const c = ballCtx;
+    const seen = c && ball.ball.visible ? ball.ball.position : null;
+    if (!seen) return;
+    const tau = now - c.releaseAt;
+    const afterRelease = (phase === "live" || phase === "field" || phase === "dead") && tau > 0.05;
+    /* a cutscene actor (a celebration, raising the bat, walking off) and an appeal keep their own heads */
+    const acting = (p) => shotActor && shotActor.player === p;
+    const appealing = (c.appealAt != null && now - c.appealAt < APPEAL_HOLD) || (c.reactAt != null && now - c.reactAt < REACT_HOLD);
+    if (c.modelA && c.modelA.player.setLookAt && !acting(c.modelA.player)) {
+      const ph = c.bat && c.bat.phase;
+      let w = 0;
+      if (c.modelA.manual) w = phase === "field" ? 0.6 : 0;
+      else if (ph === "stance" || ph === "backlift") w = phase === "runup" || phase === "live" ? 0.9 : 0;
+      else if (ph === "swing") w = c.contactAbs != null && now > c.contactAbs + 0.2 ? 0.85 : 0;
+      else if (ph === "leave") w = c.bat.duck ? 0.25 : 0.6;
+      if (w) c.modelA.player.setLookAt(seen, w);
+    }
+    /* the non-striker and the bowler follow the ball only while it is in play:
+       once it is dead the non-striker stopped staring down at it by the
+       stumps, and the bowler walking back no longer looked over his shoulder */
+    const inPlay = (phase === "live" || phase === "field") && !c.outcome;
+    if (c.modelB && c.modelB.player.setLookAt && afterRelease && inPlay && !acting(c.modelB.player)) c.modelB.player.setLookAt(seen, 0.8);
+    if (bowlerW && bowlerW.player.setLookAt && tau > 0.25 && inPlay && !appealing && !acting(bowlerW.player)) bowlerW.player.setLookAt(seen, 0.8);
+    if (afterRelease && clock.game > umpireSignalUntil) {
+      if (umpire && umpire.setLookAt) umpire.setLookAt(seen, 0.8);
+      if (legUmpire && legUmpire.setLookAt) legUmpire.setLookAt(seen, 0.8);
+    }
+  }
+  /* Every person on the field turns about the vertical only, and all the code
+     below sets root.rotation.y alone. If anything leaves a root with pitch or
+     roll in its Euler angles (a quaternion put back in the wrong order, as
+     replays and reviews used to do), each "rotation.y = ..." after it turns the
+     player the opposite way: the bowler ran in and stood at his mark facing
+     the camera, the non-striker faced away from the striker and the batter
+     took guard facing the keeper, and no fix to their facing ever held.
+     This puts it right before anyone is turned this frame. */
+  let uprightFixes = 0;
+  function keepUpright() {
+    const roots = [...batters.map((b) => b.root), ...fielders.map((e) => e.player.root)];
+    if (bowlerW) roots.push(bowlerW.root);
+    if (umpire) roots.push(umpire.root);
+    if (legUmpire) roots.push(legUmpire.root);
+    for (const r of roots) if (uprightYaw(r)) uprightFixes += 1;
+  }
   function updateFigures(now, dt) {
     const c = ballCtx;
+    keepUpright();
+    setGazes(now);
     /* Between balls and while a ball is bowled the bowler belongs to his own
        run-up controller, whatever else last drove him: a skipped cutscene's
        celebration, taking a throw at his stumps, a fielding move or an appeal.
@@ -3435,11 +4095,11 @@ function createSession(options) {
       if (be) { be.pos.copy(bowlerW.root.position); be.yaw = bowlerW.root.rotation.y; }
     } else if (bowlerW && shotActor && shotActor.player === bowlerW.player) {
       bowlerW.player.update(dt);
-    } else if (bowlerW && c && c.appealAt != null && now - c.appealAt < APPEAL_HOLD && !fielders[fielders.length - 1]?.override) {
+    } else if (bowlerW && c && ((c.appealAt != null && now - c.appealAt < APPEAL_HOLD) || (c.reactAt != null && now >= c.reactAt && now - c.reactAt < REACT_HOLD)) && !fielders[fielders.length - 1]?.override) {
       /* the appeal clip turns him from the batter round to the umpire; it is
          made for an unturned root, so a bowler already turned round watching
          the batter (root at PI) would have started it facing the camera */
-      if (!c.appealPlayed) { c.appealPlayed = true; bowlerW.root.rotation.y = 0; bowlerW.player.play("appeal", { fade: 0.15, loop: false }); }
+      if (!c.appealPlayed) { c.appealPlayed = true; bowlerW.root.rotation.y = 0; bowlerW.player.play(c.appealAt != null ? "appeal" : c.reactClip, { fade: 0.2, loop: false }); }
       bowlerW.player.update(dt);
     } else if (bowlerW && !fielders[fielders.length - 1]?.override) {
       /* the appeal is over: he stops facing the umpire and walks back (before,
@@ -3487,7 +4147,7 @@ function createSession(options) {
       if (c.advOff) c.modelA.root.position.z -= c.advOff;
       unGuard(c.modelA);
       /* a moment after the ball is dead (his finish held first) he relaxes */
-      if (phase === "dead" && !running && c.outcomeAt != null && now - c.outcomeAt > 1.2) {
+      if (phase === "dead" && !running && c.outcomeAt != null && now - c.outcomeAt > 1.2 && !(c.bat && c.bat.phase === "bowled")) {
         if (!c.modelA.manual && !c.advOff) c.modelA.setManual(true);
         relaxStriker(c.modelA, now, dt);
       }
@@ -3535,7 +4195,7 @@ function createSession(options) {
   }
 
   const camHips = new THREE.Vector3();
-  const CAM_GAP = 10.5;
+  const CAM_GAP = 40;
   function updateCamera(dt, now) {
     let targetPos, targetLook, targetFov;
     if (cam.mode === "cine") {
@@ -3581,29 +4241,24 @@ function createSession(options) {
          overtaken; wide enough to see the whole approach (the wider, calmer
          default view sports games settled on for batting) */
       const wide = baseFov();
-      const k = runupProgress(now);
       const hips = bowlerW && bowlerW.player && bowlerW.player.bones && bowlerW.player.bones.hips;
       if (hips) hips.getWorldPosition(camHips); else camHips.set(0, 1, bowlerW ? bowlerW.root.position.z : PITCH.length + 14);
-      const z = phase === "setup" || !ballCtx ? BOWLER_CAM.start.z : THREE.MathUtils.clamp(camHips.z + CAM_GAP, BOWLER_CAM.end.z - 1.5, BOWLER_CAM.start.z);
+      const running = ballCtx && (phase === "runup" || phase === "live") && hips && !prefs.camFixed;
+      /* between balls it holds back at the top of the stand; in the run-up it rides
+         a set gap behind the bowler's body, so he is never overtaken */
+      const z = !running ? BOWLER_CAM.start.z : THREE.MathUtils.clamp(camHips.z + CAM_GAP, BOWLER_CAM.end.z, BOWLER_CAM.start.z);
       const t = (BOWLER_CAM.start.z - z) / (BOWLER_CAM.start.z - BOWLER_CAM.end.z);
       targetPos = V3(THREE.MathUtils.lerp(BOWLER_CAM.start.x, BOWLER_CAM.end.x, t), THREE.MathUtils.lerp(BOWLER_CAM.start.y, BOWLER_CAM.end.y, t), z);
-      /* the aim drops a little towards the end so the bowler's back stays in the bottom of the frame */
-      targetLook = V3(0.1, THREE.MathUtils.lerp(1.1, 0.35, t), THREE.MathUtils.lerp(12, 4.6, Math.max(t, k)));
-      targetFov = wide * THREE.MathUtils.lerp(1.3, 0.95, Math.max(t, k));
-      if (ballCtx && (phase === "runup" || phase === "live") && hips) {
-        /* running in: a lower camera close behind him, aimed between his body
-           and the striker, and only as wide as it takes to hold both, so the
-           bowler stays in the bottom of the frame all the way to the crease */
-        targetPos.y = THREE.MathUtils.lerp(6.6, 5.6, t);
-        const toB = camHips.clone().setY(Math.max(0.6, camHips.y - 0.35)).sub(targetPos).normalize();
-        const toS = V3(0.1, 1.2, 0).sub(targetPos).normalize();
-        const span = THREE.MathUtils.radToDeg(toB.angleTo(toS));
-        targetLook = targetPos.clone().add(toB.multiplyScalar(0.55).add(toS.multiplyScalar(0.45)).normalize().multiplyScalar(20));
-        targetFov = THREE.MathUtils.clamp(span * 1.3 + 5, wide * 0.95, 46);
-      }
+      /* the frame: the striker in the middle, the far stands across the top and,
+         running in, the bowler from his boots up in the bottom */
+      const pts = [V3(0, 0, 1.2), V3(0, 2.1, -1), V3(-3, 0, -1.5), V3(3, 0, -1.5), FAR_STAND];
+      if (running) pts.push(V3(camHips.x, 0, camHips.z + 0.6), V3(camHips.x, camHips.y + 1.2, camHips.z));
+      else pts.push(V3(0, 0, PITCH.length - 2));
+      const f = frameOn(targetPos, pts, running ? 1.06 : 1.04);
+      targetLook = f.look; targetFov = f.fov;
       if (phase === "setup" && !userBatting() && match) {
         /* bowling: stand over the umpire's shoulder looking down at the target */
-        targetPos = BOWLER_CAM.end.clone().add(V3(0, 0.6, 1.5)); targetLook = V3(0.1, 0.3, 5.5); targetFov = wide * 1.2;
+        targetPos = V3(0.3, 7.8, 33); targetLook = V3(0.1, 0.3, 5.5); targetFov = wide * 1.2;
       }
     }
     /* the bowler cam glides (slower), the others keep up with the play */
@@ -3625,8 +4280,9 @@ function createSession(options) {
     }
     if (Math.abs(camera.fov - cam.fov) > 0.01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
     const d = camera.position.distanceTo(ball.ball.position);
-    const minSize = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.007;
-    ball.ball.scale.setScalar(Math.max(1, minSize / 0.104));
+    /* only far off (a broadcast view of the outfield) is it kept from shrinking to nothing */
+    const minSize = 2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.0055;
+    ball.ball.scale.setScalar(Math.max(1, minSize / (PITCH.ballRadius * 2)));
   }
 
   /* ---------- loop ---------- */
@@ -3712,7 +4368,7 @@ function createSession(options) {
   raf = requestAnimationFrame(frame);
   if (options.resume) { phase = "cinematic"; resumeMatch(options.resume); }
   else if (quick) {
-    if (skipIntro || options.quickToss) { phase = "cinematic"; cineStart = clock.game; cam.mode = "cine"; setCastVisible(false); audio.startAmbience(); showToss(); } else startIntro();
+    if (skipIntro || QUICK_TOSS) { phase = "cinematic"; cineStart = clock.game; cam.mode = "cine"; setCastVisible(false); audio.startAmbience(); showToss(); } else startIntro();
   } else {
     const startButtons = [...$("intro").querySelectorAll('[data-act="batFirst"], [data-act="bowlFirst"]')];
     startButtons.forEach((b) => { b.disabled = true; });
@@ -3732,9 +4388,9 @@ function createSession(options) {
       /* the people and the ball, for the behaviour probe */
       get ballPos() { return ball.ball.position; }, get umpire() { return umpire; }, get legUmpire() { return legUmpire; }, get bowlerW() { return bowlerW; },
       get strikerModel() { return match && match.current ? modelOf.get(match.current.striker) : null; }, get nonStrikerModel() { return match && match.current ? modelOf.get(match.current.nonStriker) : null; },
-      get shotActor() { return shotActor; }, strikerHand: () => strikerHand(), director, cutscenes, chooseBowler, showBowlerPick, switchSide, applyClock, fieldMap, openField, setUserField, get fieldPlan() { return fieldPlan; }, get phase() { return phase; }, commentary, runToss, showToss, get now() { return clock.game; }, get paused() { return paused; }, get timeouts() { return timeouts.length; }, get pending() { return timeouts.map((t) => [+t.at.toFixed(2), String(t.fn).slice(0, 60)]); }, get ballCtx() { return ballCtx; }, fielders, get batters() { return batters; },
+      get shotActor() { return shotActor; }, get uprightFixes() { return uprightFixes; }, strikerHand: () => strikerHand(), director, cutscenes, chooseBowler, showBowlerPick, switchSide, applyClock, fieldMap, openField, setUserField, get fieldPlan() { return fieldPlan; }, get phase() { return phase; }, commentary, runToss, showToss, get now() { return clock.game; }, get paused() { return paused; }, get timeouts() { return timeouts.length; }, get pending() { return timeouts.map((t) => [+t.at.toFixed(2), String(t.fn).slice(0, 60)]); }, get ballCtx() { return ballCtx; }, fielders, get batters() { return batters; },
       camera, scene, renderer, bowlPlan, begin, callRun, sendBack, bowlPress, lockRelease, startShot, endShot, dugoutCast, handOffset, scenesFor, planFielders, updateFielder, startHighlight, stopReplay, get lastBall() { return lastBall; },
-      appealFlow, runOutFlow, padHit, tape, reviews, skipNow, answerReview, advanceDown, get replayView() { return replayView; }, get cam() { return cam; },
+      appealFlow, runOutFlow, padHit, tape, reviews, skipNow, answerReview, autoplay, showBreak, requestDeclare, followOnChoice, startNextDay, get prefs() { return prefs; }, get simRun() { return simRun; }, advanceDown, get replayView() { return replayView; }, get cam() { return cam; },
       shotPerfect(shot, offset = 0, aim) { const c = ballCtx; if (aim) { input.state.padAim.x = aim.x; input.state.padAim.y = aim.y; } playShot(shot, c.releaseAt + c.plan.t - SWING_LEAD[shot] + offset); input.state.padAim.x = input.state.padAim.y = 0; },
       advance(seconds) { const p = paused; paused = false; for (let t = 0; t < seconds; t += 1 / 60) tick(1 / 60); paused = p; clock.frameReal = performance.now(); }
     }

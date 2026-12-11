@@ -69,6 +69,7 @@ export function insideCircle(p) {
 /* how many fielders may stand outside the circle in this over
    (T20 powerplay: first 30% of overs 2, then 5; ODI: first 20% 2, to 80% 4, then 5) */
 export function circleLimit(format, overIndex, fullOvers) {
+  if (format === "Test") return 9;                 /* no fielding circle in a Test */
   const k = overIndex / Math.max(1, fullOvers);
   if (format === "ODI") return k < 0.2 ? 2 : k < 0.8 ? 4 : 5;
   return overIndex < Math.max(1, Math.round(fullOvers * 0.3)) ? 2 : 5;

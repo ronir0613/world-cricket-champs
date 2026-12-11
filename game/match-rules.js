@@ -22,12 +22,32 @@
    matches, at least 1), never two overs in a row. The next over goes to the
    next eligible name in team.bowl; match.setBowler(name) picks one instead
    before the over's first ball. On a free hit only a run out stands.
+
+   Test matches: createMatch({ format: "Test", days: 5, oversPerDay: 90, ... })
+     Two innings a side, no limit on an innings or on a bowler, no free hits.
+     The match has days * oversPerDay overs; if they run out first it is a
+     draw. After the first two innings a side that leads by the follow-on
+     margin (200 for five days, 150 for three or four, 100 for two, 75 for
+     one) may make the other bat again: it does so by default, and
+     match.setFollowOn(false) before the third innings' first ball bats
+     again instead. match.declare() ends the batting side's innings. A side
+     that bats twice and stays behind loses by an innings. A new ball is due
+     every newBallAfter overs (80, scaled to a shorter day):
+     match.takeNewBall() before an over. match.testInfo() has the day,
+     session, the balls left and the lead.
    ========================================================================== */
 
 export const FORMATS = {
   T20: { overs: 20, powerplay: [[6, 2]], after: 5 },
-  ODI: { overs: 50, powerplay: [[10, 2], [40, 4]], after: 5 }
+  ODI: { overs: 50, powerplay: [[10, 2], [40, 4]], after: 5 },
+  /* no fielding circle in a Test */
+  Test: { overs: 90, powerplay: [], after: 9 }
 };
+
+/* the lead that lets a side make the other follow on (Law 14.1) */
+export function followOnMargin(days = 5) { return days >= 5 ? 200 : days >= 3 ? 150 : days === 2 ? 100 : 75; }
+/* a new ball after 80 overs of a 90-over day, scaled for a shorter day */
+export function newBallOvers(oversPerDay = 90) { return Math.max(10, Math.round((80 * oversPerDay) / 90)); }
 
 export function formatFor(overs) { return overs > 20 ? "ODI" : "T20"; }
 
@@ -36,6 +56,7 @@ export function formatFor(overs) { return overs > 20 ? "ODI" : "T20"; }
    overs 1–3 as its powerplay. */
 export function maxOutside(format, overIndex, fullOvers) {
   const f = FORMATS[format] || FORMATS.T20;
+  if (format === "Test") return f.after;
   const total = fullOvers || f.overs;
   for (const [end, limit] of f.powerplay) {
     const scaled = Math.max(1, Math.round((end * total) / f.overs));
@@ -46,6 +67,7 @@ export function maxOutside(format, overIndex, fullOvers) {
 
 /* which part of the innings an over is in: "powerplay", "middle" or "death" */
 export function phaseOf(format, overIndex, fullOvers) {
+  if (format === "Test") return "middle";
   const f = FORMATS[format] || FORMATS.T20;
   const total = fullOvers || f.overs;
   const pp = Math.max(1, Math.round((f.powerplay[0][0] * total) / f.overs));
@@ -86,14 +108,28 @@ const BOWLER_WICKETS = new Set(["bowled", "caught", "lbw", "stumped", "hit wicke
 /* superOver: a tie is settled by super overs (one over, two wickets a side;
    the side that batted second bats first; tied again, another one). On by
    default for T20s; for ODIs, pass it for knockouts. */
-export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format, superOver }) {
+export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format, superOver, days, oversPerDay, newBallAfter, followOn }) {
   format = format || formatFor(overs);
+  const test = format === "Test";
+  if (test) superOver = false;
   if (superOver == null) superOver = format === "T20";
   const innings = [];
   let current = null, result = null;
-  const maxBalls = overs * 6;
-  const perBowler = bowlerLimit(overs);
+  /* a Test: the whole match's overs, the day and the follow-on */
+  const DAYS = test ? Math.max(1, days || 5) : 0;
+  const PER_DAY = test ? Math.max(1, oversPerDay || overs || 90) : 0;
+  if (test) overs = PER_DAY;
+  const dayBalls = PER_DAY * 6;
+  const matchBalls = test ? DAYS * dayBalls : Infinity;
+  const followOnBy = test ? (followOn != null ? followOn : followOnMargin(DAYS)) : 0;
+  const newBallAt = test ? (newBallAfter || newBallOvers(PER_DAY)) : 0;
+  let followOnOffer = null;
+  const maxBalls = test ? Infinity : overs * 6;
+  const perBowler = test ? Infinity : bowlerLimit(overs);
   const limitFor = (inn) => (inn.super ? 1 : perBowler);
+  const totalBalls = () => innings.reduce((s, inn) => s + (inn.super ? 0 : inn.legal), 0);
+  /* a side's runs over all its innings */
+  const totalFor = (team) => innings.filter((inn) => inn.bat === team && !inn.super).reduce((s, inn) => s + inn.runs, 0);
 
   function startInnings(bat, sup = 0) {
     const team = teams[bat];
@@ -106,8 +142,10 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format, 
       striker: 0, nonStriker: 1, next: 2,
       bowling: [], bowler: null, overBowlers: [],
       overs: [[]], freeHit: false, fow: [], partnership: { runs: 0, balls: 0 },
-      /* the second innings of a pair chases the first */
-      target: innings.length % 2 === 1 ? prev.runs + 1 : null,
+      /* the second innings of a pair chases the first (a Test: only the fourth, set below) */
+      target: !test && innings.length % 2 === 1 ? prev.runs + 1 : null,
+      /* a Test: the legal ball of this innings the ball in use was new at */
+      ballFrom: 0, newBalls: 0, declared: false, followOn: false,
       done: false
     };
     innings.push(current);
@@ -220,7 +258,7 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format, 
     const batterBoundary = !extra || extra === "noball";
     if (batterBoundary && boundary === 4) { striker.fours += 1; inn.fours += 1; }
     if (batterBoundary && boundary === 6) { striker.sixes += 1; inn.sixes += 1; }
-    inn.freeHit = extra === "noball" || (inn.freeHit && extra === "wide");
+    inn.freeHit = !test && (extra === "noball" || (inn.freeHit && extra === "wide"));
 
     /* odd runs run: the batters have changed ends */
     if (!boundary && runs % 2 === 1) [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
@@ -256,20 +294,120 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format, 
       [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
     }
     const chased = inn.target != null && inn.runs >= inn.target;
-    const inningsEnd = inn.legal >= inn.maxBalls || inn.wkts >= allOutFor(inn.bat, inn) || chased;
+    /* a Test: the match's overs have all been bowled */
+    const timeUp = test && totalBalls() >= matchBalls;
+    const inningsEnd = inn.legal >= inn.maxBalls || inn.wkts >= allOutFor(inn.bat, inn) || chased || timeUp;
     if (overEnd && !inningsEnd) { inn.overs.push([]); assignBowler(inn, autoBowler(inn)); }
     if (inningsEnd) {
-      inn.done = true;
       if (!overEnd && bowler.balls % 6) bowler.overRuns = 0;
-      if (innings.length % 2 === 1) startInnings(inn.bowl, inn.super);
-      else {
-        result = decide();
-        /* level: a super over, the side that batted second batting first */
-        if (result.by === "tie" && superOver) { result = null; startInnings(inn.bat, inn.super + 1); }
-        else current = null;
-      }
+      endInnings(inn);
     }
-    return { overEnd: overEnd && !inningsEnd, inningsEnd, matchEnd: !!result, mark };
+    return { overEnd: overEnd && !inningsEnd, inningsEnd, matchEnd: !!result, mark, dayEnd: test && !result && overEnd && Math.floor(totalBalls() / dayBalls) > Math.floor((totalBalls() - 6) / dayBalls) };
+  }
+
+  function endInnings(inn) {
+    inn.done = true;
+    if (test) { nextTestInnings(inn); return; }
+    if (innings.length % 2 === 1) startInnings(inn.bowl, inn.super);
+    else {
+      result = decide();
+      /* level: a super over, the side that batted second batting first */
+      if (result.by === "tie" && superOver) { result = null; startInnings(inn.bat, inn.super + 1); }
+      else current = null;
+    }
+  }
+
+  /* ---- Test match: who bats next, and the result ---- */
+  function nextTestInnings(inn) {
+    const n = innings.length;
+    const timeUp = totalBalls() >= matchBalls;
+    const name = (t) => teams[t].name;
+    if (n === 4) {
+      const chasing = inn.bat, other = 1 - chasing;
+      const mine = totalFor(chasing), theirs = totalFor(other);
+      if (mine > theirs) {
+        const left = allOutFor(chasing, inn) - inn.wkts;
+        result = { winner: chasing, by: "wickets", margin: left, text: `${name(chasing)} won by ${left} wicket${left === 1 ? "" : "s"}` };
+      } else if (inn.wkts >= allOutFor(chasing, inn) && mine === theirs) result = { winner: null, by: "tie", margin: 0, text: "Match tied" };
+      else if (inn.wkts >= allOutFor(chasing, inn)) {
+        const by = theirs - mine;
+        result = { winner: other, by: "runs", margin: by, text: `${name(other)} won by ${by} run${by === 1 ? "" : "s"}` };
+      } else result = drawn();
+      current = null;
+      return;
+    }
+    if (n === 3) {
+      /* the side that has batted twice is still behind: beaten by an innings */
+      const twice = inn.bat, once = 1 - twice;
+      const behind = totalFor(once) - totalFor(twice);
+      if (behind > 0 && !inn.declared) {
+        result = { winner: once, by: "innings", margin: behind, text: `${name(once)} won by an innings and ${behind} run${behind === 1 ? "" : "s"}` };
+        current = null;
+        return;
+      }
+      if (timeUp) { result = drawn(); current = null; return; }
+      startInnings(once);
+      current.target = Math.max(1, totalFor(twice) - totalFor(once) + 1);
+      return;
+    }
+    if (timeUp) { result = drawn(); current = null; return; }
+    if (n === 1) { startInnings(inn.bowl); return; }
+    /* n === 2: the follow-on, or the first side bats again */
+    const [a, b] = innings;
+    const lead = a.runs - b.runs;
+    if (lead >= followOnBy) {
+      followOnOffer = { team: a.bat, lead, enforced: true };
+      startInnings(b.bat);
+      current.followOn = true;
+    } else startInnings(a.bat);
+  }
+  const drawn = () => ({ winner: null, by: "draw", margin: 0, text: "Match drawn" });
+
+  /* the side ahead after the first innings: make the other follow on, or bat again */
+  function setFollowOn(enforce) {
+    if (!followOnOffer || innings.length !== 3 || !current || current.legal || current.overs[0].length) return { ok: false, reason: "the third innings has started" };
+    const [a, b] = innings;
+    innings.pop();
+    startInnings(enforce ? b.bat : a.bat);
+    current.followOn = !!enforce;
+    followOnOffer.enforced = !!enforce;
+    return { ok: true };
+  }
+  /* the batting side closes its innings (a Test) */
+  function declare() {
+    const inn = current;
+    if (!test || !inn || inn.done) return { ok: false, reason: "only in a Test innings" };
+    inn.declared = true;
+    const bowler = inn.bowler;
+    if (bowler && bowler.balls % 6) bowler.overRuns = 0;
+    endInnings(inn);
+    return { ok: true, inningsEnd: true, matchEnd: !!result };
+  }
+  /* a new ball: due every newBallAt overs, taken before an over starts */
+  function newBallDue(inn = current) { return !!(test && inn && inn.legal - inn.ballFrom >= newBallAt * 6); }
+  function takeNewBall() {
+    const inn = current;
+    if (!newBallDue(inn) || inn.overs[inn.overs.length - 1].length) return false;
+    inn.ballFrom = inn.legal;
+    inn.newBalls += 1;
+    return true;
+  }
+  /* where a Test stands: the day, the session, the time left and the lead */
+  function testInfo() {
+    if (!test) return null;
+    const used = totalBalls();
+    const day = Math.min(DAYS, Math.floor(used / dayBalls) + 1);
+    const dayBall = used - (day - 1) * dayBalls;
+    const s1 = Math.round(PER_DAY / 3) * 6, s2 = Math.round((2 * PER_DAY) / 3) * 6;
+    const inn = current;
+    const bat = inn ? inn.bat : null;
+    return {
+      days: DAYS, oversPerDay: PER_DAY, day, dayBall, ballsPerDay: dayBalls,
+      session: dayBall < s1 ? 1 : dayBall < s2 ? 2 : 3, sessionBreaks: [s1, s2],
+      ballsLeftDay: dayBalls - dayBall, ballsLeftMatch: Math.max(0, matchBalls - used), matchBalls, used,
+      lead: bat == null ? 0 : totalFor(bat) - totalFor(1 - bat),
+      ballAge: inn ? inn.legal - inn.ballFrom : 0, newBallAfter: newBallAt, followOnMargin: followOnBy, followOnOffer
+    };
   }
 
   function decide() {
@@ -307,10 +445,17 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format, 
   }
 
   return {
-    overs, wickets, teams, innings, ball, format, perBowler, maxBalls, superOver,
-    /* balls in this innings: the match's, or 6 in a super over */
-    ballsIn(inn = current) { return inn ? inn.maxBalls : maxBalls; },
+    overs, wickets, teams, innings, ball, format, perBowler, maxBalls, superOver, test,
+    days: DAYS, oversPerDay: PER_DAY,
+    /* balls in this innings: the match's, or 6 in a super over (a Test: as
+       many as the match has left) */
+    ballsIn(inn = current) {
+      if (test) return (inn ? inn.legal : 0) + Math.max(0, matchBalls - totalBalls());
+      return inn ? inn.maxBalls : maxBalls;
+    },
     setBowler, eligibleBowlers, nrrTotals,
+    declare, setFollowOn, newBallDue, takeNewBall, testInfo, totalFor, totalBalls,
+    get followOnOffer() { return followOnOffer; },
     get current() { return current; },
     get result() { return result; },
     oversText(inn) { return oversText(inn.legal); },
@@ -328,12 +473,16 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format, 
     },
     rates(inn = current) {
       if (!inn) return { crr: 0, rrr: null, need: null, ballsLeft: 0 };
-      const ballsLeft = inn.maxBalls - inn.legal;
+      const ballsLeft = (test ? inn.legal + Math.max(0, matchBalls - totalBalls()) : inn.maxBalls) - inn.legal;
       const need = inn.target != null ? inn.target - inn.runs : null;
       return { crr: runRate(inn.runs, inn.legal), rrr: need != null ? requiredRate(need, ballsLeft) : null, need, ballsLeft };
     },
     needText(inn) {
       if (!inn || inn.target == null) return "";
+      if (test) {
+        const need = inn.target - inn.runs;
+        return need > 0 ? `Need ${need} to win` : "";
+      }
       const need = inn.target - inn.runs, left = inn.maxBalls - inn.legal;
       return need > 0 ? `Need ${need} off ${left} ball${left === 1 ? "" : "s"}` : "";
     }

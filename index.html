@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="shell.css">
   <!-- Pro look (default). Remove this line to drop it; Settings > Display > Style switches styles. -->
   <link rel="stylesheet" href="pro.css">
+  <link rel="stylesheet" href="competitions.css">
   <link rel="stylesheet" href="game/game.css">
   <link rel="stylesheet" href="story.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }</script>
@@ -269,6 +270,14 @@
             <button class="pro-tile pro-tile-art" type="button" data-pro-go="quick-match">
               <span class="pro-tile-head"><span class="pro-tile-title">Quick Match</span><span class="pro-tile-note">Any two teams</span></span>
               <img class="pro-tile-fill" src="assets/photos/matchday-2.jpg" alt="" aria-hidden="true">
+            </button>
+            <button class="pro-tile pro-tile-art" type="button" data-pro-go="tournaments">
+              <span class="pro-tile-head"><span class="pro-tile-title">Tournaments</span><span class="pro-tile-note">World Cups, Asia Cup, T20 leagues</span></span>
+              <img class="pro-tile-fill" src="assets/photos/matchday-1.jpg" alt="" aria-hidden="true">
+            </button>
+            <button class="pro-tile pro-tile-art" type="button" data-pro-go="series">
+              <span class="pro-tile-head"><span class="pro-tile-title">Series</span><span class="pro-tile-note">Test, ODI or T20I v any country</span></span>
+              <img class="pro-tile-fill" src="assets/photos/cape-town.jpg" alt="" aria-hidden="true">
             </button>
             <button class="pro-tile pro-tile-art" type="button" data-pro-go="nets">
               <span class="pro-tile-head"><span class="pro-tile-title">Practice Nets</span><span class="pro-tile-note">Drills</span></span>
@@ -803,12 +812,22 @@
           <h2 id="qmFormatTitle" class="qm-panel-title">Choose the format</h2>
           <fieldset class="choice-group">
             <legend class="visually-hidden">Format</legend>
-            <div class="choice-grid choice-grid-4">
+            <div class="choice-grid choice-grid-4 choice-grid-5">
               <label class="choice-tile"><input type="radio" name="qmFormat" value="5" checked><span class="choice-title">5 overs</span><span class="choice-copy">A short T20</span></label>
               <label class="choice-tile"><input type="radio" name="qmFormat" value="10"><span class="choice-title">10 overs</span><span class="choice-copy">T20 rules</span></label>
               <label class="choice-tile"><input type="radio" name="qmFormat" value="20"><span class="choice-title">T20</span><span class="choice-copy">20 overs a side</span></label>
               <label class="choice-tile"><input type="radio" name="qmFormat" value="50"><span class="choice-title">One-day</span><span class="choice-copy">50 overs a side</span></label>
+              <label class="choice-tile"><input type="radio" name="qmFormat" value="Test"><span class="choice-title">Test</span><span class="choice-copy">Two innings, in whites</span></label>
             </div>
+          </fieldset>
+          <fieldset class="choice-group" id="qmTestLengthGroup" hidden>
+            <legend>Test length</legend>
+            <div class="segmented">
+              <label><input type="radio" name="qmTestLength" value="5x90" checked><span>5 days · 90 overs</span></label>
+              <label><input type="radio" name="qmTestLength" value="5x30"><span>5 days · 30 overs</span></label>
+              <label><input type="radio" name="qmTestLength" value="3x15"><span>3 days · 15 overs</span></label>
+            </div>
+            <p class="settings-hint">Shorter days keep every Test rule. Autoplay in the pause menu sims a session or a whole day.</p>
           </fieldset>
           <fieldset class="choice-group">
             <legend>Difficulty</legend>
@@ -888,6 +907,17 @@
         <button id="qmPrev" class="btn-back" type="button"><span class="btn-back-icon" aria-hidden="true"></span>Previous</button>
         <button id="qmNext" class="cwc-primary qm-next" type="button">Next: Format <span aria-hidden="true">→</span></button>
       </footer>
+    </section>
+
+    <section id="compPage" class="career-flow-page feature-page comp-page" aria-labelledby="compTitle" hidden>
+      <header class="page-header">
+        <button class="btn-back" type="button" data-comp-back><span class="btn-back-icon" aria-hidden="true"></span><span data-comp-back-label>Home</span></button>
+        <div>
+          <p class="eyebrow" id="compEyebrow">Play</p>
+          <h1 id="compTitle">Tournaments</h1>
+        </div>
+      </header>
+      <div id="compBody" class="comp-body"></div>
     </section>
 
     <section id="trophyPage" class="career-flow-page feature-page" aria-labelledby="trophyTitle" hidden>
@@ -1080,6 +1110,7 @@
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="Settings sections">
           <button type="button" data-settings-tab="audio" aria-current="true">Audio</button>
+          <button type="button" data-settings-tab="gameplay">Gameplay</button>
           <button type="button" data-settings-tab="display">Display</button>
           <button type="button" data-settings-tab="access">Accessibility</button>
           <button type="button" data-settings-tab="controls">Controls</button>
@@ -1102,8 +1133,76 @@
             <label class="volume-field" for="sfxVolume"><span>Effects volume</span><output id="sfxVolumeValue" for="sfxVolume">60%</output>
               <input id="sfxVolume" type="range" min="0" max="100" step="5" value="60">
             </label>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="commentary">
+              <span>Commentary</span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <label class="volume-field" for="commentaryVolume"><span>Commentary volume</span><output id="commentaryVolumeValue" for="commentaryVolume">90%</output>
+              <input id="commentaryVolume" type="range" min="0" max="100" step="5" value="90">
+            </label>
             <button id="hapticsToggle" class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="true">
               <span>Vibration on supported phones</span><span class="switch" aria-hidden="true"></span>
+            </button>
+          </section>
+
+          <section class="settings-panel" data-settings-panel="gameplay" aria-labelledby="gameplayTitle" hidden>
+            <h2 id="gameplayTitle">Gameplay</h2>
+            <fieldset class="choice-group">
+              <legend>Difficulty for new matches</legend>
+              <div class="segmented">
+                <label><input type="radio" name="settingDifficulty" value="Easy"><span>Easy</span></label>
+                <label><input type="radio" name="settingDifficulty" value="Medium"><span>Medium</span></label>
+                <label><input type="radio" name="settingDifficulty" value="Hard"><span>Hard</span></label>
+              </div>
+              <p class="settings-hint">Used by tournaments and series. Easy shows where each ball will pitch.</p>
+            </fieldset>
+            <h3 class="settings-section-label">Skip cutscenes</h3>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="skipIntro">
+              <span>Match intro and toss ceremony<small class="settings-row-hint">Go straight to a quick toss</small></span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="skipWalkouts">
+              <span>Walk-outs<small class="settings-row-hint">The teams and each new batter</small></span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="skipCelebrations">
+              <span>Celebrations<small class="settings-row-hint">Wickets, fifties, hundreds and the dugout</small></span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="skipOverCards">
+              <span>End-of-over summaries</span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="skipReplays">
+              <span>Replays</span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="skipReviews">
+              <span>Reviews<small class="settings-row-hint">Straight to the third umpire's decision</small></span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <p class="settings-hint">Skipped scenes end the same way as pressing Skip. You can change these in a match from Pause, Settings.</p>
+            <h3 class="settings-section-label">Autoplay</h3>
+            <fieldset class="choice-group">
+              <legend>Autoplay speed</legend>
+              <div class="segmented">
+                <label><input type="radio" name="settingAutoplay" value="watch"><span>Watch the ticker</span></label>
+                <label><input type="radio" name="settingAutoplay" value="instant"><span>Instant</span></label>
+              </div>
+              <p class="settings-hint">Pause a match and choose Autoplay to play on to the end of the over, a few overs, the innings, a Test session or day, or the end.</p>
+            </fieldset>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="autoBowler">
+              <span>Pick my bowlers for me<small class="settings-row-hint">The captain chooses at the start of each over</small></span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <h3 class="settings-section-label">On screen</h3>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="timingBar">
+              <span>Timing bar after each shot</span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="hints">
+              <span>Button hints</span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="ballTrail">
+              <span>Ball trail</span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <h3 class="settings-section-label">Camera</h3>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="camFollow">
+              <span>Follow the ball after the shot</span><span class="switch" aria-hidden="true"></span>
+            </button>
+            <button class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false" data-setting="camFixed">
+              <span>Fixed batting camera<small class="settings-row-hint">Stays back instead of riding in with the bowler</small></span><span class="switch" aria-hidden="true"></span>
             </button>
           </section>
 
@@ -2173,7 +2272,7 @@
       if (last && qmTeam(last.home) && qmTeam(last.away)) {
         /* your last setup: open on the summary, one tap from the match */
         qm.home = last.home; qm.away = last.away; qm.activeSlot = "away"; qm.step = QM_STEPS.length - 1;
-        [["qmFormat", last.format], ["qmDifficulty", last.difficulty], ["qmPitch", last.pitch], ["qmWeather", last.weather], ["qmTime", last.time], ["qmStart", last.start]].forEach(([name, value]) => {
+        [["qmFormat", last.format], ["qmTestLength", last.testLength], ["qmDifficulty", last.difficulty], ["qmPitch", last.pitch], ["qmWeather", last.weather], ["qmTime", last.time], ["qmStart", last.start]].forEach(([name, value]) => {
           const input = quickMatchPage.querySelector(`input[name=${name}][value="${value}"]`);
           if (input) input.checked = true;
         });
@@ -2192,7 +2291,7 @@
     /* the setup as the match needs it, saved for next time */
     function qmSetup() {
       const setup = {
-        home: qm.home, away: qm.away, format: qmValue("qmFormat"), difficulty: qmValue("qmDifficulty"),
+        home: qm.home, away: qm.away, format: qmValue("qmFormat"), testLength: qmValue("qmTestLength"), difficulty: qmValue("qmDifficulty"),
         venue: document.querySelector("#qmVenue").value, pitch: qmValue("qmPitch"), weather: qmValue("qmWeather"),
         time: qmValue("qmTime"), start: qmValue("qmStart")
       };
@@ -2201,6 +2300,9 @@
     }
 
     function qmTeam(code) { return QM_TEAMS.find((team) => team.code === code); }
+    /* the Test length only matters for a Test */
+    function syncQmTestLength() { document.querySelector("#qmTestLengthGroup").hidden = qmValue("qmFormat") !== "Test"; }
+    document.querySelector("#quickMatchPage").addEventListener("change", (event) => { if (event.target.name === "qmFormat") syncQmTestLength(); });
     function qmValue(name) { return quickMatchPage.querySelector(`input[name=${name}]:checked`).value; }
 
     function renderQmTeams() {
@@ -2225,7 +2327,8 @@
       const home = qmTeam(qm.home);
       const away = qmTeam(qm.away);
       const overs = Number(qmValue("qmFormat"));
-      const format = `${overs > 20 ? "One-day" : "T20"} · ${overs} overs a side`;
+      const [days, perDay] = qmValue("qmTestLength").split("x");
+      const format = qmValue("qmFormat") === "Test" ? `Test · ${days} days of ${perDay} overs` : `${overs > 20 ? "One-day" : "T20"} · ${overs} overs a side`;
       document.querySelector("#qmSumHomeFlag").innerHTML = flagImg(home.flag);
       document.querySelector("#qmSumAwayFlag").innerHTML = flagImg(away.flag);
       document.querySelector("#qmSumHome").textContent = home.name;
@@ -2247,6 +2350,7 @@
       qmNext.firstChild.textContent = last ? "Start match " : `Next: ${QM_STEPS[qm.step + 1]} `;
       document.querySelectorAll(".qm-error").forEach((error) => { error.hidden = true; });
       if (qm.step === 0) renderQmTeams();
+      syncQmTestLength();
       if (last) renderQmSummary();
       document.title = `Quick Match · ${QM_STEPS[qm.step]} | World Cricket Champs`;
     }
@@ -2335,6 +2439,7 @@
   </script>
   <script src="features.js"></script>
   <script type="module" src="story-ui.js"></script>
+  <script type="module" src="competitions-ui.js"></script>
   <script src="shell.js"></script>
   <script src="presentation.js"></script>
   <!-- Pro layout behaviour. Remove together with pro.css to drop Pro. -->

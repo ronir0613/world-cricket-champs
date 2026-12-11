@@ -855,28 +855,28 @@ function boundaryLife(quality, labels = {}) {
 const LOOKS = {
   morning: {
     top: "#6a9ad2", horizon: "#f1dcc2", below: "#d8d2c8",
-    fog: "#e4e1d8", fogNear: 110, fogFar: 560,
+    fog: "#e4e1d8", fogNear: 70, fogFar: 640,
     skyFill: "#d6e1f2", groundFill: "#4a5c38", fill: 1.15,
     sun: [44, 20, 18], sunColour: "#ffd9ab", sunIntensity: 4.0,
     exposure: 1.0, heads: 0.8, floods: 0
   },
   afternoon: {
     top: "#4f8fd8", horizon: "#d8e7f5", below: "#c9d7e6",
-    fog: "#cfdceb", fogNear: 220, fogFar: 700,
+    fog: "#cfdceb", fogNear: 105, fogFar: 880,
     skyFill: "#dbe9ff", groundFill: "#4a6b3a", fill: 1.15,
     sun: [-28, 46, 12], sunColour: "#fff4e2", sunIntensity: 2.6,
     exposure: 1.0, heads: 0.8, floods: 0
   },
   evening: {
     top: "#40619f", horizon: "#ffbb7a", below: "#d4977a",
-    fog: "#e6b48c", fogNear: 150, fogFar: 640,
+    fog: "#e6b48c", fogNear: 90, fogFar: 760,
     skyFill: "#e6dccd", groundFill: "#46553a", fill: 1.1,
     sun: [-50, 15, -14], sunColour: "#ffbf80", sunIntensity: 3.8,
     exposure: 1.0, heads: 2.2, floods: 0.35
   },
   night: {
     top: "#03060f", horizon: "#16213a", below: "#0c1019",
-    fog: "#0d1322", fogNear: 260, fogFar: 820,
+    fog: "#0d1322", fogNear: 220, fogFar: 900,
     skyFill: "#3c4d6e", groundFill: "#1c2a1a", fill: 0.3,
     sun: [-12, 52, 10], sunColour: "#eef3ff", sunIntensity: 1.0,
     exposure: 1.1, heads: 3.2, floods: 1
@@ -1098,12 +1098,12 @@ export function buildBall(scene) {
     for (let x = 0; x < w; x += 6) { ctx.fillRect(x, h / 2 - 8, 3, 2); ctx.fillRect(x + 3, h / 2 + 6, 3, 2); }
   });
   const ball = new THREE.Mesh(
-    new THREE.SphereGeometry(PITCH.ballRadius * 1.45, 24, 16),
+    new THREE.SphereGeometry(PITCH.ballRadius, 24, 16),           /* regulation size (it was drawn 1.45 times too big) */
     new THREE.MeshStandardMaterial({ map: leather, roughness: 0.32, emissive: "#5a0010", emissiveIntensity: 0.25 })
   );
   ball.rotation.z = 0.35;
   ball.castShadow = true;
-  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.35, depthWrite: false }));
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.045, 16), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.35, depthWrite: false }));
   blob.rotation.x = -Math.PI / 2;
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.16, 24), new THREE.MeshBasicMaterial({ color: "#ffe14d", transparent: true, opacity: 0.85, depthWrite: false }));
   marker.rotation.x = -Math.PI / 2;

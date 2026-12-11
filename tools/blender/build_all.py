@@ -157,6 +157,9 @@ manifest = {
               "bails": "same origin as stumps; nodes bail_off, bail_leg"},
     "clips": {c.name: {"group": c.group, "file": "anim_%s.glb" % c.group, "frames": c.frames,
                        "duration": round(c.frames / L.FPS, 3), "loop": c.loop, "outfit": c.outfit,
+                       # which hands hold the bat: "both", "R", "L", "none" (or absent: no bat)
+                       **({"hold": "both"} if c.flags.get("mode") == "bat" else
+                          {"hold": c.flags.get("bat_hand", "R")} if c.flags.get("mode") == "bat1" else {}),
                        "events": {k: round(v / L.FPS, 3) for k, v in c.events.items()}, "notes": c.notes}
               for c in clips}}
 with open(os.path.join(OUT, "clips.json"), "w") as fh:

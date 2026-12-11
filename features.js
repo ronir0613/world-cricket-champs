@@ -640,9 +640,11 @@ const QM_SQUAD = { NZL: "NZ" };
 const QM_PITCH = { Balanced: "hard", Flat: "dead", Green: "green", Dusty: "dusty" };
 window.startQuickMatch = async function startQuickMatch(setup) {
   if (!setup) { showLoading("Quick Match"); openQuickMatch(); return; }
-  const overs = Number(setup.format) || 5;
-  const odi = overs > 20;
-  const dayNight = setup.time === "Day-night";
+  const test = setup.format === "Test";
+  const [days, perDay] = String(setup.testLength || "5x90").split("x").map(Number);
+  const overs = test ? perDay : Number(setup.format) || 5;
+  const odi = overs > 20 && !test;
+  const dayNight = setup.time === "Day-night" && !test;
   try {
     if (typeof showLoading === "function") showLoading("Quick Match");
     matchModule = matchModule || await import("./game/practice-match.js");
@@ -651,13 +653,14 @@ window.startQuickMatch = async function startQuickMatch(setup) {
       teamCode: QM_SQUAD[setup.home] || setup.home,
       oppCode: QM_SQUAD[setup.away] || setup.away,
       overs,
-      format: odi ? "ODI" : "T20",
+      format: test ? "Test" : odi ? "ODI" : "T20",
+      ...(test ? { days, oversPerDay: perDay, startHour: 10.5 } : {}),
       level: QM_LEVELS[setup.difficulty] || "Domestic", difficulty: QM_LEVELS[setup.difficulty] ? setup.difficulty : "Medium",
       venue: setup.venue,
       pitch: QM_PITCH[setup.pitch] || "hard",
       weather: String(setup.weather || "Sunny").toLowerCase(),
       /* day: T20s from 14:00, one-dayers from 10:00; day-night: 18:00 and 14:00, under lights later */
-      startHour: odi ? (dayNight ? 14 : 10) : (dayNight ? 18 : 14),
+      ...(test ? {} : { startHour: odi ? (dayNight ? 14 : 10) : (dayNight ? 18 : 14) }),
       quickToss: setup.start === "quick",
       onExit() {
         showPage(homeMenu, "Home | World Cricket Champs");
@@ -680,6 +683,23 @@ window.startCwcMatch = async function startCwcMatch({ teamCode, oppCode, overs, 
     matchModule.startPracticeMatch({
       mode: "quick", teamCode, oppCode, overs, format: "ODI", startHour, knockout, label, noRestart: true,
       level: QM_LEVELS[diff] || "Domestic", difficulty: diff, cwc, venue, resume,
+      onComplete,
+      onExit() { if (onExit) onExit(); }
+    });
+  } catch (error) {
+    console.error(error);
+    showToast("The match couldn't start on this device.");
+  }
+};
+/* ---------- Tournaments and series (competitions-ui.js): your match in 3D ---------- */
+window.startCompMatch = async function startCompMatch({ teamCode, oppCode, format, overs, days, oversPerDay, startHour, knockout, label, difficulty, venue, comp, backLabel, onComplete, onExit, resume }) {
+  const diff = QM_LEVELS[difficulty] ? difficulty : "Medium";
+  try {
+    if (typeof showLoading === "function") showLoading(backLabel || "Tournaments");
+    matchModule = matchModule || await import("./game/practice-match.js");
+    matchModule.startPracticeMatch({
+      mode: "quick", teamCode, oppCode, format, overs, days, oversPerDay, startHour, knockout, label, noRestart: true,
+      level: QM_LEVELS[diff], difficulty: diff, venue, comp, backLabel, resume,
       onComplete,
       onExit() { if (onExit) onExit(); }
     });
@@ -724,6 +744,11 @@ window.resumeSavedMatch = async function resumeSavedMatch() {
       if (typeof showLoading === "function") showLoading("CWC27");
       const ok = window.CWC27 && await window.CWC27.resumeFixture(saved);
       if (!ok) { showToast("That CWC27 match can't be continued any more."); window.discardSavedMatch(); home(); }
+      return !!ok;
+    }
+    if (o.comp) {
+      const ok = window.CompUI && await window.CompUI.resume(saved);
+      if (!ok) { showToast("That match can't be continued any more."); window.discardSavedMatch(); home(); }
       return !!ok;
     }
     if (typeof showLoading === "function") showLoading(o.mode === "quick" ? "Quick Match" : "Practice match");

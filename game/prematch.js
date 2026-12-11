@@ -31,9 +31,9 @@ const ease = (k) => k * k * (3 - 2 * k);
 const clamp01 = (k) => Math.max(0, Math.min(1, k));
 /* the walk clip covers about this many metres a second at timeScale 1 */
 const WALK_PACE = 1.2;
-const STAFF = { shirt: "#f26b1d", trousers: "#232a36", helmet: "#232a36", trim: "#e6ff3a" };
-const SUIT = { shirt: "#1a2130", trousers: "#1a2130", helmet: "#1a2130", trim: "#c9ced8" };
-const GUEST = { shirt: "#5a6270", trousers: "#2a2f38", helmet: "#2a2f38", trim: "#e7e3d6" };
+const STAFF = { shirt: "#f26b1d", trousers: "#232a36", helmet: "#232a36", trim: "#e6ff3a", panel: "#f26b1d", sponsor: "#f26b1d" };
+const SUIT = { shirt: "#1a2130", trousers: "#1a2130", helmet: "#1a2130", trim: "#c9ced8", panel: "#1a2130", sponsor: "#1a2130" };
+const GUEST = { shirt: "#5a6270", trousers: "#2a2f38", helmet: "#2a2f38", trim: "#e7e3d6", panel: "#5a6270", sponsor: "#5a6270" };
 /* the toss is held on the pitch, a little towards the striker's end, facing +x */
 const TOSS_AT = V3(0.15, 0, 9.2);
 /* the coin lies on the pitch, whose surface is 1 cm up (world.js): resting
@@ -532,10 +532,28 @@ export function createPrematch({ scene, teams, skins, lod = 0, farLod = 1, dugou
       } };
     }
     const F = frame;
+    /* a different shot each walkout: ahead of the group tracking back with them;
+       down low at the gate looking up as they file past, the camera rising; or
+       behind them, high, the aim lifting off their backs to the whole ground */
+    const style = Math.floor(Math.random() * 3);
     return { at(t) {
       /* framed on the group a step or two behind the leader (who sets off a second in) */
       const s = t - t0;
       const lead = Math.max(1.2, (s - lag) * 1.3 - 1.2);
+      if (style === 1) {
+        const k = ease(clamp01(s / 5));
+        return {
+          pos: exit.clone().addScaledVector(F.fwd, 4.6).addScaledVector(F.side, -F.gate * 3.4).setY(0.45 + k * 1.3),
+          look: exit.clone().addScaledVector(F.fwd, lead).setY(1.5 - k * 0.3), fov: 38 - k * 4
+        };
+      }
+      if (style === 2) {
+        const k = ease(clamp01(s / 5));
+        return {
+          pos: exit.clone().addScaledVector(F.fwd, lead - 4.6).addScaledVector(F.side, F.gate * 2.6).setY(3.3 + k * 1.0),
+          look: exit.clone().addScaledVector(F.fwd, lead + 3 + k * 9).setY(0.9 + k * 0.6), fov: 38 + k * 10
+        };
+      }
       return {
         pos: exit.clone().addScaledVector(F.fwd, lead + 7.2).addScaledVector(F.side, -F.gate * 2.1).setY(1.55),
         look: exit.clone().addScaledVector(F.fwd, lead).setY(1.15), fov: 34
