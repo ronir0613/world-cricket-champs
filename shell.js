@@ -12,7 +12,10 @@ const splashEl = document.querySelector("#splash");
 
 /* ---------- Global settings, shared by every save ---------- */
 const SETTINGS_KEY = "wcc-settings";
-const SETTINGS_DEFAULTS = { skin: "pro", sfx: true, sfxVolume: 0.6, haptics: true, theme: "day", text: "100", reduceMotion: false, colour: "off", timingOffset: 0, graphics: "auto" };
+const SETTINGS_DEFAULTS = { skin: "pro", sfx: true, sfxVolume: 0.6, haptics: true, theme: "day", text: "100", reduceMotion: false, colour: "off", timingOffset: 0, graphics: "auto",
+  /* gameplay (read by game/practice-match.js; the pause menu changes some of them too) */
+  difficulty: "Medium", commentary: true, commentaryVolume: 0.9, skipIntro: false, skipWalkouts: false, skipCelebrations: false, skipOverCards: false,
+  skipReplays: false, skipReviews: false, autoplaySpeed: "watch", autoBowler: false, timingBar: true, hints: true, ballTrail: true, camFollow: true, camFixed: false };
 
 function readSettings() {
   try { return { ...SETTINGS_DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; }
@@ -20,7 +23,8 @@ function readSettings() {
 }
 let settings = readSettings();
 function saveSettings(patch) {
-  settings = { ...settings, ...patch };
+  /* a match may have changed some since (its pause menu): start from what is stored */
+  settings = { ...readSettings(), ...patch };
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) { /* Storage may be unavailable. */ }
   applySettings();
 }
@@ -463,9 +467,19 @@ function syncSettingsControls() {
   const text = settingsPage.querySelector(`input[name=settingText][value="${settings.text}"]`);
   if (text) text.checked = true;
   document.querySelector("#colourMode").value = settings.colour;
+  settingsPage.querySelectorAll("[data-setting]").forEach((button) => button.setAttribute("aria-checked", String(!!settings[button.dataset.setting])));
+  const cv = Math.round((settings.commentaryVolume ?? 0.9) * 100);
+  document.querySelector("#commentaryVolume").value = String(cv);
+  document.querySelector("#commentaryVolumeValue").textContent = `${cv}%`;
+  for (const [name, key] of [["settingDifficulty", "difficulty"], ["settingAutoplay", "autoplaySpeed"]]) {
+    const input = settingsPage.querySelector(`input[name=${name}][value="${settings[key]}"]`);
+    if (input) input.checked = true;
+  }
 }
+window.wccSettings = () => readSettings();
 function openSettings(tabName = "audio") {
   if (cwcAppEl.classList.contains("is-active")) window.CWC27.close();
+  settings = readSettings();
   syncSettingsControls();
   showSettingsTab(tabName);
   showPage(settingsPage, "Settings | World Cricket Champs");
@@ -478,6 +492,11 @@ document.querySelector("#hapticsToggle").addEventListener("click", () => { saveS
 document.querySelector("#motionToggle").addEventListener("click", () => { saveSettings({ reduceMotion: !settings.reduceMotion }); syncSettingsControls(); });
 document.querySelector("#sfxVolume").addEventListener("input", (event) => { saveSettings({ sfxVolume: Number(event.target.value) / 100 }); syncSettingsControls(); });
 document.querySelector("#sfxVolume").addEventListener("change", () => WCCSound.play("select"));
+settingsPage.querySelectorAll("[data-setting]").forEach((button) => button.addEventListener("click", () => {
+  saveSettings({ [button.dataset.setting]: !readSettings()[button.dataset.setting] });
+  syncSettingsControls();
+}));
+document.querySelector("#commentaryVolume").addEventListener("input", (event) => { saveSettings({ commentaryVolume: Number(event.target.value) / 100 }); syncSettingsControls(); });
 /* shot timing calibration (game/press-time.js): positive = the player presses late */
 document.querySelector("#timingOffset").addEventListener("input", (event) => { saveSettings({ timingOffset: Number(event.target.value) }); syncSettingsControls(); });
 settingsPage.addEventListener("change", (event) => {
@@ -486,6 +505,8 @@ settingsPage.addEventListener("change", (event) => {
   if (event.target.name === "settingText") saveSettings({ text: event.target.value });
   if (event.target.name === "settingGraphics") saveSettings({ graphics: event.target.value });
   if (event.target.id === "colourMode") saveSettings({ colour: event.target.value });
+  if (event.target.name === "settingDifficulty") saveSettings({ difficulty: event.target.value });
+  if (event.target.name === "settingAutoplay") saveSettings({ autoplaySpeed: event.target.value });
 });
 
 /* Pause menu "Profile and settings" now opens Settings; add a Profile entry. */

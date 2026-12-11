@@ -7,8 +7,12 @@
      teams: two team objects (game/squads.js makeTeam). first: index of the
      side batting first; leave it out for a simulated toss.
      -> { match, result, toss, card }
-   simulateTo(match, "ball" | "over" | "innings" | "match", { rng, seed, chooseBowlers })
-     plays on from where a live match stands (skipping ahead).
+   simulateTo(match, until, { rng, seed, chooseBowlers, decide })
+     plays on from where a live match stands (skipping ahead). until:
+     "ball" | "over" | "overs:N" | "innings" | "session" | "day" | "match".
+     The captains' calls (bowler, new ball, declaration, follow-on) are made
+     by captainCalls() unless decide is false.
+   Tests: simulateMatch({ format: "Test", days, oversPerDay, ... }).
    scorecard(match) -> plain data for screens and season stats.
 
    Ball outcomes come from the batter's bat rating against the bowler's bowl
@@ -47,8 +51,14 @@ const EXTRAS = {
   T20: { wide: 0.034, noball: 0.005, bye: 0.004, legbye: 0.014 },
   ODI: { wide: 0.020, noball: 0.003, bye: 0.003, legbye: 0.010 }
 };
+/* a Test: the new ball (first 15 overs of it) and the rest */
+BASE.Test = {
+  newball: { W: 0.0165, 1: 0.15, 2: 0.035, 3: 0.012, 4: 0.07, 6: 0.002 },
+  middle: { W: 0.0125, 1: 0.18, 2: 0.04, 3: 0.01, 4: 0.062, 6: 0.005 }
+};
+EXTRAS.Test = { wide: 0.006, noball: 0.006, bye: 0.004, legbye: 0.008 };
 /* par scoring rate for the chase pressure: runs per ball */
-const PAR = { T20: 8.1 / 6, ODI: 5.6 / 6 };
+const PAR = { T20: 8.1 / 6, ODI: 5.6 / 6, Test: 3.3 / 6 };
 
 const DEFAULT = { bat: 45, bowl: 40, bowling: "pace" };
 function ratingOf(team, name) {
@@ -67,9 +77,26 @@ function pick(rng, weights) {
   return Object.keys(weights)[0];
 }
 
+/* a Test side's intent: block for a draw, push on for a declaration, chase */
+function testAggression(match, inn) {
+  const info = match.testInfo();
+  let a = 1;
+  if (inn.target != null) {
+    const need = inn.target - inn.runs;
+    const ratio = need / Math.max(1, info.ballsLeftMatch) / PAR.Test;
+    if (ratio > 1.5) a = 0.55;                       /* out of reach: bat for the draw */
+    else a = Math.min(1.45, Math.max(0.8, 0.75 + 0.45 * ratio));
+  } else if (match.innings.length === 3 && !inn.followOn && info.lead > 120) a = 1.3;   /* runs for the declaration */
+  else if (inn.followOn || (match.innings.length >= 3 && info.lead < 0)) a = 0.85;
+  /* the tail swings */
+  if (inn.wkts >= 8) a *= 1.15;
+  return a;
+}
+
 /* how hard the batting side is going: 1 = normal */
 function aggression(match, inn, phase) {
   const fmt = match.format;
+  if (fmt === "Test") return testAggression(match, inn);
   const ballsLeft = (match.ballsIn ? match.ballsIn(inn) : match.maxBalls) - inn.legal;
   const inHand = match.wickets - inn.wkts;
   let a = 1;
@@ -91,16 +118,23 @@ function aggression(match, inn, phase) {
 }
 
 /* one delivery's event for match.ball */
+/* a shortened Test (fewer than 5 x 90 overs) still has four innings to
+   fit in: wickets fall faster in proportion, so results stay possible */
+function shortTest(match) {
+  if (!match.test) return 1;
+  const M = (match.days || 5) * (match.oversPerDay || 90);
+  return Math.min(6, Math.max(1, Math.pow(450 / M, 0.8)));
+}
 export function nextEvent(match, rng = Math.random) {
   const inn = match.current;
-  const fmt = match.format === "ODI" ? "ODI" : "T20";
+  const fmt = match.format === "ODI" ? "ODI" : match.format === "Test" ? "Test" : "T20";
   const batTeam = match.teams[inn.bat], fieldTeam = match.teams[inn.bowl];
   const strikerRec = inn.batters[inn.striker];
   const batter = ratingOf(batTeam, strikerRec.name);
   const bowler = { ...DEFAULT, ...ratingOf(fieldTeam, inn.bowler.name) };
   /* a part-timer outside the main list bowls at his own rating, or a low one */
   const bowlSkill = bowler.bowl || 25;
-  const phase = phaseOf(fmt, inn.overs.length - 1, match.overs);
+  const phase = fmt === "Test" ? (inn.legal - (inn.ballFrom || 0) < 90 ? "newball" : "middle") : phaseOf(fmt, inn.overs.length - 1, match.overs);
   const base = BASE[fmt][phase];
   const ex = EXTRAS[fmt];
 
@@ -125,7 +159,7 @@ export function nextEvent(match, rng = Math.random) {
   if (inn.freeHit) a *= 1.4;
   const settling = strikerRec.balls < 6 ? 1.15 : strikerRec.balls > 30 ? 0.9 : 1;
   const w = {
-    W: base.W * Math.exp(-1.3 * edge) * Math.pow(a, 1.4) * settling,
+    W: base.W * Math.exp(-1.3 * edge) * Math.pow(a, 1.4) * settling * shortTest(match),
     1: base[1] * Math.exp(0.35 * edge) * Math.pow(a, 0.3),
     2: base[2] * Math.exp(0.4 * edge) * Math.pow(a, 0.3),
     3: base[3],
@@ -178,6 +212,7 @@ export function chooseBowler(match, rng = Math.random) {
   const all = match.eligibleBowlers();
   let options = all.filter((b) => b.ok && main.has(b.name));
   if (!options.length) return null; /* the rules' fallback picks a part-timer */
+  if (match.format === "Test") return chooseTestBowler(match, inn, fieldTeam, options, rng);
   const overIndex = inn.overs.length - 1;
   const oversLeft = match.overs - overIndex;
   const capacity = all.filter((b) => main.has(b.name)).reduce((s, b) => s + Math.max(0, b.left), 0);
@@ -202,25 +237,133 @@ export function chooseBowler(match, rng = Math.random) {
   return best ? best.name : null;
 }
 
+/* a Test captain shares the work out in spells: pace with the new ball,
+   spin once it is old, nobody on for more than about seven overs in a row */
+function chooseTestBowler(match, inn, fieldTeam, options, rng) {
+  const age = (inn.legal - (inn.ballFrom || 0)) / 6;
+  const over = inn.overs.length - 1;
+  const spellOf = (name) => { let n = 0; for (let i = over - 2; i >= 0 && inn.overBowlers[i] === name; i -= 2) n++; return n; };
+  const bowledToday = (name) => inn.overBowlers.slice(Math.max(0, over - 30)).filter((n) => n === name).length;
+  let best = null, bestScore = -Infinity;
+  for (const b of options) {
+    const r = { ...DEFAULT, ...ratingOf(fieldTeam, b.name) };
+    let score = r.bowl + rng() * 8;
+    if (b.kind === "pace") score += age < 12 ? 12 : age > 40 ? -4 : 0;
+    if (b.kind === "spin") score += age > 25 ? 8 : age < 8 ? -10 : 0;
+    const spell = spellOf(b.name);
+    if (spell >= (b.kind === "spin" ? 9 : 6)) score -= 40;           /* rested */
+    else if (spell >= 1) score += 6;                                   /* keep a spell going */
+    score -= bowledToday(b.name) * 0.6;
+    if (score > bestScore) { bestScore = score; best = b; }
+  }
+  if (best && best.name !== inn.bowler.name) match.setBowler(best.name);
+  return best ? best.name : null;
+}
+
+/* ---- the captains' calls in a Test ---- */
+/* the batting captain closes the innings: a big first-innings total, or a
+   lead to bowl at with time left to bowl them out */
+export function shouldDeclare(match) {
+  const inn = match.current;
+  if (!match.test || !inn || inn.done || inn.target != null || inn.followOn) return false;
+  const info = match.testInfo();
+  const M = info.matchBalls / 6;
+  const s = Math.min(1, M / 450);
+  const n = match.innings.length;
+  const oversLeft = info.ballsLeftMatch / 6;
+  if (n <= 2) {
+    if (n === 2 && info.lead <= 0) return false;
+    /* a quick, big enough total with time used: close to force a result */
+    const rate = (inn.runs * 6) / Math.max(1, inn.legal);
+    if (inn.legal / 6 >= 0.32 * M && inn.wkts >= 4 && inn.runs >= Math.max(200 * s, 0.32 * M * 3.2) && rate >= 3.2) return true;
+    return (inn.runs >= Math.max(220, 600 * s) && inn.wkts >= 6) || inn.runs >= Math.max(300, 700 * s);
+  }
+  if (n === 3) {
+    if (oversLeft < Math.max(10, 0.12 * M)) return false;               /* too late: bat out the draw */
+    const want = Math.min(450, Math.max(60, oversLeft * 2.6));
+    return info.lead >= want;
+  }
+  return false;
+}
+/* the side ahead enforces the follow-on unless the match has time to spare */
+export function shouldEnforceFollowOn(match) {
+  const info = match.testInfo();
+  return !!info && info.ballsLeftMatch / 6 < 330;
+}
+/* before each ball: the fielding captain's bowler and new ball, the batting
+   captain's declaration, the follow-on. Returns "declared" when the innings
+   was closed (the caller should look at match.current again). */
+export function captainCalls(match, rng = Math.random, { bowler = true, declare = true, followOn = true, newBall = true } = {}) {
+  const inn = match.current;
+  if (!inn || match.result) return null;
+  if (inn.overs[inn.overs.length - 1].length) return null;
+  if (match.test) {
+    const offer = match.followOnOffer;
+    if (followOn && offer && match.innings.length === 3 && inn.legal === 0 && !offer.decided) {
+      offer.decided = true;
+      const enforce = shouldEnforceFollowOn(match);
+      if (!enforce) match.setFollowOn(false);
+      return captainCalls(match, rng, { bowler, declare, followOn, newBall });
+    }
+    if (declare && shouldDeclare(match)) { match.declare(); return "declared"; }
+    if (newBall && match.newBallDue()) match.takeNewBall();
+  }
+  if (bowler) chooseBowler(match, rng);
+  return null;
+}
+
+/* a stop test for simulateTo and the 3D match's autoplay: called after each
+   ball with its result, true when play should hand back */
+export function stopper(match, until = "match") {
+  const startInnings = match.innings.length;
+  const info0 = match.testInfo ? match.testInfo() : null;
+  const m = /^overs:(\d+)$/.exec(until);
+  let overs = m ? Math.max(1, +m[1]) : 0;
+  return (res) => {
+    if (!match.current || match.result) return true;
+    if (until === "ball") return true;
+    if (until === "over") return !!(res && (res.overEnd || res.inningsEnd));
+    if (until === "innings") return match.innings.length !== startInnings || !!(res && res.inningsEnd);
+    if (overs) {
+      if (res && res.inningsEnd) return true;
+      if (res && res.overEnd) overs -= 1;
+      return overs <= 0;
+    }
+    if (until === "session" || until === "day") {
+      if (!info0) return !!(res && res.inningsEnd);
+      const now = match.testInfo();
+      if (now.day !== info0.day) return true;
+      return until === "session" && now.session !== info0.session;
+    }
+    return false;
+  };
+}
+
 /* play on until the end of the current ball, over, innings or the match */
 export function simulateTo(match, until = "match", opts = {}) {
   const rng = opts.rng || (opts.seed != null ? mulberry32(opts.seed) : match.rng || Math.random);
   const choose = opts.chooseBowlers !== false;
+  const decide = opts.decide !== false;
+  const done = stopper(match, until);
   let guard = 0;
-  while (match.current && !match.result && guard++ < 5000) {
-    if (choose) chooseBowler(match, rng);
+  const limit = match.test ? 20000 : 5000;
+  while (match.current && !match.result && guard++ < limit) {
+    if (decide) {
+      if (captainCalls(match, rng, { bowler: choose }) === "declared") {
+        if (done({ inningsEnd: true })) break;
+        continue;
+      }
+    } else if (choose) chooseBowler(match, rng);
     const res = match.ball(nextEvent(match, rng));
-    if (until === "ball") break;
-    if (until === "over" && (res.overEnd || res.inningsEnd)) break;
-    if (until === "innings" && res.inningsEnd) break;
+    if (done(res)) break;
   }
   return match;
 }
 
-export function simulateMatch({ teams, overs, wickets = 10, format, first, seed, rng: given } = {}) {
+export function simulateMatch({ teams, overs, wickets = 10, format, first, seed, rng: given, days, oversPerDay, superOver } = {}) {
   const rng = given || mulberry32(seed != null ? seed : Math.floor(Math.random() * 2 ** 32));
   format = format || (overs > 20 ? "ODI" : "T20");
-  overs = overs || (format === "ODI" ? 50 : 20);
+  overs = overs || (format === "ODI" ? 50 : format === "Test" ? 90 : 20);
   let toss = null;
   if (first == null) {
     const winner = rng() < 0.5 ? 0 : 1;
@@ -228,7 +371,7 @@ export function simulateMatch({ teams, overs, wickets = 10, format, first, seed,
     toss = { winner, chose: bat ? "bat" : "bowl" };
     first = bat ? winner : 1 - winner;
   }
-  const match = createMatch({ overs, wickets, teams, first, format });
+  const match = createMatch({ overs, wickets, teams, first, format, days, oversPerDay, superOver });
   match.rng = rng;
   simulateTo(match, "match", { rng });
   return { match, result: match.result, toss, card: scorecard(match) };
@@ -237,13 +380,13 @@ export function simulateMatch({ teams, overs, wickets = 10, format, first, seed,
 /* the whole card as plain data */
 export function scorecard(match) {
   return {
-    format: match.format, overs: match.overs,
+    format: match.format, overs: match.overs, ...(match.test ? { days: match.days, oversPerDay: match.oversPerDay } : {}),
     teams: match.teams.map((t) => ({ code: t.code, name: t.name })),
     result: match.result,
     innings: match.innings.map((inn) => ({
       bat: inn.bat, team: match.teams[inn.bat].code,
       runs: inn.runs, wkts: inn.wkts, balls: inn.legal, overs: oversText(inn.legal),
-      runRate: +runRate(inn.runs, inn.legal).toFixed(2), target: inn.target,
+      runRate: +runRate(inn.runs, inn.legal).toFixed(2), target: inn.target, declared: !!inn.declared, followOn: !!inn.followOn,
       extras: inn.extras, extrasBy: { ...inn.extrasBy }, fours: inn.fours, sixes: inn.sixes,
       batters: inn.batters.filter((b, i) => b.balls || b.dismissal || i === inn.striker || i === inn.nonStriker)
         .map((b) => ({ name: b.name, runs: b.runs, balls: b.balls, fours: b.fours, sixes: b.sixes,

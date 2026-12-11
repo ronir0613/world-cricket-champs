@@ -185,8 +185,9 @@ html.reduce-motion .pro-keyart-img { transition: none; transform: none; }
 .pro-grid-home .pro-tile-cwc { grid-column: 2; grid-row: 1 / 3; }
 .pro-grid-home .pro-tile-story { grid-column: 3; grid-row: 1; }
 .pro-grid-home .pro-tile-news { grid-column: 3; grid-row: 2; }
-.pro-grid-play { grid-template-columns: 1.3fr 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.pro-grid-play { grid-template-columns: 1.3fr 1fr 1fr 1fr; grid-template-rows: 1fr 1fr; }
 .pro-grid-play .pro-tile-tall { grid-row: 1 / 3; }
+.pro-grid-play .pro-tile:not(.pro-tile-tall) .pro-tile-title { font-size: clamp(1.125rem, .6rem + 1.2vw, 2rem); overflow-wrap: anywhere; }
 .pro-grid-customise { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; }
 
 /* Tiles */
