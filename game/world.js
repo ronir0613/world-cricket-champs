@@ -5,6 +5,8 @@
    ========================================================================== */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { ASSET_V } from "./rig.js";
 import { PITCH } from "./ball.js";
 import { GROUNDS, buildGround } from "./grounds.js";
 
@@ -1085,40 +1087,162 @@ export function buildWorld(renderer, quality, labels = {}) {
     dugouts: life.dugouts, setBattingDugout: life.setBattingDugout };
 }
 
-/* The ball, its ground shadow and a short trail. */
-export function buildBall(scene) {
+/* The ball, its ground shadow and a short trail.
+   opts.white: the white ball of one-day and T20 cricket (red for Tests).
+   The ball is the model built from assets/important assets (assets/props/ball.glb,
+   see tools/blender/import_props.py); until it has loaded, a textured sphere.
+   setRead(kind, d) shows what the delivery is doing, the way a batter reads it:
+   the seam's angle and spin in the hand and in the air (upright for a seam-up
+   ball, angled to the slips or to fine leg for swing, scrambled and rolling
+   for a cutter, tumbling for a slower ball, spinning for a spinner) and the
+   trail's colour (BALL_READ below). */
+export const BALL_READ = {
+  seam: "#ffffff", out: "#ffb547", in: "#5cc8ff", offcut: "#d68cff", legcut: "#d68cff",
+  slower: "#9dffb4", off: "#8dffc0", leg: "#ffe27a", arm: "#ffffff"
+};
+export function buildBall(scene, opts = {}) {
+  const white = !!opts.white;
+  const LEATHER = white ? { color: "#f2f1ea", emissive: "#2a2a26", seam: "#6f7d72" } : { color: "#c8102e", emissive: "#5a0010", seam: "#f3e7d0" };
   /* Leather with a raised seam and two rows of stitching round the middle. */
   const leather = canvasTexture(256, 128, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#9e0b22"); grad.addColorStop(0.5, "#c8102e"); grad.addColorStop(1, "#9e0b22");
+    if (white) { grad.addColorStop(0, "#dcdbd3"); grad.addColorStop(0.5, "#f4f3ec"); grad.addColorStop(1, "#dcdbd3"); }
+    else { grad.addColorStop(0, "#9e0b22"); grad.addColorStop(0.5, "#c8102e"); grad.addColorStop(1, "#9e0b22"); }
     ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#f3e7d0"; ctx.fillRect(0, h / 2 - 3, w, 6);
-    ctx.fillStyle = "#7a0818"; ctx.fillRect(0, h / 2 - 1, w, 2);
-    ctx.fillStyle = "#fff4dc";
+    ctx.fillStyle = LEATHER.seam; ctx.fillRect(0, h / 2 - 3, w, 6);
+    ctx.fillStyle = white ? "#4b574d" : "#7a0818"; ctx.fillRect(0, h / 2 - 1, w, 2);
+    ctx.fillStyle = white ? "#56645a" : "#fff4dc";
     for (let x = 0; x < w; x += 6) { ctx.fillRect(x, h / 2 - 8, 3, 2); ctx.fillRect(x + 3, h / 2 + 6, 3, 2); }
   });
-  const ball = new THREE.Mesh(
+  const ball = new THREE.Group();
+  const sphere = new THREE.Mesh(
     new THREE.SphereGeometry(PITCH.ballRadius, 24, 16),           /* regulation size (it was drawn 1.45 times too big) */
-    new THREE.MeshStandardMaterial({ map: leather, roughness: 0.32, emissive: "#5a0010", emissiveIntensity: 0.25 })
+    new THREE.MeshStandardMaterial({ map: leather, roughness: 0.32, emissive: LEATHER.emissive, emissiveIntensity: 0.25 })
   );
-  ball.rotation.z = 0.35;
+  /* the sphere's seam runs round its equator (normal +y); the model's seam normal is +x */
+  sphere.rotation.z = -Math.PI / 2;
+  sphere.castShadow = true;
+  ball.add(sphere);
+  new GLTFLoader().loadAsync(new URL("../assets/props/ball.glb", import.meta.url).href + ASSET_V).then((gltf) => {
+    let src = null;
+    gltf.scene.traverse((o) => { if (!src && o.isMesh) src = o; });
+    if (!src) return;
+    /* split the palette-mapped model into leather and seam by its UVs (palette
+       cells: the ball's is column 6, the seam's column 7) */
+    const g = src.geometry.index ? src.geometry.toNonIndexed() : src.geometry.clone();
+    const uv = g.attributes.uv, n = g.attributes.position.count / 3;
+    const order = [[], []];
+    for (let t = 0; t < n; t++) order[uv && uv.getX(t * 3) > 0.875 ? 1 : 0].push(t);
+    const remap = (attr) => {
+      const out = new attr.array.constructor(attr.array.length);
+      let k = 0;
+      for (const list of order) for (const t of list) for (let j = 0; j < 3; j++, k++) for (let c = 0; c < attr.itemSize; c++) out[k * attr.itemSize + c] = attr.array[(t * 3 + j) * attr.itemSize + c];
+      return new THREE.BufferAttribute(out, attr.itemSize);
+    };
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", remap(g.attributes.position));
+    geo.setAttribute("normal", remap(g.attributes.normal));
+    geo.addGroup(0, order[0].length * 3, 0);
+    geo.addGroup(order[0].length * 3, order[1].length * 3, 1);
+    src.updateWorldMatrix(true, false);
+    geo.applyMatrix4(src.matrixWorld);
+    const mats = [
+      new THREE.MeshStandardMaterial({ color: LEATHER.color, roughness: white ? 0.42 : 0.34, emissive: LEATHER.emissive, emissiveIntensity: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: LEATHER.seam, roughness: 0.6, emissive: LEATHER.seam, emissiveIntensity: 0.12 })
+    ];
+    const model = new THREE.Mesh(geo, mats);
+    model.castShadow = true;
+    ball.remove(sphere);
+    sphere.geometry.dispose();
+    ball.add(model);
+  }).catch(() => { /* keep the sphere */ });
   ball.castShadow = true;
   const blob = new THREE.Mesh(new THREE.CircleGeometry(0.045, 16), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.35, depthWrite: false }));
   blob.rotation.x = -Math.PI / 2;
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.16, 24), new THREE.MeshBasicMaterial({ color: "#ffe14d", transparent: true, opacity: 0.85, depthWrite: false }));
   marker.rotation.x = -Math.PI / 2;
   marker.visible = false;
-  const trailCount = 14;
+  const trailCount = 18;
   const trailGeometry = new THREE.BufferGeometry();
   trailGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(trailCount * 3), 3));
-  const trail = new THREE.Line(trailGeometry, new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55 }));
+  /* the trail fades out towards its tail */
+  const trailColors = new Float32Array(trailCount * 3);
+  trailGeometry.setAttribute("color", new THREE.Float32BufferAttribute(trailColors, 3));
+  const trail = new THREE.Line(trailGeometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7 }));
   trail.frustumCulled = false;
   scene.add(ball, blob, marker, trail);
   const history = [];
+  const tint = new THREE.Color();
+  function setTrailColor(hex) {
+    tint.set(hex);
+    for (let i = 0; i < trailCount; i++) {
+      const k = 1 - i / trailCount;
+      trailColors[i * 3] = tint.r * k; trailColors[i * 3 + 1] = tint.g * k; trailColors[i * 3 + 2] = tint.b * k;
+    }
+    trailGeometry.attributes.color.needsUpdate = true;
+  }
+  setTrailColor(BALL_READ.seam);
+
+  /* ---- the seam: orientation from the read, the direction of travel and time ---- */
+  const UP = new THREE.Vector3(0, 1, 0);
+  const travel = new THREE.Vector3(0, 0, -1), normal = new THREE.Vector3(), side = new THREE.Vector3(), axis = new THREE.Vector3();
+  const basis = new THREE.Matrix4(), qBase = new THREE.Quaternion(), qSpin = new THREE.Quaternion();
+  let read = { kind: "seam", sign: 1, t0: 0 };
+  function orient(t) {
+    const k = read.kind;
+    /* seam normal: across the line of flight, turned by the read */
+    side.crossVectors(travel, UP).normalize();
+    normal.copy(side);
+    let spinAxis = side, rate = 7, wobble = 0;
+    if (k === "out" || k === "in") {
+      /* seam angled (about 22 degrees) towards where it swings: the slips or fine leg */
+      normal.applyAxisAngle(UP, 0.38 * read.sign);
+      spinAxis = normal; rate = 8; wobble = 0.03;
+    } else if (k === "offcut" || k === "legcut") {
+      /* fingers down the side: the seam tilted over, the ball rolling sideways */
+      normal.applyAxisAngle(travel, 1.0 * read.sign);
+      spinAxis = UP; rate = 4.5 * read.sign;
+    } else if (k === "slower") {
+      /* out of the back of the hand: the seam turns over and over */
+      normal.applyAxisAngle(UP, 0.9);
+      spinAxis = side; rate = 3.5;
+    } else if (k === "off" || k === "leg") {
+      /* a spinner: the seam angled to the side, the ball spinning round an axis
+         along the line of flight, tipped up */
+      normal.applyAxisAngle(UP, 0.7 * read.sign);
+      axis.copy(travel).multiplyScalar(0.75).addScaledVector(UP, 0.45).normalize();
+      spinAxis = axis; rate = 5 * read.sign;
+    } else {
+      /* seam up: upright, a little wobble, backspin about the seam's own axis */
+      wobble = 0.08;
+      spinAxis = normal; rate = 8;
+    }
+    if (wobble) normal.applyAxisAngle(UP, Math.sin(t * 9) * wobble);
+    /* model: seam normal +x; y towards the sky as near as it can be */
+    const y = UP.clone().addScaledVector(normal, -UP.dot(normal)).normalize();
+    basis.makeBasis(normal, y, new THREE.Vector3().crossVectors(normal, y));
+    qBase.setFromRotationMatrix(basis);
+    qSpin.setFromAxisAngle(spinAxis === normal ? normal.clone() : spinAxis.clone().normalize(), 2 * Math.PI * rate * Math.max(0, t));
+    ball.quaternion.copy(qSpin).multiply(qBase);
+  }
+
   return {
-    ball, blob, marker, trail,
-    place(p) {
+    ball, blob, marker, trail, white,
+    /* kind: game/ball.js readOf(); sign: which way it moves (+1 to the leg side of a right-hander) */
+    setRead(kind, d = null, t0 = 0) {
+      let sign = 1;
+      if (d && d.aim) {
+        if (kind === "out" || kind === "in") sign = d.aim.swing < 0 ? 1 : -1;
+        else sign = (d.aim.opts && d.aim.opts.deviation) < 0 ? -1 : 1;
+      }
+      read = { kind, sign, t0 };
+      setTrailColor(BALL_READ[kind] || BALL_READ.seam);
+    },
+    place(p, t = null) {
+      if (history.length) travel.set(p.x - history[0][0], 0, p.z - history[0][2]);
+      if (travel.lengthSq() < 1e-8) travel.set(0, 0, -1); else travel.normalize();
       ball.position.set(p.x, p.y, p.z);
+      if (t != null) orient(t - read.t0);
       blob.position.set(p.x, 0.015, p.z);
       const s = Math.max(0.35, 1 - p.y / 12);
       blob.scale.setScalar(s);
@@ -1128,6 +1252,14 @@ export function buildBall(scene) {
       const array = trailGeometry.attributes.position.array;
       for (let i = 0; i < trailCount; i++) { const h = history[Math.min(i, history.length - 1)]; array[i * 3] = h[0]; array[i * 3 + 1] = h[1]; array[i * 3 + 2] = h[2]; }
       trailGeometry.attributes.position.needsUpdate = true;
+    },
+    /* in the bowler's hand: the grip shows the read, still */
+    hold(p) {
+      ball.position.set(p.x, p.y, p.z);
+      travel.set(0, 0, -1);
+      orient(0);
+      blob.position.set(p.x, 0.015, p.z);
+      history.length = 0;
     },
     resetTrail() { history.length = 0; },
     show(visible) { ball.visible = blob.visible = trail.visible = visible; }

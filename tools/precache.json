@@ -18,6 +18,7 @@
     "assets/story-music/tracks.json"
   ],
   "exclude": [
+    "assets/important assets/",
     "game/bowler.js",
     "game/batter.js",
     "game/players.js",

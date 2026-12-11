@@ -80,7 +80,7 @@ const STROKES = {
 const CLIP_DIR = {
   forward_defence: 0, back_defence: 0, straight_drive: 0, cover_drive: -0.95, on_drive: 0.45, lofted_drive: 0,
   slog: 0.85, flick: 1.1, leg_glance: 2.3, back_punch: -0.2, cut: -1.4, late_cut: -2.2, upper_cut: -1.8,
-  pull: 1.2, hook: 1.6, sweep: 1.4, reverse_sweep: -1.4, scoop: 3.1
+  pull: 1.2, hook: 1.6, sweep: 1.4, slog_sweep: 0.95, paddle_sweep: 2.3, reverse_sweep: -1.4, scoop: 3.1
 };
 for (const [clip, dir] of Object.entries(CLIP_DIR)) if (!Object.values(STROKES).some((s) => s.clip === clip)) STROKES[clip] = { clip, dir };
 function pickStroke(bat) {
@@ -90,9 +90,13 @@ function pickStroke(bat) {
   return STROKES[bat.stroke] || STROKES.straight;
 }
 
-/* the backlift: the straight drive's opening frames, up to frame 10 (bat lifted,
-   weight forward a touch, front foot still down), eased in over `rise` seconds */
-const BACKLIFT = { clip: "straight_drive", peak: 10 / 30, rise: 0.45 };
+/* the trigger and backlift as the bowler gathers: the "trigger" clip (a press
+   back and across, the bat lifting) up to its "set" frame, eased in over `rise`
+   seconds and held there until the shot. An older clip pack has no trigger:
+   then the straight drive's opening frames do it. A stroke taken from the
+   held backlift picks up at `from` in its own clip, with the bat already up. */
+const BACKLIFT = { clip: "trigger", peak: 14 / 30, rise: 0.45, from: 10 / 30 };
+const BACKLIFT_OLD = { clip: "straight_drive", peak: 10 / 30, rise: 0.45, from: 10 / 30 };
 
 /* Pose a player at one moment of a clip with the root at the origin, run fn, restore. */
 function sampleClip(player, name, time, fn) {
@@ -138,7 +142,14 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     home = { x: homeR.x * hand, z: homeR.z };
     if (!manual) { player.root.position.set(home.x, 0, home.z); target.set(home.x, 0, home.z); }
   }
-  let lastBat = null, current = "stance", leaveAt = null;
+  let lastBat = null, current = "stance", leaveAt = null, guardAt = null;
+  const lift = rig.clips[BACKLIFT.clip] ? { ...BACKLIFT, peak: (info(BACKLIFT.clip).events.set ?? BACKLIFT.peak) } : BACKLIFT_OLD;
+  /* between balls he taps his bat in the crease, looks round the field and
+     settles into his stance; without the clip he goes straight to the stance */
+  function takeGuard(fade = 0.4) {
+    if (rig.clips.guard_tap) { current = "guard"; guardAt = null; player.play("guard_tap", { fade, loop: false }); }
+    else { current = "stance"; player.play("stance", { fade }); }
+  }
   let swing = null;                       /* { action, contactAt, from, to, yaw, startAt } */
   let backlift = null;                    /* { action, t0 } while the bat is up waiting for the ball */
   const target = new THREE.Vector3(home.x, 0, home.z);
@@ -152,7 +163,7 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     /* start late enough to finish the backlift in time, at most 2.4x speed */
     let start = Math.max(0, contactT - remaining * 2.4);
     /* from a held backlift the stroke picks up with the bat already up, not from the stance */
-    if (current === "backlift") start = Math.max(start, Math.min(BACKLIFT.peak, contactT * 0.45));
+    if (current === "backlift") start = Math.max(start, Math.min(lift.from, contactT * 0.45));
     const span = contactT - start;
     const speed = remaining >= span ? 1 : span / remaining;
     const action = player.play(s.clip, { fade: Math.min(0.12, remaining * 0.5), loop: false });
@@ -185,8 +196,7 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     swing = null;
     lastBat = null;
     if (!on) {
-      current = "stance";
-      player.play("stance", { fade: 0.2 });
+      takeGuard(0.3);
       player.root.position.set(home.x, 0, home.z);
       player.root.rotation.y = 0;
       target.set(home.x, 0, home.z);
@@ -200,11 +210,10 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     if (bat !== lastBat) {
       lastBat = bat;
       if (bat.phase === "swing") startSwing(bat, ctx && ctx.plan, now);
-      else if (bat.phase === "backlift" && rig.clips[BACKLIFT.clip]) {
-        /* the trigger and backlift: the opening frames of the straight drive
-           (weight shifts, bat lifts), eased in and held until the shot */
+      else if (bat.phase === "backlift" && rig.clips[lift.clip]) {
+        /* the trigger and backlift, eased in and held until the shot */
         swing = null; current = "backlift";
-        backlift = { action: player.play(BACKLIFT.clip, { fade: 0.15, loop: false }), t0: now };
+        backlift = { action: player.play(lift.clip, { fade: 0.15, loop: false }), t0: now };
         backlift.action.timeScale = 0;
         backlift.action.time = 0;
       }
@@ -217,9 +226,18 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
         /* bowled: he turns to look back at the stumps, then his head drops */
         swing = null; current = "bowled"; player.play("bowled_look", { fade: 0.35, loop: false });
       }
-      else if (current !== "stance" && (bat.phase === "stance" || bat.phase === "recover")) {
-        swing = null; current = "stance"; player.play("stance", { fade: 0.45 });
+      else if (current !== "stance" && current !== "guard" && (bat.phase === "stance" || bat.phase === "recover")) {
+        swing = null;
+        /* from a rest between balls he takes guard again; out of a shot that is
+           over before the next ball (a recover) he only settles back */
+        if (current === "rest" || current === "bowled") takeGuard(0.45);
+        else { current = "stance"; player.play("stance", { fade: 0.45 }); }
       }
+    }
+    /* the guard routine ends in the stance pose: hand over to the stance loop */
+    if (current === "guard") {
+      if (guardAt == null) guardAt = now;
+      if (now - guardAt > info("guard_tap").duration - 0.25) { current = "stance"; player.play("stance", { fade: 0.25 }); }
     }
     /* a leave ends with the bat held high: once it is played out he relaxes
        instead of freezing there through an appeal or a review */
@@ -236,8 +254,8 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
       player.play("bat_idle", { fade: 0.5 });
     }
     if (backlift && current === "backlift") {
-      const k = THREE.MathUtils.clamp((now - backlift.t0) / BACKLIFT.rise, 0, 1);
-      backlift.action.time = BACKLIFT.peak * k * k * (3 - 2 * k);
+      const k = THREE.MathUtils.clamp((now - backlift.t0) / lift.rise, 0, 1);
+      backlift.action.time = lift.peak * k * k * (3 - 2 * k);
     } else backlift = null;
     if (swing) {
       const a = swing.action;
@@ -253,7 +271,7 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
       target.copy(swing.to); targetYaw = swing.yaw;
     } else {
       /* drift back to the guard between balls */
-      const settle = current === "stance" ? Math.min(1, dt * 2.5) : 0;
+      const settle = current === "stance" || current === "guard" ? Math.min(1, dt * 2.5) : 0;
       player.root.position.lerp(target.set(home.x, 0, home.z), settle);
       targetYaw += (0 - targetYaw) * settle;
       player.root.rotation.y = targetYaw;
@@ -271,9 +289,15 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
   const ballHold = player.bones.prop_R;
   const v = () => new THREE.Vector3();
 
+  /* the bowling actions: three pace (a classic side-on fast action, a slingy
+     round-arm one, a chest-on medium-pacer) and two spin (finger spin, wrist
+     spin). An older clip pack has only bowl_fast and bowl_spin. */
+  const ACTION_CLIP = { fast: "bowl_fast", sling: "bowl_sling", medium: "bowl_medium", off: "bowl_spin", leg: "bowl_legspin" };
+  const SPIN_CLIPS = new Set(["bowl_spin", "bowl_legspin"]);
   /* measured once per delivery clip, with the root at the origin */
   const CLIPS = {};
-  for (const name of ["bowl_fast", "bowl_spin"]) {
+  for (const name of Object.values(ACTION_CLIP)) {
+    if (!rig.manifest.clips[name] || !rig.clips[name]) continue;
     const c = rig.manifest.clips[name];
     const release = c.events.release;
     const hand = sampleClip(player, name, release, () => ballHold.getWorldPosition(v()));
@@ -284,18 +308,24 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
   }
   const RUN = rig.manifest.clips.bowler_run.duration;
   const POPPING_Z = 20.12 - 1.22;              /* bowler's popping crease */
-  const RELEASE_X = { bowl_fast: -0.34, bowl_spin: -0.5 };
-  const RUN_SPEED = { bowl_fast: 4.6, bowl_spin: 3.2 };
-  /* seconds of run-up before the delivery clip takes over (the nets start the
-     run 2.3 s / 1.4 s before release) */
-  const RUN_TIME = {
-    bowl_fast: (runTimes ? runTimes.fast : 2.3) - CLIPS.bowl_fast.release,
-    bowl_spin: (runTimes ? runTimes.spin : 1.4) - CLIPS.bowl_spin.release
-  };
-  /* a real approach builds up: he sets off at about half pace and reaches
-     full speed over the first 60% of the run. runLeft(r) is the distance still
+  const RELEASE_X = { bowl_fast: -0.34, bowl_sling: -0.42, bowl_medium: -0.32, bowl_spin: -0.5, bowl_legspin: -0.46 };
+  const RUN_SPEED = { bowl_fast: 4.6, bowl_sling: 4.5, bowl_medium: 3.9, bowl_spin: 3.2, bowl_legspin: 3.0 };
+  const kindOf = (name) => (SPIN_CLIPS.has(name) ? "spin" : "fast");
+  /* seconds from the start of the run-up to the delivery clip (the nets start
+     the run 2.3 s / 1.4 s before release). runTimes.ready: of that, how long
+     he stands at his mark first (the bowler_ready clip: shines the ball, eyes
+     on the batter, rocks back) before he sets off. */
+  const RUN_TIME = {}, READY = {};
+  for (const name of Object.keys(CLIPS)) {
+    const kind = kindOf(name);
+    RUN_TIME[name] = (runTimes ? runTimes[kind] : kind === "spin" ? 1.4 : 2.3) - CLIPS[name].release;
+    READY[name] = runTimes && runTimes.ready && rig.clips.bowler_ready ? Math.min(runTimes.ready[kind] || 0, RUN_TIME[name] * 0.45) : 0;
+  }
+  const READY_GO = rig.manifest.clips.bowler_ready ? (rig.manifest.clips.bowler_ready.events.go ?? rig.manifest.clips.bowler_ready.duration) : 0;
+  /* a real approach builds up: he sets off at about a third of his pace and
+     reaches full speed 70% of the way through. runLeft(r) is the distance still
      to cover with r seconds of run-up to go. */
-  const EASE = 0.5, RAMP = 0.6;
+  const EASE = 0.32, RAMP = 0.7;
   function runLeft(r, total, speed) {
     const T = total * RAMP, u = total - r;
     if (u >= T) return speed * r;
@@ -304,6 +334,12 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
   const pivot = v();
   let info = null, mode = null, walkFrom = null;
   let mine = null;                         /* the action this controller last started */
+  /* which action he bowls with, pace and spin (game/squads.js bowlStyle) */
+  const style = { pace: "fast", spin: "off" };
+  function setStyle(action) {
+    if (action === "off" || action === "leg") style.spin = action;
+    else if (ACTION_CLIP[action]) style.pace = action;
+  }
   /* a left-arm bowler is the same action mirrored (root scale x -1) */
   let arm = 1;
   function setArm(a) {
@@ -344,7 +380,8 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
     walkFrom = { x: player.root.position.x, z: player.root.position.z };
   }
   function prepare(delivery) {
-    place(delivery.spin ? "bowl_spin" : "bowl_fast", !!delivery.round);
+    const want = ACTION_CLIP[delivery.spin ? style.spin : style.pace];
+    place(CLIPS[want] ? want : delivery.spin ? "bowl_spin" : "bowl_fast", !!delivery.round);
     mode = null;
     resumed = null;
     walkFrom = null;
@@ -363,18 +400,30 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
     const dt = lastTau == null ? 0 : THREE.MathUtils.clamp(tau - lastTau, 0, 0.1);
     lastTau = tau;
     const wait = settle == null ? end + 1.0 : Math.max(end + 0.35, settle);
+    const ready = READY[info.name], run = RUN_TIME[info.name] - ready;
+    const markZ0 = pivot.z + info.hipsStart.z + runLeft(run, run, speed);
     if (tau < start - RUN_TIME[info.name]) {
       /* waiting at the top of his mark, facing the batter */
       const a = setMode("field_idle");
       a.time = ((tau % 2) + 2) % 2;
-      player.root.position.set(pivot.x + info.hipsStart.x * arm, 0, pivot.z + info.hipsStart.z + runLeft(RUN_TIME[info.name], RUN_TIME[info.name], speed));
+      player.root.position.set(pivot.x + info.hipsStart.x * arm, 0, markZ0);
       player.root.rotation.y = Math.PI;
+    } else if (tau < start - run) {
+      /* a moment at his mark: shines the ball, eyes on the batter, rocks back
+         and leans into his first stride */
+      const a = setMode("bowler_ready");
+      a.time = READY_GO * THREE.MathUtils.clamp((tau - (start - RUN_TIME[info.name])) / ready, 0, 1);
+      player.root.position.set(pivot.x + info.hipsStart.x * arm, 0, markZ0);
+      player.root.rotation.y = 0;
     } else if (tau < start) {
       /* run-up: in place on the loop, the root carried towards the crease;
-         the loop's left foot lands as the delivery clip begins */
+         the loop's left foot lands as the delivery clip begins. The stride
+         rate builds with his speed (40% of it set by time, 60% by distance),
+         so the first slow strides are short and quick, not slow motion. */
       const a = setMode("bowler_run");
-      const left = runLeft(start - tau, RUN_TIME[info.name], speed);
-      a.time = (((-left / 3.6) % RUN) + RUN) % RUN;
+      const r = start - tau;
+      const left = runLeft(r, run, speed);
+      a.time = (((-(0.4 * r * speed + 0.6 * left) / 3.6) % RUN) + RUN) % RUN;
       player.root.position.set(pivot.x + info.hipsStart.x * arm, 0, pivot.z + info.hipsStart.z + left);
       player.root.rotation.y = 0;
     } else if (tau <= end) {
@@ -407,7 +456,7 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
       const go = Math.max(0, k - 0.35);
       /* he stops at the top of his mark and turns to face the batter (before,
          the walk went on past it for as long as the ball stayed dead) */
-      const markX = pivot.x + info.hipsStart.x * arm, markZ = pivot.z + info.hipsStart.z + runLeft(RUN_TIME[info.name], RUN_TIME[info.name], speed);
+      const markX = pivot.x + info.hipsStart.x * arm, markZ = markZ0;
       const walkLen = Math.max(0, markZ - walkFrom.z) / 1.2;
       if (go >= walkLen) {
         if (mode !== "atmark" || player.action !== mine) { mode = "atmark"; mine = player.play("field_idle", { fade: 0.35, loop: true }); mine.timeScale = 1; }
@@ -427,5 +476,5 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
     player.mixer.update(0);
   }
 
-  return { root: player.root, ballHold, prepare, update, resume, player, setArm, get arm() { return arm; } };
+  return { root: player.root, ballHold, prepare, update, resume, player, setArm, setStyle, get arm() { return arm; }, get action() { return info ? info.name : null; } };
 }
