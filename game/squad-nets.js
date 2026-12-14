@@ -308,7 +308,10 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
   }
   const RUN = rig.manifest.clips.bowler_run.duration;
   const POPPING_Z = 20.12 - 1.22;              /* bowler's popping crease */
-  const RELEASE_X = { bowl_fast: -0.34, bowl_sling: -0.42, bowl_medium: -0.32, bowl_spin: -0.5, bowl_legspin: -0.46 };
+  /* the hand at release, this far wide of middle stump: his body runs past
+     the stumps and the umpire, not over them (0.34 for a quick had him on top
+     of the stumps) */
+  const RELEASE_X = { bowl_fast: -0.56, bowl_sling: -0.62, bowl_medium: -0.54, bowl_spin: -0.62, bowl_legspin: -0.6 };
   /* top speed in the run-up, m/s: a quick reaches about 7 at the crease */
   const RUN_SPEED = { bowl_fast: 7.0, bowl_sling: 6.8, bowl_medium: 5.6, bowl_spin: 3.2, bowl_legspin: 3.0 };
   const kindOf = (name) => (SPIN_CLIPS.has(name) ? "spin" : "fast");

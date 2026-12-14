@@ -208,6 +208,18 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format, 
     assignBowler(inn, [name, listed ? listed[1] : known ? known.kind : "pace"]);
     return { ok: true };
   }
+  /* the batting side's choice of who goes in: two names swap places in the
+     order. Only men who have not faced a ball: the openers before the first
+     ball, or the batter just in after a wicket and anyone still to come */
+  function swapBatters(a, b) {
+    const inn = current;
+    if (!inn || inn.done || a === b) return false;
+    const fresh = (i) => i >= 0 && i < inn.batters.length && !inn.batters[i].balls && !inn.batters[i].out &&
+      (i >= inn.next || i === inn.striker || i === inn.nonStriker);
+    if (!fresh(a) || !fresh(b)) return false;
+    [inn.batters[a], inn.batters[b]] = [inn.batters[b], inn.batters[a]];
+    return true;
+  }
   function eligibleBowlers() {
     const inn = current;
     if (!inn) return [];
@@ -453,7 +465,7 @@ export function createMatch({ overs = 2, wickets = 3, teams, first = 0, format, 
       if (test) return (inn ? inn.legal : 0) + Math.max(0, matchBalls - totalBalls());
       return inn ? inn.maxBalls : maxBalls;
     },
-    setBowler, eligibleBowlers, nrrTotals,
+    setBowler, eligibleBowlers, swapBatters, nrrTotals,
     declare, setFollowOn, newBallDue, takeNewBall, testInfo, totalFor, totalBalls,
     get followOnOffer() { return followOnOffer; },
     get current() { return current; },

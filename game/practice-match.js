@@ -37,7 +37,7 @@ import { simulateTo, nextEvent as simNextEvent, chooseBowler as simChooseBowler,
 import { createEvents } from "./match-events.js";
 import { isHeroBall, heroOverPlan } from "./story/hero-plan.js";
 import { createInput } from "./match-input.js";
-import { renderHints, runKey, scorecardHtml } from "./match-hud.js";
+import { renderHints, runKey, scorecardHtml, fullCardHtml } from "./match-hud.js";
 import { lbwTracking, edgeCheck, onField, reviewResult, reviewPace, runOutMargin, runOutTruth, createReviews, cpuWantsReview,
   REVIEWS_PER_INNINGS, REFER_MARGIN } from "./umpiring.js";
 import { createReplay, uprightYaw } from "./replay.js";
@@ -69,7 +69,7 @@ const REACT_HOLD = 2.2;           /* the bowler's hands-on-head after beating th
 /* where the officials stand: the bowler's-end umpire a couple of strides behind
    the stumps, a little to the side away from the bowler; square leg level with
    the striker's popping crease */
-const UMPIRE_BACK = 1.9, UMPIRE_SIDE = 0.32;
+const UMPIRE_BACK = 2.1, UMPIRE_SIDE = 0.06;      /* in line with the stumps (was 0.32 to the side) */
 /* seconds from the start of the delivery to letting go: a moment at his mark
    (ready: shines the ball, eyes on the batter, rocks back), then a proper
    approach from a jog up to full pace, long enough to watch him come in and
@@ -294,7 +294,18 @@ function createSession(options) {
         <div class="m-pause-actions"><button type="button" class="g-btn g-btn-primary" data-act="resume">Resume</button><button type="button" class="g-btn" data-act="controls" data-g="controlsBtn">Controls</button>${options.noRestart ? "" : `<button type="button" class="g-btn" data-act="restart">Restart match</button>`}${STORY ? "" : `<button type="button" class="g-btn" data-act="autoMenu" data-g="autoBtn">Autoplay</button>`}<button type="button" class="g-btn" data-act="declare" data-g="declareBtn" hidden>Declare</button><button type="button" class="g-btn" data-act="prefsMenu" data-g="prefsBtn">Settings</button><button type="button" class="g-btn m-pause-quit" data-act="quit">${quitLabel}</button></div>
       </div>
       <div class="g-panel m-break" data-g="break" hidden role="dialog" aria-modal="true" aria-label="Innings break"></div>
-      <div class="g-panel m-pick" data-g="pickBowler" hidden role="dialog" aria-modal="true" aria-label="Choose the bowler"></div>
+      <div class="g-panel m-board" data-g="board" hidden role="dialog" aria-modal="true" aria-labelledby="mBoardTitle">
+        <header class="m-pause-head">
+          <div>
+            <p class="m-pause-kicker" data-g="boardKicker"></p>
+            <h2 id="mBoardTitle" data-g="boardTitle"></h2>
+            <p class="m-pause-meta" data-g="boardMeta"></p>
+          </div>
+          <div class="m-pause-score" data-g="boardScore"></div>
+        </header>
+        <div class="m-board-body"><div class="m-board-card" data-g="boardCard"></div><aside class="m-board-pick" data-g="boardPick" hidden></aside></div>
+        <div class="m-pause-actions" data-g="boardActions" hidden></div>
+      </div>
       <div class="g-panel g-summary m-result" data-g="result" hidden role="dialog" aria-modal="true" aria-label="Match result"></div>
       <div class="g-panel m-drs" data-g="drs" hidden role="dialog" aria-modal="true" aria-label="Review the decision">
         <p class="g-kicker" data-g="drsKicker"></p>
@@ -703,7 +714,7 @@ function createSession(options) {
   /* a press counts from its event's own time, less the player's calibration (game/press-time.js) */
   const pressTimeNow = makePressClock(clock, () => timingOffset(readSettings()));
   const userBatting = () => match && match.current && match.current.bat === USER;
-  function panelOpen() { return ["intro", "toss", "pause", "break", "result", "fieldEditor", "pickBowler", "drs", "tv", "verdict", "sim"].map($).find((p) => p && !p.hidden) || null; }
+  function panelOpen() { return ["intro", "toss", "pause", "break", "result", "fieldEditor", "board", "drs", "tv", "verdict", "sim"].map($).find((p) => p && !p.hidden) || null; }
   const batRing = ui.querySelector(".g-ring");
   const input = createInput({
     host, ui, $, coarse, isBatting: userBatting, panelOpen,
@@ -727,6 +738,10 @@ function createSession(options) {
     if (!act) return;
     audio.unlock();
     if (act.dataset.act === "pickBowler") { chooseBowler(act.dataset.name); return; }
+    if (act.dataset.act === "pickBatter") { pickBatter(+act.dataset.i); return; }
+    if (act.dataset.act === "openersKeep") { setOpeners(); return; }
+    if (act.dataset.act === "openersBack") { boardStep = null; renderOpeners(); return; }
+    if (act.dataset.act === "boardGo") { closeBoard(); return; }
     if (act.dataset.act === "controls") { if (pauseView !== "card" && pauseView !== "controls") { showPauseView(null); return; } showControls(pauseView === "controls" ? null : controlsTab()); return; }
     if (act.dataset.act === "ctlTab") { showControls(act.dataset.tab); return; }
     if (act.dataset.act === "auto") { autoplay(act.dataset.until); return; }
@@ -1027,6 +1042,7 @@ function createSession(options) {
     for (const step of saved.log) {
       if (match.result) break;
       if (step.bowler) match.setBowler(step.bowler);
+      else if (step.swap) match.swapBatters(step.swap[0], step.swap[1]);
       else if (step.b) match.ball(step.b);
       else if (step.declare) match.declare();
       else if (step.newBall) match.takeNewBall();
@@ -1081,18 +1097,29 @@ function createSession(options) {
     modelOf.set(inn.striker, batters[0]);
     modelOf.set(inn.nonStriker, batters[1]);
     setTeamKits();
-    emit("batterIn", { batter: inn.batters[inn.striker], chasing: inn.target != null });
-    emit("batterIn", { batter: inn.batters[inn.nonStriker], chasing: inn.target != null });
     bowlerW.player.setKit(rigKit(teams[inn.bowl].kit, SKINS[3]));
     bowlerW.player._dressedAs = null;
-    /* the openers walk out as themselves, with the right hands */
+    const go = () => {
+      queueIntro({ index: inn.striker, opener: true });
+      queueIntro({ index: inn.nonStriker, opener: true });
+      if (inn.bowl !== USER) queueIntro({ bowler: true });
+      emit("batterIn", { batter: inn.batters[inn.striker], chasing: inn.target != null });
+      emit("batterIn", { batter: inn.batters[inn.nonStriker], chasing: inn.target != null });
+      /* the openers walk out as themselves, with the right hands */
+      applyHands();
+      dressMiddle();
+      refreshHints();
+      updateScore();
+      applyClock();
+      if (walk) walkOut().then(() => { if (!destroyed) toSetup(); });
+      else toSetup();
+    };
     applyHands();
     dressMiddle();
-    refreshHints();
     updateScore();
-    applyClock();
-    if (walk) walkOut().then(() => { if (!destroyed) toSetup(); });
-    else toSetup();
+    /* batting: you send out the openers */
+    if (canPickBatters() && inn.bat === USER && inn.legal === 0) { openersThen = go; boardStep = null; renderOpeners(); return; }
+    go();
   }
   /* the time of day follows the match: sun, then floodlights */
   function applyClock() {
@@ -1112,8 +1139,15 @@ function createSession(options) {
     $("clock").textContent = formatClock(h);
     return h;
   }
+  /* the innings break camera: high in a stand, panning slowly over the ground */
+  function standCam() {
+    cam.mode = "stand"; cam.snap = true;
+    cam.standAt = clock.game; cam.standA = 2.35 + rng() * 1.6;
+  }
   function startSecondInnings() {
     $("break").hidden = true;
+    $("break").className = "g-panel m-break";
+    ui.classList.remove("m-halftime");
     startInnings();
   }
   /* ---------- Test match: the captains' calls between overs ---------- */
@@ -1219,8 +1253,16 @@ function createSession(options) {
       if (innNow.legal % 6 === 0 && match.eligibleBowlers && !STORY) {
         /* Settings: the captain's choice instead of the list */
         if (prefs.autoBowler) { const name = simChooseBowler(match, rng) || innNow.bowler.name; later(0.2, () => { if (phase === "setup") chooseBowler(name); }); }
+        else if (intros.length) later(0.2, () => { if (phase === "setup") playIntros(showBowlerPick); });
         else later(0.2, showBowlerPick);
       }
+    }
+    const bowlerPickDue = quick && innNow.bowl === USER && innNow.legal % 6 === 0 && innNow.overs[innNow.overs.length - 1].length === 0 && !prefs.autoBowler && !STORY;
+    if (intros.length && !bowlerPickDue && !(innNow.bat === USER && pickNext != null)) later(0.2, () => { if (phase === "setup") playIntros(); });
+    if (innNow.bat === USER && pickNext != null) { boardDue = false; later(0.2, () => { if (phase === "setup" && pickNext != null) showNextBatter(); }); }
+    else if (innNow.bat === USER && boardDue) {
+      boardDue = false;
+      later(0.2, () => { if (phase === "setup") showBoard({ kicker: kickerFor(innNow), title: `End of over ${innNow.legal / 6}`, meta: thisOver(innNow), actions: `<button type="button" class="g-btn g-btn-primary" data-act="boardGo">Next over</button>`, auto: 7 }); });
     }
     if (quick && innNow.bat === USER && cpuSide.over !== `${match.innings.length}:${innNow.overs.length}`) {
       /* a CPU bowler now and then goes round the wicket for an over */
@@ -1253,7 +1295,7 @@ function createSession(options) {
       target.visible = false;
       $("bowl").hidden = true;
       const moving = () => !!walkIn || fielders.some((e) => e.move && clock.game < e.move.t1 - 0.15);
-      const autoRunup = () => { if (phase !== "setup") return; if (fieldMap.open || paused || moving()) { later(0.5, autoRunup); return; } startRunup(); };
+      const autoRunup = () => { if (phase !== "setup") return; if (fieldMap.open || paused || boardOpen() || cutscenes.open || intros.length || moving()) { later(0.5, autoRunup); return; } startRunup(); };
       later(1.0, autoRunup);
     } else {
       target.visible = true;
@@ -1542,6 +1584,159 @@ function createSession(options) {
     showBowlPanel();
   }
   /* you pick who bowls each over: over limits, never two in a row */
+  /* ---------- The scoreboard ----------
+     the whole innings card over the match, the field still moving behind it:
+     at the start (your openers), after a wicket (who's next), between overs
+     (who bowls) and every few overs while you bat */
+  let boardState = null, boardStep = null, openersThen = null, pickNext = null, boardDue = false;
+  const canPickBatters = () => !STORY && !simRun;
+  const boardOpen = () => !$("board").hidden;
+  /* batting: the card comes up every few overs (each over when bowling, with the pick) */
+  const cardEvery = () => (TEST ? 10 : OVERS <= 5 ? 2 : OVERS <= 20 ? 4 : 10);
+  function boardAfterOver(inn) {
+    if (!inn || inn.done || STORY) return false;
+    if (inn.bowl === USER) return !prefs.autoBowler && !!match.eligibleBowlers;
+    return (inn.legal / 6) % cardEvery() === 0;
+  }
+  function showBoard({ inn = match.current, kicker, title, meta = "", pick = "", actions = "", auto = 0, onClose = null }) {
+    const b = $("board");
+    $("boardKicker").textContent = kicker;
+    $("boardTitle").textContent = title;
+    $("boardMeta").textContent = meta;
+    $("boardScore").innerHTML = `<span>${teams[inn.bat].short}</span><b>${inn.runs}/${inn.wkts}</b><small>${match.oversText(inn)} overs</small>`;
+    $("boardCard").innerHTML = fullCardHtml(match, inn, teams);
+    $("boardPick").innerHTML = pick; $("boardPick").hidden = !pick;
+    $("boardActions").innerHTML = actions; $("boardActions").hidden = !actions;
+    b.classList.toggle("has-pick", !!pick);
+    const wasOpen = !b.hidden;
+    b.hidden = false;
+    const token = {};
+    boardState = { onClose, token };
+    if (auto) later(auto, () => { if (boardState && boardState.token === token) closeBoard(); });
+    if (!wasOpen || !b.contains(document.activeElement)) {
+      const first = b.querySelector(".is-default:not([disabled])") || b.querySelector(".m-board-pick button:not([disabled]), .m-pause-actions button");
+      if (first) first.focus({ preventScroll: true });
+    }
+  }
+  function hideBoard() { $("board").hidden = true; boardState = null; }
+  function closeBoard() {
+    const fn = boardState && boardState.onClose;
+    hideBoard();
+    if (fn) fn();
+  }
+  /* "This over: 1 • 4 W • 2" (the over just finished) */
+  const thisOver = (inn) => {
+    const o = inn.overs[inn.overs.length - (inn.overs[inn.overs.length - 1].length ? 1 : 2)] || [];
+    return o.length ? `This over: ${o.map((v) => (v === "0" ? "•" : v)).join(" ")}` : "";
+  };
+  const kickerFor = (inn) => (inn.super ? "Super over" : TEST ? `Day ${match.testInfo().day} · ${teams[inn.bat].name} batting` :
+    inn.target != null ? `Need ${inn.target - inn.runs} off ${match.ballsIn(inn) - inn.legal}` : `${match.innings.length === 1 ? "First" : "Second"} innings`);
+  /* your openers: who takes strike, then who is at the other end */
+  function renderOpeners() {
+    const inn = match.current;
+    const def = boardStep == null ? inn.striker : inn.nonStriker;
+    const rows = inn.batters.map((b, i) => (boardStep != null && i === inn.striker ? "" : `<button type="button" class="m-pick-row m-pick-bat${i === def ? " is-default" : ""}" data-act="pickBatter" data-i="${i}"><b>${b.name}</b><span>No. ${i + 1}</span></button>`)).join("");
+    showBoard({
+      kicker: inn.target != null ? `Chasing ${inn.target}` : "Your innings",
+      title: teams[inn.bat].name,
+      meta: `${match.oversText(inn)} of ${inn.super ? 1 : OVERS} overs`,
+      pick: `<h3>${boardStep == null ? "Who takes strike?" : "Who is at the other end?"}</h3>
+        <p class="g-sub">${boardStep == null ? "Pick your two openers." : `${inn.batters[inn.striker].name} takes strike.`}</p>
+        <div class="m-pick-list">${rows}</div>`,
+      actions: boardStep == null
+        ? `<button type="button" class="g-btn g-btn-primary" data-act="openersKeep">Keep the batting order</button>`
+        : `<button type="button" class="g-btn" data-act="openersBack">Change striker</button>`
+    });
+  }
+  /* the chosen man moves up to the slot and the rest move down one: the order
+     keeps its shape (a plain swap sent the next man in to the bottom) */
+  function bringUp(slot, i) {
+    const step = i > slot ? -1 : 1;
+    for (let j = i; j !== slot; j += step) if (match.swapBatters(j + step, j)) logStep({ swap: [j + step, j] });
+  }
+  /* each pick goes in at once, so the card behind shows the pair as chosen */
+  function openerTo(slot, i) {
+    bringUp(slot, i);
+    applyHands(); dressMiddle(); updateScore();
+  }
+  function setOpeners() {
+    boardStep = null;
+    hideBoard();
+    const go = openersThen; openersThen = null;
+    if (go) go();
+  }
+  /* after a wicket: who goes in (the next in the order is picked) */
+  function showNextBatter() {
+    const inn = match.current;
+    const p = pickNext;
+    const last = inn.fow && inn.fow[inn.fow.length - 1];
+    const rows = [p, ...inn.batters.map((_, i) => i).filter((i) => i >= inn.next)].map((i) => {
+      const b = inn.batters[i];
+      return `<button type="button" class="m-pick-row m-pick-bat${i === p ? " is-default" : ""}" data-act="pickBatter" data-i="${i}"><b>${b.name}</b><span>${i === p ? "Next in" : `No. ${i + 1}`}</span></button>`;
+    }).join("");
+    showBoard({
+      kicker: kickerFor(inn),
+      title: last ? `${last.batter} out` : "Wicket",
+      meta: (() => { const b = last && inn.batters.find((x) => x.name === last.batter); return b ? `${b.out} · ${b.runs} off ${b.balls}` : ""; })(),
+      pick: `<h3>Who goes in?</h3><div class="m-pick-list">${rows}</div>`
+    });
+  }
+  function pickBatter(i) {
+    const inn = match.current;
+    if (openersThen) {
+      if (boardStep == null) { openerTo(inn.striker, i); boardStep = 1; renderOpeners(); return; }
+      openerTo(inn.nonStriker, i);
+      setOpeners();
+      return;
+    }
+    const p = pickNext;
+    if (p == null) return;
+    bringUp(p, i);
+    pickNext = null;
+    hideBoard();
+    emit("batterIn", { batter: inn.batters[p], chasing: inn.target != null, afterWicket: true });
+    applyHands();
+    placeBatters();
+    dressMiddle();
+    refreshHints();
+    updateScore();
+    queueIntro({ index: p });
+    later(0.3, () => { if (phase === "setup") playIntros(); });
+  }
+  /* ---------- Name cards ----------
+     a close look at each opener, each new batter and the first bowler of an
+     innings, his name on the lower third, before play goes on */
+  let intros = [];
+  const queueIntro = (item) => { if (!STORY && !simRun && quick) intros.push(item); };
+  function introSlide(item) {
+    const inn = match.current;
+    if (item.bowler) {
+      const b = inn.bowler;
+      const kind = b.kind === "spin" ? bowlStyle(b.name, "spin") : bowlStyle(b.name, "pace");
+      const style = { fast: "fast", sling: "fast", medium: "fast-medium", off: "off-spin", leg: "leg-spin" }[kind] || "";
+      return { kicker: `${teams[inn.bowl].name} · opening the bowling`, title: b.name,
+        sub: `${armOf(inn) < 0 ? "Left" : "Right"}-arm ${style}`, shot: { kind: "intro", bowler: true }, ms: 2600 };
+    }
+    const b = inn.batters[item.index];
+    const at = item.index === inn.striker ? "on strike" : "at the non-striker's end";
+    return { kicker: `${teams[inn.bat].name} · ${item.opener ? "opening batter" : "new batter"}`, title: b.name,
+      sub: `${handOf(item.index, inn) < 0 ? "Left" : "Right"}-hand bat · No. ${item.index + 1} · ${at}`,
+      shot: { kind: "intro", model: modelOf.get(item.index), striker: item.index === inn.striker }, ms: 2600 };
+  }
+  /* then: what follows (the bowler pick, or nothing and the ball comes) */
+  function playIntros(then = null) {
+    const inn = match && match.current;
+    if (cutscenes.open && intros.length) { later(0.5, () => { if (phase === "setup") playIntros(then); }); return; }
+    if (!intros.length || !inn || destroyed) { if (then) then(); return; }
+    const slides = intros.filter((it) => it.bowler ? !!inn.bowler : !!inn.batters[it.index] && !inn.batters[it.index].out).map(introSlide);
+    intros = [];
+    if (!slides.length) { if (then) then(); return; }
+    cutscenes.play(slides).then(() => {
+      if (destroyed || phase !== "setup") return;
+      placeBatters();
+      if (then) then();
+    });
+  }
   function showBowlerPick() {
     const inn = match.current;
     if (!inn || inn.bowl !== USER || inn.legal % 6 || phase !== "setup" || destroyed) return;
@@ -1550,24 +1745,27 @@ function createSession(options) {
     const each = Math.max(1, Math.ceil(OVERS / 5));
     const left = `${each} over${each === 1 ? "" : "s"} each`;
     const info = TEST ? match.testInfo() : null;
-    $("pickBowler").innerHTML = `
-      <p class="g-kicker">${inn.super ? "Super over · any one bowler" : TEST ? `Over ${inn.overs.length} · Day ${info.day} · the ball is ${Math.floor((inn.legal - inn.ballFrom) / 6)} overs old` : `Over ${inn.overs.length} of ${OVERS} · ${left}`}</p>
-      <h2>Who bowls?</h2>
+    showBoard({
+      kicker: kickerFor(inn),
+      title: inn.legal ? `End of over ${inn.legal / 6}` : `${teams[inn.bowl].name} bowl`,
+      meta: inn.legal ? thisOver(inn) : `${teams[inn.bat].name} to bat`,
+      pick: `
+      <h3>Who bowls?</h3>
+      <p class="g-sub">${inn.super ? "Super over · any one bowler" : TEST ? `Over ${inn.overs.length} · Day ${info.day} · the ball is ${Math.floor((inn.legal - inn.ballFrom) / 6)} overs old` : `Over ${inn.overs.length} of ${OVERS} · ${left}`}</p>
       <div class="m-pick-list">${list.map((b) => {
         const f = (inn.bowling || []).find((x) => x.name === b.name);
         const fig = f && f.balls ? `${Math.floor(f.balls / 6)}.${f.balls % 6}-${f.runs}-${f.wkts}` : "Yet to bowl";
-        return `<button type="button" class="m-pick-row" data-act="pickBowler" data-name="${b.name}"${b.ok ? "" : " disabled"}>
+        const def = b.name === inn.bowler.name && b.ok;
+        return `<button type="button" class="m-pick-row${def ? " is-default" : ""}" data-act="pickBowler" data-name="${b.name}"${b.ok ? "" : " disabled"}>
           <b>${b.name}</b><span>${b.kind === "spin" ? "Spin" : "Pace"}</span><span>${fig}</span><span>${b.ok ? (TEST ? `${b.overs} bowled` : `${b.left} left`) : b.reason}</span></button>`;
-      }).join("")}</div>`;
-    $("pickBowler").hidden = false;
-    const first = $("pickBowler").querySelector(`[data-name="${CSS.escape(inn.bowler.name)}"]:not([disabled])`) || $("pickBowler").querySelector("button:not([disabled])");
-    if (first) first.focus();
+      }).join("")}</div>`
+    });
   }
   let bowlWaiting = false;
   function chooseBowler(name) {
     const res = match.setBowler(name);
     if (res.ok && saveLog) { saveLog.log.push({ bowler: name }); writeSave(); }
-    $("pickBowler").hidden = true;
+    hideBoard();
     if (!res.ok) return;
     bowlPlan.kind = match.current.bowler.kind;
     bowlPlan.variation = 0;
@@ -1577,9 +1775,11 @@ function createSession(options) {
     bowlerW.prepare({ spin: bowlPlan.kind === "spin", round: !!bowlPlan.round });
     showBowlPanel();
     updateScore();
+    const inn = match.current;
+    if (inn.legal === 0 && inn.overs.length === 1 && !inn.super) { queueIntro({ bowler: true }); later(0.3, () => { if (phase === "setup") playIntros(); }); }
   }
   function bowlPress() {
-    if (userBatting() || fieldMap.open || !$("pickBowler").hidden) return;
+    if (userBatting() || fieldMap.open || boardOpen() || cutscenes.open) return;
     if (phase === "setup") {
       /* fielders still jogging back to their spots: he waits at his mark until
          they are set (before, they were hurried in at sprint speed) */
@@ -2292,7 +2492,7 @@ function createSession(options) {
         requiredRate: innBefore.target != null ? (innBefore.target - innBefore.runs) / Math.max(1 / 6, (match.ballsIn(innBefore) - innBefore.legal) / 6) : null });
       if (res.inningsEnd) emit("inningsEnd", { finished: innBefore });
       if (res.matchEnd) emit("matchEnd", { result: match.result });
-      else if (event.wicket && !res.inningsEnd) emit("batterIn", { batter: match.current.batters[match.current.next - 1], chasing: match.current.target != null, afterWicket: true });
+      else if (event.wicket && !res.inningsEnd && !(innBefore.bat === USER && canPickBatters())) emit("batterIn", { batter: match.current.batters[match.current.next - 1], chasing: match.current.target != null, afterWicket: true });
       if (event.wicket) {
         /* the new batter takes the dismissed batter's model */
         const model = modelOf.get(event.wicket.index);
@@ -2300,7 +2500,7 @@ function createSession(options) {
         const inn = res.inningsEnd ? null : match.current;
         if (inn) {
           const fresh = [inn.striker, inn.nonStriker].find((i) => !modelOf.has(i));
-          if (fresh != null) { modelOf.set(fresh, model); pendingWalkIn = fresh; }
+          if (fresh != null) { modelOf.set(fresh, model); pendingWalkIn = fresh; if (inn.bat === USER && canPickBatters()) pickNext = fresh; else queueIntro({ index: fresh }); }
         }
       }
       updateScore(res.inningsEnd ? match.innings[match.innings.length - (res.matchEnd ? 1 : 2)] : match.current);
@@ -2954,6 +3154,26 @@ function createSession(options) {
         shotActor = { player: m.player, root: m.root, walk: V3(1.0, 0, 0) };
         push(m.root, V3(4.4, 1.35, 1.3), V3(3.2, 1.5, 0.9), 26, 3.4, true);
       }
+    } else if (shot.kind === "intro") {
+      /* the name card: a slow push in on his face where he stands. The striker
+         from the bowler's side of him, the non-striker and the bowler from in
+         front, both looking down the pitch */
+      if (shot.bowler && bowlerW) {
+        const root = bowlerW.root;
+        root.rotation.y = Math.PI;
+        bowlerW.player.play("field_idle", { fade: 0.2 });
+        shotActor = { player: bowlerW.player, root };
+        push(root, V3(-1.2, 1.1, -4.8), V3(-0.55, 1.5, -2.9), 24, 2.8);
+      } else if (shot.model) {
+        const m = shot.model, H = shot.striker ? strikerHand() : 1;
+        if (shot.striker) push(m.root, V3(-1.1 * H, 1.0, 4.4), V3(-0.5 * H, 1.45, 2.8), 24, 2.8);
+        else {
+          m.setManual(true);
+          m.root.rotation.y = Math.PI;
+          m.player.play("bat_idle", { fade: 0.2 });
+          push(m.root, V3(0.9, 1.0, -4.4), V3(0.45, 1.45, -2.8), 24, 2.8);
+        }
+      }
     } else if (shot.kind === "milestone" && shot.model) {
       const m = shot.model;
       m.setManual(true);
@@ -3063,7 +3283,9 @@ function createSession(options) {
         shot: { kind: "walkoff", model: modelFor(event.wicket.index) }, ms: 3600 });
       /* the new batter on his way out of the dugout */
       const incoming = !res.inningsEnd && match.current === inn ? inn.batters[inn.next - 1] : null;
-      if (incoming && !incoming.out) slides.push({ kicker: `${batTeam.name} · new batter`, title: incoming.name, sub: `In at number ${inn.next}`, shot: { kind: "dugout_walk" }, ms: 3400 });
+      /* the new batter: his name card comes at the crease (after you pick him,
+         when you bat), not a walk from the dugout before he is chosen */
+      void incoming;
     }
     inn.batters.forEach((b, i) => {
       for (let m = 50; m <= b.runs; m += 50) if (before[i] < m) {
@@ -3079,7 +3301,7 @@ function createSession(options) {
     if (event.extra === "noball" && !res.inningsEnd) {
       slides.push({ kicker: "No ball", title: "Free hit", sub: "Only a run out stands next ball", shot: { kind: "freehit" }, ms: 2200 });
     }
-    if (res.overEnd && !res.inningsEnd) {
+    if (res.overEnd && !res.inningsEnd && !boardAfterOver(match.current)) {
       const now = match.current;
       const over = now.overs[now.overs.length - 2] || [];
       const bw = (now.bowling || []).find((x) => bowler && x.name === bowler.name) || bowler;
@@ -3123,7 +3345,8 @@ function createSession(options) {
       if (!drinksDone.has("said") && say("drinks")) drinksDone.add("said");
       else { resetPlayers(); later(6, toSetup); return; }
     }
-    if (res.overEnd) showCallout("End of over", `${teams[match.current.bat].name} ${match.current.runs}/${match.current.wkts}`, "");
+    if (res.overEnd && innNow.bat === USER && boardAfterOver(innNow)) boardDue = true;
+    if (res.overEnd && !boardAfterOver(innNow)) showCallout("End of over", `${teams[match.current.bat].name} ${match.current.runs}/${match.current.wkts}`, "");
     resetPlayers();
     /* a moment clip (wicket, edge, decision ...) plays in full before the next
        ball; rather than sit still, the ball is shown again while it talks */
@@ -3332,7 +3555,10 @@ function createSession(options) {
     ballCtx = null;
     if (cutscenes.open) cutscenes.skip();
     stopReplay(); hideTv();
-    $("verdict").hidden = true; $("drs").hidden = true; $("pickBowler").hidden = true; $("break").hidden = true;
+    $("verdict").hidden = true; $("drs").hidden = true; hideBoard(); $("break").hidden = true;
+    /* nothing waits on a pick any more: the autoplay picks for you */
+    pickNext = null; boardDue = false; openersThen = null; boardStep = null; intros = [];
+    ui.classList.remove("m-halftime");
     if (fieldMap.open && fieldMap.close) fieldMap.close();
     walkIn = null; pendingWalkIn = null;
     resetPlayers();
@@ -3438,18 +3664,24 @@ function createSession(options) {
     const balls = match.ballsIn(second);
     /* a tie: the super over (the side that batted second bats first) */
     const tied = second.super && second.target == null;
-    $("break").innerHTML = (tied ? `
-      <p class="g-kicker">${second.super > 1 ? "Super over tied" : "Match tied"} · ${teams[first.bat].name} ${first.runs}/${first.wkts}</p>
-      <h2>${second.super > 1 ? "Another super over" : "Super over"}</h2>
-      <p class="g-sub">${teams[second.bat].name} bat first: one over, two wickets. ${youBat ? "Set a target." : "Keep it low."}</p>
-      ${card(first)}` : `
-      <p class="g-kicker">${second.super ? "Super over · halfway" : "Innings break"}</p>
-      <h2>${teams[first.bat].name} ${first.runs}/${first.wkts}</h2>
-      <p class="g-sub">${youBat ? `You need ${second.target} to win off ${balls} balls.` : `Defend ${first.runs}: ${teams[second.bat].name} need ${second.target} off ${balls} balls.`}</p>
-      ${card(first)}`) + `
-      <div class="g-actions"><button type="button" class="g-btn g-btn-primary" data-act="next">${youBat ? "Start batting" : "Start bowling"}</button><button type="button" class="g-btn" data-act="quit">${quitLabel}</button></div>`;
+    /* the halftime look: the ground from high in a stand, the camera panning
+       slowly across it, and the card building up row by row */
+    standCam();
+    const kicker = tied ? `${second.super > 1 ? "Super over tied" : "Match tied"}` : second.super ? "Super over · halfway" : "Innings break";
+    const title = tied ? (second.super > 1 ? "Another super over" : "Super over") : `${teams[first.bat].name}`;
+    const meta = tied ? `${teams[second.bat].name} bat first: one over, two wickets. ${youBat ? "Set a target." : "Keep it low."}`
+      : youBat ? `You need ${second.target} to win off ${balls} balls.` : `Defend ${first.runs}: ${teams[second.bat].name} need ${second.target} off ${balls} balls.`;
+    $("break").className = "g-panel m-board is-break";
+    ui.classList.add("m-halftime");
+    $("break").innerHTML = `
+      <header class="m-pause-head">
+        <div><p class="m-pause-kicker">${kicker}</p><h2>${title}</h2><p class="m-pause-meta">${meta}</p></div>
+        <div class="m-pause-score"><span>${teams[first.bat].short}</span><b>${first.runs}/${first.wkts}</b><small>${match.oversText(first)} overs</small></div>
+      </header>
+      <div class="m-board-body"><div class="m-board-card">${fullCardHtml(match, first, teams)}</div></div>
+      <div class="m-pause-actions"><button type="button" class="g-btn g-btn-primary" data-act="next">${youBat ? "Start batting" : "Start bowling"}</button><button type="button" class="g-btn m-pause-quit" data-act="quit">${quitLabel}</button></div>`;
     $("break").hidden = false;
-    $("break").querySelector("button").focus();
+    $("break").querySelector("button").focus({ preventScroll: true });
   }
   /* a Test: the innings break (with the follow-on call), and stumps */
   const autoButtons = (list) => (STORY ? "" : list.map(([u, l]) => `<button type="button" class="g-btn" data-act="auto" data-until="${u}">${l}</button>`).join(""));
@@ -3991,10 +4223,14 @@ function createSession(options) {
          he turns briskly, not a slow spin on the spot in his crouch */
       const off = Math.abs(Math.atan2(Math.sin(Math.atan2(look.x - e.pos.x, look.z - e.pos.z) - e.yaw), Math.cos(Math.atan2(look.x - e.pos.x, look.z - e.pos.z) - e.yaw)));
       const walkV = updateWalkInFielder(e, now, dt);
+      /* the ball in his own hands (the keeper's take of a left ball): it is
+         right on top of him, so its bearing swings with his gloves and he spun
+         round chasing it. Close in, he keeps the way he faces */
+      const near = !e.face && Math.hypot(look.x - e.pos.x, look.z - e.pos.z) < 1.6;
       if (walkV < -0.3 && e.walkIn > 0.4) {
         /* strolling back to his mark: he turns and walks there */
         faceTo(e, { x: e.base.x, z: e.base.z }, Math.min(1, dt * 5));
-      } else faceTo(e, look, Math.min(1, dt * (off > 1.2 ? 9 : 4)));
+      } else if (!near) faceTo(e, look, Math.min(1, dt * (off > 1.2 ? 9 : 4)));
       /* the keeper crouches for the ball; between balls he stands up */
       if (e.role === "keeper" && (phase === "setup" || phase === "runup" || phase === "live")) {
         const take = c && c.delivery && !c.fielding ? c.releaseAt + keeperTakeTime(c) - 0.4 : null;
@@ -4255,6 +4491,17 @@ function createSession(options) {
         targetPos = V3(-22 + b.x * 0.35, 9 + Math.max(0, b.y) * 0.35, 4 + b.z * 0.35);
         targetFov = THREE.MathUtils.radToDeg(2 * Math.atan((7 + Math.max(0, b.y) * 0.4) / targetPos.distanceTo(targetLook)));
       }
+    } else if (cam.mode === "stand") {
+      const t = now - cam.standAt;
+      const a = cam.standA;
+      targetPos = V3(Math.sin(a) * 74, 25, PITCH.length / 2 + Math.cos(a) * 74);
+      /* the look sweeps slowly from one side of the square to the other and back */
+      const sweep = a + Math.PI + Math.sin(t * 0.045) * 0.55;
+      targetLook = V3(Math.sin(sweep) * 22, 0, PITCH.length / 2 + Math.cos(sweep) * 22);
+      /* aimed short of the square, so the ground sits in the top of the frame
+         above the card */
+      targetLook.lerp(V3(targetPos.x, 0, targetPos.z), 0.32);
+      targetFov = 36;
     } else if (cam.mode === "umpire") {
       /* from the leg side, clear of the non-striker */
       const u = umpire ? umpire.root.position : V3(0.3, 0, PITCH.length + 1.9);

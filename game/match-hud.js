@@ -50,3 +50,50 @@ export function scorecardHtml(match, inn, teams) {
         <p class="m-bowling">${bowling}</p>
       </section>`;
 }
+
+/* The full scorecard: batting (each name over how he got out), a strip with
+   extras, total and the stand, the fall of wickets and who is still to come,
+   and the bowling. Rows carry --i so a card shown at a break can bring them in
+   one after another. */
+export function fullCardHtml(match, inn, teams) {
+  const sr = (b) => (b.balls ? (b.runs * 100 / b.balls).toFixed(1) : "-");
+  const econ = (b) => (b.balls ? (b.runs * 6 / b.balls).toFixed(2) : "-");
+  const live = !inn.done;
+  const atCrease = (i) => live && (i === inn.striker || i === inn.nonStriker);
+  const batted = inn.batters.map((b, i) => ({ b, i })).filter(({ b, i }) => b.balls || b.out || atCrease(i));
+  const toCome = inn.batters.filter((b, i) => !b.balls && !b.out && !atCrease(i));
+  let row = 0;
+  const bat = batted.map(({ b, i }) => {
+    const cls = [atCrease(i) && "is-in", live && i === inn.striker && "is-strike", b.runs >= 100 ? "is-100" : b.runs >= 50 ? "is-50" : ""].filter(Boolean).join(" ");
+    return `<tr style="--i:${row++}"${cls ? ` class="${cls}"` : ""}><th scope="row"><b>${b.name}</b><small>${b.out || (live ? "batting" : "not out")}</small></th>
+    <td class="m-full-r">${b.runs}</td><td>${b.balls}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${sr(b)}</td></tr>`;
+  }).join("");
+  const x = inn.extrasBy || {};
+  const overs = match.oversText(inn);
+  const rr = inn.legal ? (inn.runs * 6 / inn.legal).toFixed(2) : "0.00";
+  const p = inn.partnership || { runs: 0, balls: 0 };
+  const sum = [
+    ["Extras", `${inn.extras}`, `b ${x.byes || 0} · lb ${x.legbyes || 0} · w ${x.wides || 0} · nb ${x.noballs || 0}`],
+    ["Total", `${inn.runs}/${inn.wkts}${inn.declared ? "d" : ""}`, `${overs} overs · RR ${rr}`],
+    live ? ["Partnership", `${p.runs}`, `off ${p.balls} ball${p.balls === 1 ? "" : "s"}`] : null
+  ].filter(Boolean).map(([k, v, small]) => `<div style="--i:${row++}"><dt>${k}</dt><dd>${v}<small>${small}</small></dd></div>`).join("");
+  const fow = (inn.fow || []).map((f) => `<li style="--i:${row++}"><b>${f.wkts}-${f.runs}</b>${f.batter.split(" ").slice(-1)[0]}<small>${Math.floor(f.balls / 6)}.${f.balls % 6}</small></li>`).join("");
+  const bowl = (inn.bowling || []).filter((b) => b.balls || b.runs).map((b) => `<tr style="--i:${row++}"${live && inn.bowler && inn.bowler.name === b.name ? ' class="is-in"' : ""}><th scope="row"><b>${b.name}</b></th>
+    <td>${Math.floor(b.balls / 6)}.${b.balls % 6}</td><td>${b.maidens || 0}</td><td>${b.runs}</td><td class="m-full-r">${b.wkts}</td><td>${econ(b)}</td></tr>`).join("");
+  return `
+    <section class="m-full">
+      <div class="m-full-bat">
+        <h3 class="m-full-h"><span>Batting</span>${teams[inn.bat].name}</h3>
+        <table><thead><tr><th scope="col">Batter</th><th scope="col">R</th><th scope="col">B</th><th scope="col">4s</th><th scope="col">6s</th><th scope="col">SR</th></tr></thead>
+        <tbody>${bat}</tbody></table>
+        <dl class="m-full-sum">${sum}</dl>
+        ${fow ? `<div class="m-full-list"><h4>Fall of wickets</h4><ol class="m-full-fow">${fow}</ol></div>` : ""}
+        ${toCome.length ? `<div class="m-full-list" style="--i:${row++}"><h4>Yet to bat</h4><p class="m-full-next">${toCome.map((b) => `<span>${b.name}</span>`).join("")}</p></div>` : ""}
+      </div>
+      <div class="m-full-bowl">
+        <h3 class="m-full-h"><span>Bowling</span>${teams[inn.bowl].name}</h3>
+        <table><thead><tr><th scope="col">Bowler</th><th scope="col">O</th><th scope="col">M</th><th scope="col">R</th><th scope="col">W</th><th scope="col">Econ</th></tr></thead>
+        <tbody>${bowl || `<tr><td class="m-full-none" colspan="6">Yet to bowl</td></tr>`}</tbody></table>
+      </div>
+    </section>`;
+}
