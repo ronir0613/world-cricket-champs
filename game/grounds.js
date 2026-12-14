@@ -16,6 +16,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { WORLD_GROUNDS } from "./world-grounds.js";
+import { createCrowd, crowdPlan } from "./crowd.js";
 
 const D = Math.PI / 180;
 /* Accrington red brick, weathered to a few shades */
@@ -692,6 +693,8 @@ export function buildGround(design, quality, labels, kit) {
   const seg = quality.segments * 2;
   const solid = solids();
   const crowd = [];             /* { mat, tex: [still, bob] } */
+  /* the 3D crowd (crowd.js): at Medium graphics and up it takes over the stands' people */
+  const fans = createCrowd(quality, { teamColors: labels.teamColors, teamNames: labels.teamNames, seed: 31 });
   const glow = [];              /* materials that light up after dark */
   const steel = new THREE.MeshStandardMaterial({ color: "#a7afba", roughness: 0.45, metalness: 0.6 });
   const darkMat = new THREE.MeshStandardMaterial({ color: "#1b2330", roughness: 0.9 });
@@ -826,11 +829,25 @@ export function buildGround(design, quality, labels, kit) {
       const base = k ? T[k - 1][3] : 0;
       /* the seats */
       const rows = Math.max(6, Math.round(Math.hypot(r1 - r0, h1 - h0) / 0.85));
-      const pair = crowdTex(rows, seats, s.fill ?? 0.65);
+      const detail = crowdPlan(quality.crowd, k);
+      const pair = crowdTex(rows, seats, detail ? 0 : s.fill ?? 0.65);
       const mat = new THREE.MeshStandardMaterial({ map: pair[0], roughness: 0.92, side: THREE.DoubleSide });
       const geo = scaleUV(lathe([[r0, h0], [r1, h1]], from, to, seg), Math.max(1, Math.round((to - from) * (r0 + r1) / 2 / 37.5)));
       group.add(new THREE.Mesh(geo, mat));
-      crowd.push({ mat, tex: pair });
+      if (detail) {
+        /* clear of the aisles (aisles() below), the tunnel mouths in deep tiers and the stand's ends */
+        const n = Math.max(1, Math.round((to - from) * (r0 + r1) / 2 / 37.5)), step = (to - from) / (n * 2);
+        fans.tier({ r0, h0, r1, h1, from, to, rows, fill: s.fill ?? 0.65, detail, clear: (a, t, y, r) => {
+          const i = (a - from) / step, near = Math.round(i), gap = Math.abs(i - near) * step * r;
+          if (near > 0 && near < n * 2 && gap < 1.45) return true;
+          if ((a - from) * r < 0.7 || (to - a) * r < 0.7) return true;
+          if (rows >= 14 && t > 0.27 && t < 0.45) {
+            const m = Math.floor(i), am = from + (m + 0.5) * step;
+            if (m % 2 === 0 && m + 1 < n * 2 && Math.abs(a - am) * r < 2.0) return true;
+          }
+          return false;
+        } });
+      } else crowd.push({ mat, tex: pair });
       aisles(from, to, r0, h0, r1, h1, rows, (to - from) * (r0 + r1) / 2 / 37.5);
       /* the wall under the front row, or the band between two tiers */
       if (k && s.band) {
@@ -1268,6 +1285,7 @@ export function buildGround(design, quality, labels, kit) {
     glow.push({ mat: red, day: 0.3, night: 2.5 });
   }
 
+  group.add(fans.finish());
   /* crowd motion, as in the arena */
   let excitement = 0, flip = 0, shown = false;
   function update(time, dt) {
@@ -1278,6 +1296,7 @@ export function buildGround(design, quality, labels, kit) {
       for (const c of crowd) c.mat.map = c.tex[bob ? 1 : 0];
       shown = bob;
     }
+    fans.update(time, excitement, dt);
   }
   function cheer(amount = 1) { excitement = Math.min(1, excitement + amount); }
   function setScreens(message) {
@@ -1290,5 +1309,5 @@ export function buildGround(design, quality, labels, kit) {
   }
   /* night: 0 by day, 1 under the lights */
   function setNight(k) { for (const g of glow) g.mat.emissiveIntensity = lerp(g.day, g.night, k); }
-  return { group, update, cheer, headMat, lampHeads, setScreens, setNight };
+  return { group, update, cheer, headMat, lampHeads, setScreens, setNight, crowd: fans };
 }

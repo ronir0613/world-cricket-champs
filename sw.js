@@ -21,6 +21,7 @@ const CORE = [ /* tools/build.mjs writes the real list into the build */
   "game/press-time.js",
   "game/world.js",
   "game/grounds.js",
+  "game/crowd.js",
   "game/world-grounds.js",
   "game/figure.js",
   "vendor/three/three.module.min.js",

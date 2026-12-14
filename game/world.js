@@ -9,6 +9,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ASSET_V, reflectSky } from "./rig.js";
 import { PITCH } from "./ball.js";
 import { GROUNDS, buildGround } from "./grounds.js";
+import { createCrowd, crowdPlan } from "./crowd.js";
 
 function canvasTexture(width, height, draw, repeat) {
   const canvas = document.createElement("canvas");
@@ -332,8 +333,20 @@ function stadium(quality, labels = {}) {
   wall.position.y = B.wall / 2;
   group.add(wall);
 
+  /* the 3D crowd (crowd.js) takes over a tier's people at Medium graphics and up;
+     that tier's texture then shows empty seats under them */
+  const fans = createCrowd(quality, { teamColors: labels.teamColors, teamNames: labels.teamNames, seed: 11 });
+  const plan = [crowdPlan(quality.crowd, 0), crowdPlan(quality.crowd, 1)];
+  /* aisles at each seam of the seat texture (3 columns of 72 either side), and
+     the sight screens across the lower tier at both ends */
+  const aisle = (tiles, r) => (a) => { const d = ((a / (Math.PI * 2)) * tiles) % 1; return Math.min(d, 1 - d) * (Math.PI * 2 / tiles) * r < 1.7; };
+  const screenHalf = 14 / (B.inner + 1);
+  const behindScreen = (a, y) => y < 11.6 && [0, Math.PI, Math.PI * 2].some((e) => Math.abs(a - e) < screenHalf);
+
   /* lower tier */
-  const lowTex = [false, true].map((bob) => seatTexture({ rows: 22, cols: 72, seat: "#1f4f9a", seatAlt: "#2a5fae", fill: 0.72, seed: 11, bob, repeat: [16, 1] }));
+  const lowTex = [false, true].map((bob) => seatTexture({ rows: 22, cols: 72, seat: "#1f4f9a", seatAlt: "#2a5fae", fill: plan[0] ? 0 : 0.72, seed: 11, bob, repeat: [16, 1] }));
+  if (plan[0]) fans.tier({ r0: B.inner, h0: B.wall, r1: B.lowTop, h1: B.lowH, rows: 22, fill: 0.72, detail: plan[0],
+    clear: (a, t, y, r) => aisle(16, r)(a) || behindScreen(a, y) });
   const lowMat = new THREE.MeshStandardMaterial({ map: lowTex[0], roughness: 0.92, side: THREE.DoubleSide });
   group.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(B.inner, B.wall), new THREE.Vector2(B.lowTop, B.lowH)], seg), lowMat));
 
@@ -346,7 +359,10 @@ function stadium(quality, labels = {}) {
   group.add(ribbonMesh);
 
   /* upper tier */
-  const upTex = [false, true].map((bob) => seatTexture({ rows: 30, cols: 72, seat: "#2c3a52", seatAlt: "#f08a3c", fill: 0.6, seed: 23, bob, repeat: [18, 1] }));
+  const upTex = [false, true].map((bob) => seatTexture({ rows: 30, cols: 72, seat: "#2c3a52", seatAlt: "#f08a3c", fill: plan[1] ? 0 : 0.6, seed: 23, bob, repeat: [18, 1] }));
+  if (plan[1]) fans.tier({ r0: B.lowTop + 0.3, h0: B.lowH + B.ribbonH + 0.6, r1: B.upTop, h1: B.upH, rows: 30, fill: 0.6, detail: plan[1],
+    clear: (a, t, y, r) => aisle(18, r)(a) });
+  group.add(fans.finish());
   const upMat = new THREE.MeshStandardMaterial({ map: upTex[0], roughness: 0.92, side: THREE.DoubleSide });
   group.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(B.lowTop + 0.3, B.lowH + B.ribbonH + 0.6), new THREE.Vector2(B.upTop, B.upH)], seg), upMat));
 
@@ -436,10 +452,11 @@ function stadium(quality, labels = {}) {
     flip += dt * (0.9 + excitement * 7);
     const bob = Math.floor(flip) % 2 === 1 && (excitement > 0.05 || Math.floor(time * 0.37) % 5 === 0);
     if (bob !== shown) {
-      lowMat.map = lowTex[bob ? 1 : 0];
-      upMat.map = upTex[bob ? 1 : 0];
+      if (!plan[0]) lowMat.map = lowTex[bob ? 1 : 0];
+      if (!plan[1]) upMat.map = upTex[bob ? 1 : 0];
       shown = bob;
     }
+    fans.update(time, excitement, dt);
   }
   function cheer(amount = 1) { excitement = Math.min(1, excitement + amount); }
   /* both screens show a message (a review, the decision); null puts back the usual faces.
@@ -452,7 +469,7 @@ function stadium(quality, labels = {}) {
       f.face.material.map = tex; f.face.material.emissiveMap = tex; f.face.material.needsUpdate = true;
     }
   }
-  return { group, update, cheer, headMat, lampHeads, setScreens };
+  return { group, update, cheer, headMat, lampHeads, setScreens, crowd: fans };
 }
 
 /* Life around the rope: the two teams' dugouts with the squads, coaches and
@@ -1003,20 +1020,16 @@ export function buildWorld(renderer, quality, labels = {}) {
   pitch.receiveShadow = true;
   scene.add(pitch);
 
-  /* Boundary rope */
-  const rope = new THREE.Mesh(new THREE.TorusGeometry(PITCH.boundary, 0.12, 6, quality.segments * 2), new THREE.MeshStandardMaterial({ color: "#f4f4f4", roughness: 0.6 }));
-  rope.rotation.x = Math.PI / 2;
-  rope.position.y = 0.12;
-  scene.add(rope);
-  /* the padded boundary cushion just behind it, printed in sponsor blocks */
+  /* the boundary: one slim padded cushion, printed in sponsor blocks, its
+     inner edge on the line (about 18 cm high and 30 cm across) */
   const cushionTex = canvasTexture(1024, 32, (ctx, w, h) => {
     const fills = ["#12357a", "#f2c230", "#15945e", "#e6e9ef", "#c8102e"];
     for (let i = 0; i < 20; i++) { ctx.fillStyle = fills[i % fills.length]; ctx.fillRect((i * w) / 20, 0, w / 20, h); }
     ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.font = "bold 20px Arial"; ctx.textBaseline = "middle";
     for (let i = 0; i < 20; i++) if (i % 5 !== 3) ctx.fillText("WCC", (i * w) / 20 + 12, h / 2);
   }, [12, 1]);
-  const R = PITCH.boundary + 0.35;
-  const cushion = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(R + 0.32, 0), new THREE.Vector2(R + 0.12, 0.3), new THREE.Vector2(R - 0.08, 0.3), new THREE.Vector2(R - 0.22, 0)], quality.segments * 2),
+  const R = PITCH.boundary + 0.15;
+  const cushion = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(R + 0.15, 0), new THREE.Vector2(R + 0.07, 0.18), new THREE.Vector2(R - 0.07, 0.18), new THREE.Vector2(R - 0.15, 0)], quality.segments * 2),
     new THREE.MeshStandardMaterial({ map: cushionTex, roughness: 0.7, side: THREE.DoubleSide }));
   scene.add(cushion);
   const life = boundaryLife(quality, labels);
@@ -1033,26 +1046,16 @@ export function buildWorld(renderer, quality, labels = {}) {
     }, [-4, 1]), side: THREE.BackSide, roughness: 0.7 }));
   boards.position.y = 0.45;
   scene.add(boards);
-  /* behind the boards: a darker, worn apron up to the stands, and a tall LED band at their foot */
+  /* behind the boards: a darker, worn apron up to the stands, and a plain low wall at their
+     foot (the adverts are on the boards; a second ring of them looked doubled) */
   const apron = new THREE.Mesh(new THREE.RingGeometry(PITCH.boundary + 4.2, BOWL.inner + 0.4, quality.segments, 1),
     new THREE.MeshStandardMaterial({ color: (design && design.apron) || "#3a7232", roughness: 0.95 }));
   apron.rotation.x = -Math.PI / 2;
   apron.position.y = 0.02;
   apron.receiveShadow = true;
   scene.add(apron);
-  const ledTex = canvasTexture(2048, 64, (ctx, w, h) => {
-    const ads = [["#0f1c33", "#ffffff", labels.title || "WORLD CRICKET CHAMPS"], ["#f2c230", "#0f1c33", "SIX OF THE DAY"], ["#15945e", "#ffffff", "WCC LIVE"],
-      ["#c8102e", "#ffffff", "FAN ZONE"], ["#12357a", "#f2c230", "WORLD CRICKET CHAMPS"], ["#e6e9ef", "#0f1c33", "STAY HYDRATED"]];
-    const n = 12;
-    for (let i = 0; i < n; i++) {
-      const [bg, fg, text] = ads[i % ads.length];
-      ctx.fillStyle = bg; ctx.fillRect((i * w) / n, 0, w / n, h);
-      ctx.fillStyle = fg; ctx.font = "bold 34px Arial"; ctx.textBaseline = "middle"; ctx.textAlign = "center";
-      ctx.fillText(text, (i + 0.5) * w / n, h / 2, w / n - 16);
-    }
-  }, [-3, 1]);
   const led = new THREE.Mesh(new THREE.CylinderGeometry(BOWL.inner - 0.8, BOWL.inner - 0.8, 1.0, quality.segments * 2, 1, true),
-    new THREE.MeshStandardMaterial({ map: ledTex, emissive: "#ffffff", emissiveMap: ledTex, emissiveIntensity: 0.6, roughness: 0.5, side: THREE.BackSide }));
+    new THREE.MeshStandardMaterial({ color: "#1b2433", roughness: 0.85, side: THREE.BackSide }));
   led.position.y = 0.5;
   /* a small ground has a white picket fence at the foot of its banks instead */
   if (design && design.fence === "picket") {
@@ -1077,7 +1080,7 @@ export function buildWorld(renderer, quality, labels = {}) {
     bowl.update(time, dt);
     life.update(time);
     const step = Math.floor(time / 6);
-    if (step !== boardStep) { boardStep = step; boardTex.offset.x = (step % 16) / 16; ledTex.offset.x = ((step * 5) % 12) / 12; }
+    if (step !== boardStep) { boardStep = step; boardTex.offset.x = (step % 16) / 16; }
   }
 
   const bowl = design ? buildGround(design, quality, labels, KIT) : stadium(quality, labels);
@@ -1145,7 +1148,7 @@ export function buildWorld(renderer, quality, labels = {}) {
     pitch.material.needsUpdate = true;
     if (old) old.dispose();
   }
-  return { scene, sun, strikerStumps, bowlerStumps, update, cheer: bowl.cheer, setTimeOfDay, setScreens: bowl.setScreens, setPitchLook,
+  return { scene, sun, crowd: bowl.crowd, strikerStumps, bowlerStumps, update, cheer: bowl.cheer, setTimeOfDay, setScreens: bowl.setScreens, setPitchLook,
     dugouts: life.dugouts, setBattingDugout: life.setBattingDugout };
 }
 

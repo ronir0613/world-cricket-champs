@@ -339,6 +339,7 @@ function createSession(options) {
   if (options.venue) labels.venue = options.venue;
   if (options.boards) labels.boards = options.boards;
   labels.teamColors = teams.map((t) => (t.kit && t.kit.shirt) || "#1f5fbf");
+  labels.teamNames = teams.map((t) => t.short || t.name);
   const { scene, strikerStumps, bowlerStumps, update: updateWorld, cheer: crowdCheer, setTimeOfDay, setScreens, dugouts, setBattingDugout } = buildWorld(renderer, quality, labels);
   if (setTimeOfDay && START_HOUR != null) setTimeOfDay(START_HOUR);
   $("pitchNote").textContent = `Pitch: ${pitchInfo.label} · ${pitchInfo.note}${weather.swing > 1 ? ` · ${weather.label}: the ball will swing` : ""}`;
