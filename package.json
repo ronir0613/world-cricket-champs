@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^9.1.1",
+    "@gltf-transform/cli": "^4.5.1",
     "esbuild": "^0.28.2"
   },
   "dependencies": {

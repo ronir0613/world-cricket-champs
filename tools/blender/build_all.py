@@ -19,6 +19,9 @@ Outputs
     assets/players/rig/anim_<group>.glb      clips for batting, bowling, fielding, umpire
     assets/players/rig/clips.json            durations, loop flags, events, outfits
     assets/props/{bat,ball,stumps,bails}.glb
+
+After a build, compress the models for the web (meshopt, about 2.5x smaller):
+  node tools/compress-models.mjs
 """
 import bpy, sys, os, json
 from mathutils import Vector, Matrix

@@ -13,13 +13,15 @@
    ========================================================================== */
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const RIG = new URL("../assets/players/rig/", import.meta.url).href;
 const PROPS = new URL("../assets/props/", import.meta.url).href;
-const loader = new GLTFLoader();
+/* the models are meshopt-compressed (tools/compress-models.mjs) */
+export const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
-export const ASSET_V = "?v=15";
+export const ASSET_V = "?v=16";
 
 export const KITS = {
   blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#1b3266", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },

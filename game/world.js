@@ -5,8 +5,7 @@
    ========================================================================== */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { ASSET_V, reflectSky } from "./rig.js";
+import { ASSET_V, reflectSky, loader as gltfLoader } from "./rig.js";
 import { PITCH } from "./ball.js";
 import { GROUNDS, buildGround } from "./grounds.js";
 import { createCrowd, crowdPlan } from "./crowd.js";
@@ -1189,7 +1188,7 @@ export function buildBall(scene, opts = {}) {
   sphere.castShadow = true;
   reflectSky(sphere);
   ball.add(sphere);
-  new GLTFLoader().loadAsync(new URL("../assets/props/ball.glb", import.meta.url).href + ASSET_V).then((gltf) => {
+  gltfLoader.loadAsync(new URL("../assets/props/ball.glb", import.meta.url).href + ASSET_V).then((gltf) => {
     let src = null;
     gltf.scene.traverse((o) => { if (!src && o.isMesh) src = o; });
     if (!src) return;
