@@ -1231,16 +1231,17 @@
                 <label><input type="radio" name="settingText" value="125"><span>Larger</span></label>
               </div>
             </fieldset>
-            <fieldset class="choice-group">
-              <legend>Graphics</legend>
-              <div class="segmented">
-                <label><input type="radio" name="settingGraphics" value="auto"><span>Auto</span></label>
-                <label><input type="radio" name="settingGraphics" value="low"><span>Low</span></label>
-                <label><input type="radio" name="settingGraphics" value="medium"><span>Medium</span></label>
-                <label><input type="radio" name="settingGraphics" value="high"><span>High</span></label>
-              </div>
-              <p class="settings-hint">For matches and nets. Low turns off shadows and smoothing for steadier play on older phones. Auto picks for your device and steps down if a match runs slowly.</p>
-            </fieldset>
+            <label class="settings-field" for="graphicsMode">Graphics
+              <select id="graphicsMode" aria-describedby="graphicsHint">
+                <option value="auto">Auto</option>
+                <option value="verylow">Very low</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="veryhigh">Very high</option>
+              </select>
+            </label>
+            <p class="settings-hint" id="graphicsHint">For matches and nets. Lower levels turn off shadows and reflections so older phones play smoothly. Very high suits fast computers. Auto picks for your device and steps down if a match runs slowly.</p>
             <button id="motionToggle" class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false">
               <span>Reduce motion</span><span class="switch" aria-hidden="true"></span>
             </button>

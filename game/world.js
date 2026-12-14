@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { ASSET_V } from "./rig.js";
+import { ASSET_V, reflectSky } from "./rig.js";
 import { PITCH } from "./ball.js";
 import { GROUNDS, buildGround } from "./grounds.js";
 
@@ -296,6 +296,7 @@ function makeStumps(z, material, bailMaterial) {
     const stump = new THREE.Mesh(geometry, material);
     stump.position.set(x, PITCH.stumpHeight / 2, z);
     stump.castShadow = true;
+    reflectSky(stump);
     group.add(stump);
     stumps.push(stump);
   }
@@ -304,6 +305,7 @@ function makeStumps(z, material, bailMaterial) {
     const bail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.014, 0.014), bailMaterial);
     bail.position.set(x, PITCH.stumpHeight + 0.008, z);
     bail.castShadow = true;
+    reflectSky(bail);
     group.add(bail);
     bails.push(bail);
   }
@@ -898,6 +900,63 @@ function lookPair(hours) {
   return [LOOKS.night, LOOKS.night, 0];
 }
 
+/* Sky reflections: what the players, bat and ball see around them, so the
+   helmet shell, the grille and the bat's face can look glossy and take on
+   the ground's light at each time of day. A small stand-in of the view from
+   the middle (the sky dome itself, sharing its colours, a dark band of stands
+   round the horizon, the grass below and, under lights, the lamp heads) is
+   drawn into a cube at the graphics level's size and blurred for each
+   roughness (PMREM). The result goes in scene.userData.reflections, where
+   rig.js picks it up for each player and prop as they are drawn; nothing
+   else in the ground uses it, so the stadium looks as before.
+   Off on the Very low and Low graphics levels. */
+function skyReflections(renderer, quality, scene, sky, bowl, hemi) {
+  const off = { update() {} };
+  if (!quality.reflections || !renderer.capabilities.isWebGL2) return off;
+  const env = new THREE.Scene();
+  env.add(new THREE.Mesh(sky.mesh.geometry, sky.mesh.material));
+  /* the stands: from the horizon up to about 22 degrees, the top of the roof seen from the pitch */
+  const standMat = new THREE.MeshBasicMaterial({ color: "#3a4250", side: THREE.BackSide, fog: false });
+  const stands = new THREE.Mesh(new THREE.CylinderGeometry(200, 200, 80, 32, 1, true), standMat);
+  stands.position.y = 40 - 1.5;
+  const groundMat = new THREE.MeshBasicMaterial({ color: "#4a6b3a", fog: false });
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(220, 32), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -1.5;
+  env.add(stands, ground);
+  /* the lamp heads, bright enough to glint on the helmet under lights */
+  const lampMat = new THREE.MeshBasicMaterial({ color: "#ffffff", fog: false, toneMapped: false });
+  const lamps = (bowl.lampHeads || []).map((p) => {
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(9, 8, 6), lampMat);
+    lamp.position.set(p.x, p.y - 1.5, p.z).normalize().multiplyScalar(180);
+    env.add(lamp);
+    return lamp;
+  });
+  const cube = new THREE.WebGLCubeRenderTarget(quality.envSize, { type: THREE.HalfFloatType });
+  const camera = new THREE.CubeCamera(1, 1000, cube);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let target = null, lastHours = null, lastFloods = null;
+  const night = new THREE.Color("#5a6272");
+  /* how strongly they show: enough for a sheen, not a second light on the players */
+  const reflection = { map: null, intensity: 0.7 };
+  function update(hours = 14, floods = 0) {
+    if (lastHours !== null && Math.abs(hours - lastHours) < 0.1 && Math.abs(floods - lastFloods) < 0.02) return;
+    lastHours = hours; lastFloods = floods;
+    /* stands in the haze's colour, darker; lit a little by the floodlights at night */
+    standMat.color.copy(scene.fog.color).multiplyScalar(0.38).lerp(night, 0.5 * floods);
+    groundMat.color.copy(hemi.groundColor).multiplyScalar(0.55 * hemi.intensity).lerp(new THREE.Color("#3f7a34"), 0.35 * floods);
+    lampMat.color.setScalar(10 * floods);
+    lamps.forEach((l) => { l.visible = floods > 0.05; });
+    camera.update(renderer, env);
+    target = pmrem.fromCubemap(cube.texture, target);
+    reflection.map = target.texture;
+    scene.userData.reflections = reflection;
+  }
+  /* -1: the first setTimeOfDay always redraws, whatever its hour (the weather may have greyed the sky) */
+  update(-1, 0);
+  return { update };
+}
+
 /* what grounds.js needs from here to paint its stands and screens */
 const KIT = { canvasTexture, noise, seatTexture, screenTexture, lampTexture, ribbonTexture };
 
@@ -1030,6 +1089,8 @@ export function buildWorld(renderer, quality, labels = {}) {
   const bowlerStumps = makeStumps(PITCH.length, stumpMat, bailMat);
   scene.add(strikerStumps.group, bowlerStumps.group);
 
+  const reflections = skyReflections(renderer, quality, scene, sky, bowl, hemi);
+
   /* Time of day. Nothing changes until the first call, so a ground that
      never calls this looks as built (afternoon). The floodlight beams are
      added on the first call: lights added later make every material
@@ -1073,6 +1134,7 @@ export function buildWorld(renderer, quality, labels = {}) {
     const beam = mix(a.floods, b.floods, t) * 0.3;
     for (const f of floods) f.intensity = beam;
     if (bowl.setNight) bowl.setNight(mix(a.floods, b.floods, t));
+    reflections.update(hours, mix(a.floods, b.floods, t));
   }
 
   /* change the strip's condition (a new match, or a new pitch) */
@@ -1122,6 +1184,7 @@ export function buildBall(scene, opts = {}) {
   /* the sphere's seam runs round its equator (normal +y); the model's seam normal is +x */
   sphere.rotation.z = -Math.PI / 2;
   sphere.castShadow = true;
+  reflectSky(sphere);
   ball.add(sphere);
   new GLTFLoader().loadAsync(new URL("../assets/props/ball.glb", import.meta.url).href + ASSET_V).then((gltf) => {
     let src = null;
@@ -1152,6 +1215,7 @@ export function buildBall(scene, opts = {}) {
     ];
     const model = new THREE.Mesh(geo, mats);
     model.castShadow = true;
+    reflectSky(model);
     ball.remove(sphere);
     sphere.geometry.dispose();
     ball.add(model);

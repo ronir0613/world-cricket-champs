@@ -44,6 +44,7 @@ export function loadRig(groups = ["batting", "bowling", "fielding", "umpire"]) {
     for (const pack of packs) for (const clip of pack.animations) clips[clip.name] = clip;
     const [bat, ball, stumps, bails] = await Promise.all(["bat", "ball", "stumps", "bails"].map((n) => loader.loadAsync(PROPS + n + ".glb" + ASSET_V)));
     const props = { bat: bat.scene, ball: ball.scene, stumps: stumps.scene, bails: bails.scene };
+    for (const prop of Object.values(props)) prop.traverse((o) => { if (o.isMesh) finishMaterial(o.material, manifest); });
     return { manifest, charBuf, clips, props, createPlayer, kitTexture: (kit) => paletteTexture(manifest, kit) };
   })();
   return shared;
@@ -83,11 +84,24 @@ function paletteTexture(manifest, kit) {
   return tex;
 }
 
-/* Surface finish per palette region, laid out like the palette: roughness in green, metalness in
-   blue (three's roughnessMap / metalnessMap channels). The helmet shell is glossy plastic and the
-   grille is painted steel, so they catch the sun; everything not listed stays at matte cloth. */
-const FINISH = { helmet: [0.3, 0], steel: [0.38, 0.35], dark: [0.5, 0], wood: [0.6, 0], sticker: [0.5, 0], shoe: [0.6, 0],
-  skin: [0.62, 0], sleeve: [0.62, 0], ball: [0.45, 0], seam: [0.7, 0], stump: [0.55, 0], bail: [0.55, 0] };
+/* Surface finish per palette region, laid out like the palette: [roughness, metalness], drawn into
+   green and blue (three's roughnessMap / metalnessMap channels). The players, bat and ball all share
+   the palette's layout, so one map serves every piece. Glossy parts only read as glossy where there
+   is something to reflect: world.js skyReflections (Medium graphics and up).
+     helmet shell  glossy plastic        steel grille  painted metal
+     skin          a slight shine        bat (wood)    satin, a lacquered face
+     pads, gloves  matte PU / leather    shirt, trousers, cap  matte cloth
+     ball          polished leather      stumps, bails varnished wood */
+const FINISH = {
+  helmet: [0.2, 0], steel: [0.32, 0.65], dark: [0.45, 0], strap: [0.6, 0],
+  skin: [0.55, 0], sleeve: [0.55, 0], hair: [0.6, 0],
+  shirt: [0.82, 0], panel: [0.82, 0], sponsor: [0.78, 0], trim: [0.8, 0], badge: [0.6, 0], logo: [0.55, 0],
+  trousers: [0.86, 0], cap: [0.9, 0], hat: [0.92, 0],
+  white: [0.7, 0], kpad: [0.7, 0], kglove: [0.66, 0], kweb: [0.6, 0],
+  shoe: [0.5, 0], sole: [0.85, 0],
+  wood: [0.42, 0], grip: [0.78, 0], sticker: [0.38, 0],
+  ball: [0.34, 0], seam: [0.75, 0], stump: [0.4, 0], bail: [0.4, 0]
+};
 let finishTex = null;
 function finishTexture(manifest) {
   if (finishTex) return finishTex;
@@ -108,6 +122,34 @@ function finishTexture(manifest) {
   return finishTex;
 }
 
+/* Give a palette-mapped prop material the per-part finish (the GLBs carry one flat roughness). */
+function finishMaterial(material, manifest) {
+  const finish = finishTexture(manifest);
+  material.roughness = 1;
+  material.metalness = 1;
+  material.roughnessMap = finish;
+  material.metalnessMap = finish;
+  material.needsUpdate = true;
+}
+
+/* The sky reflection, picked up as each piece is drawn. A scene that has one sets
+   scene.userData.reflections = { map, intensity } (world.js skyReflections); a scene
+   without (the squad photos, Very low and Low graphics) draws the pieces as before.
+   Each renderer keeps its own map, so a player never borrows another canvas's texture. */
+export function reflectSky(mesh) {
+  mesh.onBeforeRender = (renderer, scene, camera, geometry, material) => {
+    const r = scene.userData.reflections;
+    const map = r ? r.map : null;
+    if (material.envMap !== map) {
+      /* switching reflections on or off changes the shader; swapping one map for another does not */
+      if (!material.envMap !== !map) material.needsUpdate = true;
+      material.envMap = map;
+    }
+    if (r) material.envMapIntensity = r.intensity;
+  };
+}
+export function reflectSkyAll(object) { object.traverse((o) => { if (o.isMesh) reflectSky(o); }); }
+
 /* role: batter | bowler | fielder | keeper | umpire */
 async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   const rig = await shared;
@@ -125,7 +167,9 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   const byName = {};
   root.traverse((o) => { if (o.isSkinnedMesh) byName[o.name] = o; });
   const finish = finishTexture(rig.manifest);
-  const material = new THREE.MeshStandardMaterial({ map: paletteTexture(rig.manifest, kit), roughness: 1, metalness: 1, roughnessMap: finish, metalnessMap: finish });
+  /* DoubleSide, as the model is authored: the helmet shell, cap peak, collar and cuffs are single
+     surfaces, and drawn one-sided you saw straight through the helmet's inside from the front */
+  const material = new THREE.MeshStandardMaterial({ map: paletteTexture(rig.manifest, kit), roughness: 1, metalness: 1, roughnessMap: finish, metalnessMap: finish, side: THREE.DoubleSide });
   const lods = [];
   for (let i = 0; i < 3; i++) {
     const parts = pieces.map((p) => byName[`${p}_LOD${i}`]);
@@ -138,6 +182,7 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     first.parent.add(mesh);
     mesh.bind(first.skeleton, first.bindMatrix);
     mesh.visible = i === lod;
+    reflectSky(mesh);
     lods.push(mesh);
   }
   /* accessories: the cap, a hairstyle and a beard, each its own small mesh on the
@@ -156,6 +201,7 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
       src.parent.add(m);
       m.bind(src.skeleton, src.bindMatrix);
       m.visible = false;
+      reflectSky(m);
       return m;
     });
   }
@@ -180,6 +226,7 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   let bat = null;
   if (role === "batter") {
     bat = rig.props.bat.clone();
+    reflectSkyAll(bat);
     const boneInv = bones.bat.matrixWorld.clone().invert();
     bat.updateMatrixWorld(true);
     const holder = new THREE.Group();
@@ -189,6 +236,7 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     bones.bat.add(holder);
   }
   const ball = rig.props.ball.clone();
+  reflectSkyAll(ball);
   ball.visible = false;
   bones.prop_R.add(ball);
 
