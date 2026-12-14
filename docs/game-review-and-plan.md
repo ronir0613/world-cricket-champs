@@ -259,3 +259,11 @@ Estimates assume one person part-time. Each phase ends playable, and is committe
 ### Later
 - Story mode chapters, the full-scale tournament, bowling and fielding feel passes (not reviewed
   by hand yet), online leaderboards.
+- **Stadium announcer** (asked 2026-12-14): a public-address voice heard over the ground's
+  speakers, between the commentary, with a big stadium echo. Lines: the welcome to the ground,
+  next batter to the crease, DRS review in progress and the decision, drinks, milestones (50s,
+  100s), end of innings and the target, the result. Not decided yet: the voice (recorded by hand
+  like Richard and Daniel, an AI voice such as Higgsfield with a sample and cost shown first, or a
+  free Windows voice as a placeholder), and whether it says player names (names need a clip per
+  player, so only with a generated voice). Play through the crowd bus in game/nets.js makeAudio
+  with a convolver or delay echo, kept off the commentary's priority clips.

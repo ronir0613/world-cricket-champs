@@ -447,7 +447,8 @@ function stadium(quality, labels = {}) {
   let excitement = 0, flip = 0, shown = false;
   function update(time, dt) {
     ribbon.offset.x = (time * 0.012) % 1;
-    excitement = Math.max(0, excitement - dt * 0.35);
+    fans.update(time, dt);
+    excitement = fans.excitement;
     flip += dt * (0.9 + excitement * 7);
     const bob = Math.floor(flip) % 2 === 1 && (excitement > 0.05 || Math.floor(time * 0.37) % 5 === 0);
     if (bob !== shown) {
@@ -455,9 +456,9 @@ function stadium(quality, labels = {}) {
       if (!plan[1]) upMat.map = upTex[bob ? 1 : 0];
       shown = bob;
     }
-    fans.update(time, excitement, dt);
   }
-  function cheer(amount = 1) { excitement = Math.min(1, excitement + amount); }
+  /* team: 0 or 1, whose fans get up (crowd.js); none, everyone */
+  const cheer = (amount = 1, team = null) => fans.cheer(amount, team);
   /* both screens show a message (a review, the decision); null puts back the usual faces.
      message: { lines: [[text, size, colour, y], ...], bg: [top, bottom], band } */
   function setScreens(message) {
@@ -1295,6 +1296,21 @@ export function buildBall(scene, opts = {}) {
   const trail = new THREE.Line(trailGeometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7 }));
   trail.frustumCulled = false;
   scene.add(ball, blob, marker, trail);
+  /* A white ring round the ball while it is bowled, so the eye finds it at once.
+     The same size on screen however far the camera is (sizeAttenuation off), and
+     drawn over everything, so it shows against the sight screen and the batter. */
+  const haloTex = canvasTexture(128, 128, (ctx, w) => {
+    ctx.clearRect(0, 0, w, w);
+    ctx.lineWidth = 12; ctx.strokeStyle = "rgba(0,0,0,0.28)";
+    ctx.beginPath(); ctx.arc(w / 2, w / 2, w / 2 - 12, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 7; ctx.strokeStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(w / 2, w / 2, w / 2 - 12, 0, Math.PI * 2); ctx.stroke();
+  });
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, opacity: 0.95 }));
+  halo.scale.setScalar(0.006);
+  halo.renderOrder = 10;
+  halo.visible = false;
+  ball.add(halo);
   const history = [];
   const tint = new THREE.Color();
   function setTrailColor(hex) {
@@ -1351,7 +1367,8 @@ export function buildBall(scene, opts = {}) {
   }
 
   return {
-    ball, blob, marker, trail, white,
+    ball, blob, marker, trail, white, halo,
+    setHalo(on) { halo.visible = !!on; },
     /* kind: game/ball.js readOf(); sign: which way it moves (+1 to the leg side of a right-hander) */
     setRead(kind, d = null, t0 = 0) {
       let sign = 1;

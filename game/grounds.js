@@ -1289,16 +1289,17 @@ export function buildGround(design, quality, labels, kit) {
   /* crowd motion, as in the arena */
   let excitement = 0, flip = 0, shown = false;
   function update(time, dt) {
-    excitement = Math.max(0, excitement - dt * 0.35);
+    fans.update(time, dt);
+    excitement = fans.excitement;
     flip += dt * (0.9 + excitement * 7);
     const bob = Math.floor(flip) % 2 === 1 && (excitement > 0.05 || Math.floor(time * 0.37) % 5 === 0);
     if (bob !== shown) {
       for (const c of crowd) c.mat.map = c.tex[bob ? 1 : 0];
       shown = bob;
     }
-    fans.update(time, excitement, dt);
   }
-  function cheer(amount = 1) { excitement = Math.min(1, excitement + amount); }
+  /* team: 0 or 1, whose fans get up (crowd.js); none, everyone */
+  const cheer = (amount = 1, team = null) => fans.cheer(amount, team);
   function setScreens(message) {
     for (const f of faces) {
       if (f.shown) { f.shown.dispose(); f.shown = null; }

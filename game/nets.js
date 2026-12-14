@@ -207,11 +207,12 @@ export function makeAudio(settings) {
       /* soft and a little muffled, under the crowd: dry footfalls taken in turn */
       const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2600;
       lp.connect(a.destination);
-      const strides = spin ? 6 : 9;
-      const start = Math.max(0, seconds - strides * (spin ? 0.3 : 0.24));
+      const strides = spin ? 6 : 14;
+      const start = Math.max(0, seconds - strides * (spin ? 0.3 : 0.3));
       for (let i = 0; i < strides; i++) {
         const k = i / (strides - 1);
-        const t = start + (seconds - start) * (1 - Math.pow(1 - k, 1.2));
+        /* the footfalls close up as he gathers pace */
+        const t = start + (seconds - start) * (1 - Math.pow(1 - k, spin ? 1.2 : 1.7));
         play(steps[i % steps.length], (0.1 + k * 0.16) * (spin ? 0.8 : 1), jitter(0.05), t, lp);
       }
       /* the front foot lands at the crease */

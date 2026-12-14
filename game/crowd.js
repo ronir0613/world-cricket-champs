@@ -95,19 +95,24 @@ function fanGeometry(detail) {
 /* how far a fan rises (lift) and how high his arms go (raise): the same for
    his flag, so it goes up with him */
 const MOTION = `
-  /* aMood: x phase, y stands and bobs (0/1), z raises his arms (0/1), w his angle round the ground */
+  /* aMood: x phase, y stands and bobs (0/1), z raises his arms (0/1), w his angle round the ground.
+     aTeam: the side he supports (0 or 1), or -1 for a neutral, who cheers anything good;
+     a supporter only gets up for his own team's moments */
+  float ex = aTeam < -0.5 ? uExcite : ( aTeam < 0.5 ? uTeamEx.x : uTeamEx.y );
   float ph = aMood.x;
   float wd = abs(mod(aMood.w - uWave + 3.14159, 6.28318) - 3.14159);
   float wave = uWave < -5.0 ? 0.0 : smoothstep(0.32, 0.0, wd);
   float bounce = abs(sin(uTime * 7.0 + ph * 6.2831));
-  float lift = aMood.y * uExcite * (0.1 + 0.2 * bounce) + wave * 0.34 + 0.012 * sin(uTime * 1.3 + ph * 20.0);
-  float raise = clamp(aMood.z * uExcite * (0.8 + 0.2 * sin(uTime * 9.0 + ph * 9.0)) + wave, 0.0, 1.0);
+  float lift = aMood.y * ex * (0.1 + 0.2 * bounce) + wave * 0.34 + 0.012 * sin(uTime * 1.3 + ph * 20.0);
+  float raise = clamp(aMood.z * ex * (0.8 + 0.2 * sin(uTime * 9.0 + ph * 9.0)) + wave, 0.0, 1.0);
 `;
 const HEAD = `attribute float aPart;
 attribute vec3 aShirt;
 attribute vec4 aMood;
+attribute float aTeam;
 uniform float uTime;
 uniform float uExcite;
+uniform vec2 uTeamEx;
 uniform float uWave;
 varying vec3 vCrowd;
 `;
@@ -159,9 +164,9 @@ function flagMaterial(uniforms) {
   vec3 transformed = vec3( position );
   /* the cloth ripples, harder when the crowd is up */
   float u = clamp(( position.x - ${POLE_X.toFixed(2)} ) / 0.8, 0.0, 1.0);
-  if ( aPart > 0.5 ) transformed.z += u * ( 0.07 + 0.16 * uExcite ) * sin( uTime * ( 5.0 + 4.0 * uExcite ) - u * 5.0 + ph * 6.2831 );
+  if ( aPart > 0.5 ) transformed.z += u * ( 0.07 + 0.16 * ex ) * sin( uTime * ( 5.0 + 4.0 * ex ) - u * 5.0 + ph * 6.2831 );
   /* and on a big moment the whole flag is swung from side to side */
-  float sw = ( 0.15 * wave + 0.55 * uExcite ) * sin( uTime * 3.2 + ph * 6.2831 );
+  float sw = ( 0.15 * wave + 0.55 * ex ) * sin( uTime * 3.2 + ph * 6.2831 );
   vec3 d = transformed - vec3( ${POLE_X.toFixed(2)}, 0.3, 0.15 );
   transformed = vec3( cos( sw ) * d.x - sin( sw ) * d.y, sin( sw ) * d.x + cos( sw ) * d.y, d.z ) + vec3( ${POLE_X.toFixed(2)}, 0.3, 0.15 );
   transformed.y += lift + 0.25 * raise;
@@ -208,7 +213,7 @@ export function createCrowd(quality, { teamColors = [], teamNames = [], seed = 7
   let x = seed;
   const rnd = () => ((x = (x * 16807) % 2147483647) / 2147483647);
   const pick = (l) => l[(rnd() * l.length) | 0];
-  const uniforms = { uTime: { value: 0 }, uExcite: { value: 0 }, uWave: { value: -10 } };
+  const uniforms = { uTime: { value: 0 }, uExcite: { value: 0 }, uTeamEx: { value: new THREE.Vector2() }, uWave: { value: -10 } };
   const material = crowdMaterial(uniforms);
   const geos = { full: null, simple: null };
   const wedges = new Map();          /* "detail|wedge" -> fan list */
@@ -231,14 +236,21 @@ export function createCrowd(quality, { teamColors = [], teamNames = [], seed = 7
     if (!wedges.has(key)) wedges.set(key, []);
     /* in a supporters' block nearly all in his team's shirt; elsewhere a quarter */
     const block = blockAt(a);
-    const shirt = block && rnd() < 0.85 ? team[block.team] : team.length && rnd() < 0.25 ? pick(team) : pick(shirts);
+    let side = -1, shirt;
+    if (block && rnd() < 0.85) { side = block.team; shirt = team[side]; }
+    else if (team.length && rnd() < 0.25) { side = (rnd() * team.length) | 0; shirt = team[side]; }
+    else shirt = pick(shirts);
+    /* the teams' fans are keener: more of them get up and throw their arms up */
+    const keen = side >= 0;
     /* about one in six wears a cap: his team's colour, or white */
     const hair = rnd() < 0.17 ? (team.length && rnd() < 0.6 ? pick(team) : "#e9e9e4") : pick(HAIR);
-    const fan = { a, r, y, shirt, hair, skin: pick(SKIN), s: 0.92 + rnd() * 0.16, mood: [rnd(), rnd() < 0.55 ? 1 : 0, rnd() < 0.3 ? 1 : 0, (((a % TAU) + TAU) % TAU)] };
+    const fan = { a, r, y, shirt, hair, skin: pick(SKIN), s: 0.92 + rnd() * 0.16, side, mood: [rnd(), rnd() < (keen ? 0.85 : 0.6) ? 1 : 0, rnd() < (keen ? 0.55 : 0.3) ? 1 : 0, (((a % TAU) + TAU) % TAU)] };
     /* a few wave flags: lots in the blocks, the odd one elsewhere; a flag-waver always gets up */
     if (vivid.length && rnd() < (block ? 0.07 : 0.012)) {
       fan.mood[1] = 1; fan.mood[2] = 0;
-      flags.push({ ...fan, color: block ? vivid[block.team] : pick(vivid) });
+      const fside = side >= 0 ? side : (rnd() * vivid.length) | 0;
+      fan.side = fside;
+      flags.push({ ...fan, color: vivid[fside] || vivid[0] });
     }
     wedges.get(key).push(fan);
     count++;
@@ -277,6 +289,7 @@ export function createCrowd(quality, { teamColors = [], teamNames = [], seed = 7
     for (const [key, fans] of wedges) {
       const detail = key.split("|")[0];
       const geo = (geos[detail] ||= fanGeometry(detail === "full")).clone();
+      const side = new Float32Array(fans.length);
       const shirt = new Float32Array(fans.length * 3), skin = new Float32Array(fans.length * 3), hair = new Float32Array(fans.length * 3), mood = new Float32Array(fans.length * 4);
       const mesh = new THREE.InstancedMesh(geo, material, fans.length);
       fans.forEach((f, i) => {
@@ -286,11 +299,13 @@ export function createCrowd(quality, { teamColors = [], teamNames = [], seed = 7
         c.set(f.shirt).toArray(shirt, i * 3);
         c.set(f.skin).toArray(skin, i * 3);
         c.set(f.hair).toArray(hair, i * 3);
+        side[i] = f.side;
         mood.set(f.mood, i * 4);
       });
       geo.setAttribute("aShirt", new THREE.InstancedBufferAttribute(shirt, 3));
       geo.setAttribute("aSkin", new THREE.InstancedBufferAttribute(skin, 3));
       geo.setAttribute("aHair", new THREE.InstancedBufferAttribute(hair, 3));
+      geo.setAttribute("aTeam", new THREE.InstancedBufferAttribute(side, 1));
       geo.setAttribute("aMood", new THREE.InstancedBufferAttribute(mood, 4));
       mesh.computeBoundingSphere();
       mesh.boundingSphere.radius += 1.5;                     /* room for standing and arms up */
@@ -300,7 +315,7 @@ export function createCrowd(quality, { teamColors = [], teamNames = [], seed = 7
     wedges.clear();
     if (flags.length) {
       const geo = flagGeometry();
-      const color = new Float32Array(flags.length * 3), mood = new Float32Array(flags.length * 4);
+      const color = new Float32Array(flags.length * 3), mood = new Float32Array(flags.length * 4), fside = new Float32Array(flags.length);
       const mesh = new THREE.InstancedMesh(geo, flagMaterial(uniforms), flags.length);
       flags.forEach((f, i) => {
         p.set(Math.sin(f.a) * f.r, f.y, Math.cos(f.a) * f.r);
@@ -308,9 +323,11 @@ export function createCrowd(quality, { teamColors = [], teamNames = [], seed = 7
         mesh.setMatrixAt(i, m.compose(p, q, s.setScalar(f.s)));
         c.set(f.color).toArray(color, i * 3);
         mood.set(f.mood, i * 4);
+        fside[i] = f.side;
       });
       geo.setAttribute("aShirt", new THREE.InstancedBufferAttribute(color, 3));
       geo.setAttribute("aMood", new THREE.InstancedBufferAttribute(mood, 4));
+      geo.setAttribute("aTeam", new THREE.InstancedBufferAttribute(fside, 1));
       mesh.frustumCulled = false;                             /* scattered all round the ground */
       mesh.name = "crowd_flags";
       group.add(mesh);
@@ -342,9 +359,22 @@ export function createCrowd(quality, { teamColors = [], teamNames = [], seed = 7
   /* api.onWave(seconds) when a wave starts (0 if one is cut short): the match plays its sound */
   const api = { onWave: null };
   const begin = (time) => { wave = { start: time }; if (api.onWave) api.onWave(22); };
-  function update(time, excitement, dt = 1 / 60) {
+  /* How worked up the crowd is: neutrals, and each team's own fans. cheer(amount, team)
+     lifts the neutrals and that team's fans (both teams' with no team given); the
+     other side's fans stay in their seats. It dies away over about four seconds. */
+  const mood = { all: 0, team: [0, 0] };
+  function cheer(amount = 1, team = null) {
+    mood.all = Math.min(1, mood.all + amount * (team == null ? 1 : 0.85));
+    for (let k = 0; k < 2; k++) if (team == null || team === k) mood.team[k] = Math.min(1, mood.team[k] + amount);
+  }
+  function update(time, dt = 1 / 60) {
+    const fade = dt * 0.24;
+    mood.all = Math.max(0, mood.all - fade);
+    mood.team = mood.team.map((v) => Math.max(0, v - fade));
+    const excitement = Math.max(mood.all, ...mood.team);
     uniforms.uTime.value = time;
-    uniforms.uExcite.value = excitement;
+    uniforms.uExcite.value = mood.all;
+    uniforms.uTeamEx.value.set(mood.team[0], mood.team[1]);
     quiet = excitement > 0.05 ? 0 : quiet + dt;
     if (!wave && quiet > nextWave) { begin(time); quiet = 0; nextWave = 90 + rnd() * 120; }
     if (wave) {
@@ -355,8 +385,9 @@ export function createCrowd(quality, { teamColors = [], teamNames = [], seed = 7
   }
   function startWave(time) { begin(time); }
 
-  Object.assign(api, { group, tier, finish, update, startWave });
+  Object.assign(api, { group, tier, finish, update, startWave, cheer });
   return Object.defineProperties(api, {
+    excitement: { get: () => Math.max(mood.all, ...mood.team) },
     count: { get: () => count }, flags: { get: () => flags.length }, banners: { get: () => banners.length }
   });
 }

@@ -309,7 +309,8 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
   const RUN = rig.manifest.clips.bowler_run.duration;
   const POPPING_Z = 20.12 - 1.22;              /* bowler's popping crease */
   const RELEASE_X = { bowl_fast: -0.34, bowl_sling: -0.42, bowl_medium: -0.32, bowl_spin: -0.5, bowl_legspin: -0.46 };
-  const RUN_SPEED = { bowl_fast: 4.6, bowl_sling: 4.5, bowl_medium: 3.9, bowl_spin: 3.2, bowl_legspin: 3.0 };
+  /* top speed in the run-up, m/s: a quick reaches about 7 at the crease */
+  const RUN_SPEED = { bowl_fast: 7.0, bowl_sling: 6.8, bowl_medium: 5.6, bowl_spin: 3.2, bowl_legspin: 3.0 };
   const kindOf = (name) => (SPIN_CLIPS.has(name) ? "spin" : "fast");
   /* seconds from the start of the run-up to the delivery clip (the nets start
      the run 2.3 s / 1.4 s before release). runTimes.ready: of that, how long
@@ -322,10 +323,11 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
     READY[name] = runTimes && runTimes.ready && rig.clips.bowler_ready ? Math.min(runTimes.ready[kind] || 0, RUN_TIME[name] * 0.45) : 0;
   }
   const READY_GO = rig.manifest.clips.bowler_ready ? (rig.manifest.clips.bowler_ready.events.go ?? rig.manifest.clips.bowler_ready.duration) : 0;
-  /* a real approach builds up: he sets off at about a third of his pace and
-     reaches full speed 70% of the way through. runLeft(r) is the distance still
-     to cover with r seconds of run-up to go. */
-  const EASE = 0.32, RAMP = 0.7;
+  /* a real approach builds up: he sets off at about a fifth of his pace and
+     keeps gathering speed until 85% of the way through, so you see him picking
+     up pace into the crease. runLeft(r) is the distance still to cover with r
+     seconds of run-up to go. */
+  const EASE = 0.2, RAMP = 0.85;
   function runLeft(r, total, speed) {
     const T = total * RAMP, u = total - r;
     if (u >= T) return speed * r;

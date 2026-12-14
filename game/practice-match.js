@@ -74,7 +74,9 @@ const UMPIRE_BACK = 1.9, UMPIRE_SIDE = 0.32;
    (ready: shines the ball, eyes on the batter, rocks back), then a proper
    approach from a jog up to full pace, long enough to watch him come in and
    get set for the shot */
-const RUN_TIMES = { fast: 4.7, spin: 3.2, ready: { fast: 1.1, spin: 0.9 } };
+/* A pace bowler runs in about 20 m (before, about 10 m, which looked short), a spinner
+   a few strides */
+const RUN_TIMES = { fast: 6.0, spin: 3.2, ready: { fast: 1.1, spin: 0.9 } };
 const LEG_UMPIRE = { x: 18.5, z: 1.22 };
 let active = null;
 
@@ -340,7 +342,17 @@ function createSession(options) {
   if (options.boards) labels.boards = options.boards;
   labels.teamColors = teams.map((t) => (t.kit && t.kit.shirt) || "#1f5fbf");
   labels.teamNames = teams.map((t) => t.short || t.name);
-  const { scene, strikerStumps, bowlerStumps, update: updateWorld, cheer: crowdCheer, setTimeOfDay, setScreens, dugouts, setBattingDugout, crowd: fans } = buildWorld(renderer, quality, labels);
+  const { scene, strikerStumps, bowlerStumps, update: updateWorld, cheer: worldCheer, setTimeOfDay, setScreens, dugouts, setBattingDugout, crowd: fans } = buildWorld(renderer, quality, labels);
+  /* The crowd gets up for a boundary, a wicket or a milestone. who: "bat" or "bowl",
+     the side the moment is good for, or a team index; that side's supporters get up
+     with the neutrals, and the other side's fans stay in their seats. */
+  let lastCheerAt = -99;
+  function crowdCheer(amount, who = null) {
+    const inn = match && match.current;
+    const team = who === "bat" ? (inn ? inn.bat : null) : who === "bowl" ? (inn ? inn.bowl : null) : who;
+    lastCheerAt = clock.game;
+    worldCheer(amount, team);
+  }
   /* the crowd's sound: chants in quiet spells, and the Mexican wave's roar going round */
   audio.chants(true);
   if (fans) fans.onWave = (seconds) => audio.wave(seconds);
@@ -1152,9 +1164,11 @@ function createSession(options) {
     startInnings();
   }
 
-  /* After a wicket the new batter walks out to the middle from the square-leg
-     side before the next ball (before, he simply appeared at the crease).
-     The run-up waits for him; Kohli's "here he comes" line goes with it. */
+  /* After a wicket the new batter is at the crease for the next ball. He used
+     to walk out from the square-leg side first, but the next ball waited on it
+     every time, so the walk is gone (WALK_IN off); the "here he comes" commentary
+     still goes with his arrival. */
+  const WALK_IN = false;
   let pendingWalkIn = null, walkIn = null;
   function startWalkIn() {
     const index = pendingWalkIn;
@@ -1163,6 +1177,7 @@ function createSession(options) {
     const inn = match && match.current;
     const model = inn && index != null && modelOf.get(index);
     if (!model) return;
+    if (!WALK_IN) { emit("batterWalkIn", { batter: inn.batters[index] }); return; }
     const atStriker = index === inn.striker;
     const H = strikerHand();
     const home = atStriker ? { x: BATTER_SPOT.x * H, z: BATTER_SPOT.z } : { x: ENDS.B.ground.x * sideSign(), z: ENDS.B.ground.z };
@@ -2168,7 +2183,7 @@ function createSession(options) {
     if (F.kind === "boundary") {
       if (t >= F.t && !c.outcome) {
         const six = F.six;
-        audio.crowd(six ? "six" : "four"); crowdCheer(six ? 1 : 0.6);
+        audio.crowd(six ? "six" : "four"); crowdCheer(six ? 1 : 0.75, "bat");
         umpireSignal(six ? "umpire_six" : "umpire_four");
         /* the umpire signals it (the clips were there, nothing played them) */
         umpireSignal(six ? "umpire_six" : "umpire_four");
@@ -2262,6 +2277,8 @@ function createSession(options) {
       const before = innBefore.batters.map((b) => b.runs);
       const bowlerBefore = innBefore.bowler;
       const strikerBefore = innBefore.batters[c.strikerIdx];
+      /* any wicket the moment itself did not cheer (bowled, caught, run out...) */
+      if (event.wicket && clock.game - lastCheerAt > 2) crowdCheer(1, innBefore.bowl);
       const res = match.ball(event);
       if (res.matchEnd) { saveLog = null; clearSavedMatch(); } else logBall(event);
       emit("ballDone", { event, res, ctx: c });
@@ -2269,7 +2286,7 @@ function createSession(options) {
       if (event.extra) emit("extra", { type: event.extra, runs: event.runs || 0 });
       if (event.wicket) emit("wicket", { how: event.wicket.how, batter: innBefore.batters[event.wicket.index], bowler: bowlerBefore, fielder: event.wicket.fielder });
       innBefore.batters.forEach((b, i) => {
-        for (let m = 50; m <= b.runs; m += 50) if (before[i] < m) { emit("milestone", { batter: b, runs: m }); audio.crowd("milestone"); }
+        for (let m = 50; m <= b.runs; m += 50) if (before[i] < m) { emit("milestone", { batter: b, runs: m }); audio.crowd("milestone"); crowdCheer(m >= 100 ? 1 : 0.85, innBefore.bat); }
       });
       if (res.overEnd) emit("overEnd", { over: innBefore.legal / 6, runRate: innBefore.runs / Math.max(1, innBefore.legal / 6),
         requiredRate: innBefore.target != null ? (innBefore.target - innBefore.runs) / Math.max(1 / 6, (match.ballsIn(innBefore) - innBefore.legal) / 6) : null });
@@ -2448,7 +2465,7 @@ function createSession(options) {
       }
       later(back, () => { if (ballCtx === c && !c.outcome) c.ballBack = true; });
     }
-    crowdCheer(0.5);
+    crowdCheer(0.5, "bat");
     if (momentOk("overthrow", 30)) sayNow(c, "overthrow");
     emit("overthrow", { four });
     showRunPrompt();
@@ -2488,7 +2505,7 @@ function createSession(options) {
     phase = "appeal";
     const inn = match.current, innIdx = match.innings.length - 1;
     const what = truth.kind === "lbw" ? "LBW" : "Caught behind";
-    crowdCheer(0.6);
+    crowdCheer(0.6, "bowl");
     audio.crowd("appeal");
     if (commentary) commentary.hush();
     showCallout("Howzat?", what, "");
@@ -2637,7 +2654,7 @@ function createSession(options) {
       cam.mode = "broadcast"; cam.snap = true;
       return;
     }
-    crowdCheer(out ? 1 : 0.3);
+    crowdCheer(out ? 1 : 0.4, out ? "bowl" : "bat");
     audio.crowd(out ? "wicket" : "groan");
     later(3.4, () => { if (cam.mode === "umpire") { cam.mode = "screen"; cam.snap = true; } });
     await hold(5);
@@ -2681,7 +2698,7 @@ function createSession(options) {
       out = (await reviewFlow(c, truth, { referral: true, what, end })).out;
     } else {
       umpireSignal("umpire_out");
-      crowdCheer(0.8);
+      crowdCheer(1, "bowl");
       audio.crowd("wicket");
       if (momentOk(kind, 1)) {
         say(kind);
@@ -3760,6 +3777,8 @@ function createSession(options) {
   const tmp = new THREE.Vector3();
   function updateBall(now) {
     const c = ballCtx;
+    /* the white ring shows only while the ball is on its way down the pitch */
+    ball.setHalo(false);
     if (!c) { ball.show(false); return; }
     const tau = now - c.releaseAt;
     /* the read (seam, spin, trail colour) once the delivery is known */
@@ -3782,7 +3801,7 @@ function createSession(options) {
       const s = c.delivery.samples, last = s[s.length - 1];
       const take = keeperTakeTime(c);
       if (c.result && c.result.kind === "bowled") { ball.place(sampleAt(s, Math.min(tau, last.t))); return; }
-      if (tau <= last.t && tau <= take) { ball.place(sampleAt(s, tau), now); return; }
+      if (tau <= last.t && tau <= take) { ball.place(sampleAt(s, tau), now); ball.setHalo(true); return; }
       const keeper = fielders[0];
       if (tau < take) {
         const a = last, k = (tau - last.t) / Math.max(0.01, take - last.t);
