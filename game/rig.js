@@ -19,7 +19,7 @@ const RIG = new URL("../assets/players/rig/", import.meta.url).href;
 const PROPS = new URL("../assets/props/", import.meta.url).href;
 const loader = new GLTFLoader();
 /* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
-export const ASSET_V = "?v=14";
+export const ASSET_V = "?v=15";
 
 export const KITS = {
   blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#1b3266", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },
@@ -170,6 +170,17 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   /* DoubleSide, as the model is authored: the helmet shell, cap peak, collar and cuffs are single
      surfaces, and drawn one-sided you saw straight through the helmet's inside from the front */
   const material = new THREE.MeshStandardMaterial({ map: paletteTexture(rig.manifest, kit), roughness: 1, metalness: 1, roughnessMap: finish, metalnessMap: finish, side: THREE.DoubleSide });
+  /* baked shading: tools/blender/build_all.py bakes ambient occlusion into each piece's
+     vertex colours (armpits, collar, pad straps, inside the helmet). It darkens the palette
+     colour, and dims the sky's reflection too, so the inside of the helmet does not mirror
+     the sky. A character built with NO_AO=1 has none and is drawn flat as before. */
+  if (Object.values(byName).every((m) => m.geometry.attributes.color)) {
+    material.vertexColors = true;
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <aomap_fragment>",
+        "#include <aomap_fragment>\n#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )\n\treflectedLight.indirectSpecular *= vColor.r;\n#endif");
+    };
+  }
   const lods = [];
   for (let i = 0; i < 3; i++) {
     const parts = pieces.map((p) => byName[`${p}_LOD${i}`]);

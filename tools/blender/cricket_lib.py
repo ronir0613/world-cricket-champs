@@ -1567,6 +1567,67 @@ def make_lods(obj, ratios, keep_source=False):
     return lods
 
 
+# ---------------------------------------------------------------- baked shading
+AO_DISTANCE = 0.12      # metres: creases and straps, not whole-body shade
+AO_STRENGTH = 0.7       # 0 bakes nothing, 1 the full Cycles occlusion
+AO_FLOOR = 0.42         # the darkest a vertex may go (inside the helmet)
+
+
+def bake_ao(lods, body="body", samples=48):
+    """Bake ambient occlusion into each LOD's colour attribute 'ao' (exported as
+    COLOR_0, multiplied into the palette colour by game/rig.js).
+
+    The body is baked alone: its own creases (armpits, collar, between the legs,
+    fingers). Every other piece is baked with the body of the same LOD beside it,
+    so the inside of the helmet, the pad straps and the inside of the gloves
+    darken against the head, legs and hands. Pieces never shade one another or
+    the body: they are worn in different outfits (a fielder's face must not keep
+    the helmet's shade). Baked in the rest pose, per vertex."""
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = samples
+    sc.cycles.device = 'CPU'
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new("bake")
+    sc.world.light_settings.distance = AO_DISTANCE
+    saved = {o.name: o.hide_render for o in bpy.context.scene.objects}
+    for name, objs in lods.items():
+        for i, o in enumerate(objs):
+            for other in bpy.context.scene.objects:
+                if other.type == 'MESH':
+                    other.hide_render = True
+            o.hide_render = False
+            if name != body:
+                lods[body][i].hide_render = False
+            me = o.data
+            if me.color_attributes.get("ao"):
+                me.color_attributes.remove(me.color_attributes["ao"])
+            attr = me.color_attributes.new("ao", 'FLOAT_COLOR', 'POINT')
+            me.color_attributes.active_color = attr
+            activate(o)
+            bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+            # occlusion 1 = open; soften it and keep a floor, so creases shade rather than go black
+            col = np.zeros(len(me.vertices) * 4, dtype=np.float32)
+            attr.data.foreach_get("color", col)
+            col = col.reshape(-1, 4)
+            ao = col[:, :3].mean(axis=1)
+            ao = np.maximum(AO_FLOOR, 1 - AO_STRENGTH * (1 - ao))
+            col[:, 0] = col[:, 1] = col[:, 2] = ao
+            col[:, 3] = 1
+            attr.data.foreach_set("color", col.ravel())
+    for o in bpy.context.scene.objects:
+        if o.name in saved:
+            o.hide_render = saved[o.name]
+    return {name: round(float(np.mean([_mean_ao(o) for o in objs])), 3) for name, objs in lods.items()}
+
+
+def _mean_ao(o):
+    a = o.data.color_attributes["ao"]
+    col = np.zeros(len(a.data) * 4, dtype=np.float32)
+    a.data.foreach_get("color", col)
+    return col.reshape(-1, 4)[:, 0].mean()
+
+
 # ---------------------------------------------------------------- props
 # Bat (standard men's size, Laws limits): 965 mm overall, blade 108 mm wide.
 BAT = dict(toe=0.0, blade_top=0.555, shoulder_top=0.625, handle_top=0.958, width=0.106,

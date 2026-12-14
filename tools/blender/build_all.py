@@ -8,6 +8,8 @@ reference sheet with proportions_sheet.py and check arm angles with probe.py.
 Environment
     CLIPS=pull,cut     only build these clips (faster iteration; packs then hold just these)
     NO_RENDER=1        skip the preview contact sheets
+    NO_AO=1            skip the ambient-occlusion bake (faster; players then look flat-lit)
+    ONLY=character     rebuild character.glb only, leaving props, clips and clips.json as they are
     PROC_PROPS=1       the procedural bat, ball and helmet instead of the models in
                        E:\\blender\\important assets (tools/blender/import_props.py)
     WORK=E:\\blender    where the .blend and previews go
@@ -60,8 +62,15 @@ for name, obj in pieces.items():
     L.apply_palette(obj, mat)
     lods[name] = L.make_lods(obj, LOD_RATIOS)
 summary["tris"] = {n: [L.tris(o) for o in objs] for n, objs in lods.items()}
+# baked shading: ambient occlusion per vertex (armpits, collar, straps, inside the helmet)
+if not os.environ.get("NO_AO"):
+    summary["ao_mean"] = L.bake_ao(lods)
 all_meshes = [o for objs in lods.values() for o in objs]
-summary["character_kb"] = L.export_glb(os.path.join(OUT, "character.glb"), [arm] + all_meshes)
+summary["character_kb"] = L.export_glb(os.path.join(OUT, "character.glb"), [arm] + all_meshes,
+                                       extra=None if os.environ.get("NO_AO") else dict(export_vertex_color='NAME', export_vertex_color_name="ao"))
+if os.environ.get("ONLY") == "character":
+    print("SQUAD_SUMMARY " + json.dumps(summary))
+    sys.exit(0)
 
 # ---------------------------------------------------------------- props
 bat = (None if os.environ.get("PROC_PROPS") else I.build_bat()) or L.build_bat_mesh()
