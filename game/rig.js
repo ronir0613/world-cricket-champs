@@ -19,12 +19,12 @@ const RIG = new URL("../assets/players/rig/", import.meta.url).href;
 const PROPS = new URL("../assets/props/", import.meta.url).href;
 const loader = new GLTFLoader();
 /* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
-export const ASSET_V = "?v=13";
+export const ASSET_V = "?v=14";
 
 export const KITS = {
-  blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#14213d", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },
-  green: { shirt: "#0f7a3d", trousers: "#0b3d22", helmet: "#0b3d22", cap: "#0b3d22", trim: "#f2c200", badge: "#f2c200", grip: "#111111" },
-  whites: { shirt: "#f4f2ea", trousers: "#f4f2ea", helmet: "#1c2541", cap: "#1c2541", trim: "#1c2541", badge: "#d4af37", grip: "#2a4d9b" },
+  blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#1b3266", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },
+  green: { shirt: "#0f7a3d", trousers: "#0b3d22", helmet: "#10512d", cap: "#0b3d22", trim: "#f2c200", badge: "#f2c200", grip: "#111111" },
+  whites: { shirt: "#f4f2ea", trousers: "#f4f2ea", helmet: "#22305a", cap: "#1c2541", trim: "#1c2541", badge: "#d4af37", grip: "#2a4d9b" },
   umpire: { shirt: "#f4f2ea", sleeve: "#f4f2ea", trousers: "#2b2f36", hat: "#f2efe6", trim: "#f4f2ea", panel: "#f4f2ea", sponsor: "#f4f2ea" }
 };
 
@@ -83,6 +83,31 @@ function paletteTexture(manifest, kit) {
   return tex;
 }
 
+/* Surface finish per palette region, laid out like the palette: roughness in green, metalness in
+   blue (three's roughnessMap / metalnessMap channels). The helmet shell is glossy plastic and the
+   grille is painted steel, so they catch the sun; everything not listed stays at matte cloth. */
+const FINISH = { helmet: [0.3, 0], steel: [0.38, 0.35], dark: [0.5, 0], wood: [0.6, 0], sticker: [0.5, 0], shoe: [0.6, 0],
+  skin: [0.62, 0], sleeve: [0.62, 0], ball: [0.45, 0], seam: [0.7, 0], stump: [0.55, 0], bail: [0.55, 0] };
+let finishTex = null;
+function finishTexture(manifest) {
+  if (finishTex) return finishTex;
+  const { size, cell, columns, regions } = manifest.palette;
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = size;
+  const ctx = canvas.getContext("2d");
+  const rows = size[1] / cell;
+  regions.forEach((region, i) => {
+    const [rough, metal] = FINISH[region] || [0.72, 0];
+    ctx.fillStyle = `rgb(0, ${Math.round(rough * 255)}, ${Math.round(metal * 255)})`;
+    ctx.fillRect((i % columns) * cell, (rows - 1 - Math.floor(i / columns)) * cell, cell, cell);
+  });
+  finishTex = new THREE.CanvasTexture(canvas);
+  finishTex.magFilter = finishTex.minFilter = THREE.NearestFilter;
+  finishTex.generateMipmaps = false;
+  finishTex.flipY = false;
+  return finishTex;
+}
+
 /* role: batter | bowler | fielder | keeper | umpire */
 async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   const rig = await shared;
@@ -99,7 +124,8 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   const pieces = rig.manifest.outfits[role];
   const byName = {};
   root.traverse((o) => { if (o.isSkinnedMesh) byName[o.name] = o; });
-  const material = new THREE.MeshStandardMaterial({ map: paletteTexture(rig.manifest, kit), roughness: 0.72, metalness: 0 });
+  const finish = finishTexture(rig.manifest);
+  const material = new THREE.MeshStandardMaterial({ map: paletteTexture(rig.manifest, kit), roughness: 1, metalness: 1, roughnessMap: finish, metalnessMap: finish });
   const lods = [];
   for (let i = 0; i < 3; i++) {
     const parts = pieces.map((p) => byName[`${p}_LOD${i}`]);

@@ -9,7 +9,7 @@ Environment
     CLIPS=pull,cut     only build these clips (faster iteration; packs then hold just these)
     NO_RENDER=1        skip the preview contact sheets
     PROC_PROPS=1       the procedural bat, ball and helmet instead of the models in
-                       assets/important assets (tools/blender/import_props.py)
+                       E:\\blender\\important assets (tools/blender/import_props.py)
     WORK=E:\\blender    where the .blend and previews go
 
 Outputs

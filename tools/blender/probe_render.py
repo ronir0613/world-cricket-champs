@@ -7,7 +7,7 @@ import bpy, os, math
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "..", "..", "assets", "important assets")
+SRC = os.environ.get("IMPORTANT_ASSETS", r"E:\blender\important assets")
 IMP = os.environ.get("IMPORTS", r"E:\blender\imports")
 OUT = os.path.join(os.environ.get("WORK", r"E:\blender"), "previews")
 os.makedirs(OUT, exist_ok=True)

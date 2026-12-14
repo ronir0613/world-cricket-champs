@@ -5,7 +5,7 @@
 import bpy, os, sys
 from mathutils import Vector
 
-SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "important assets")
+SRC = os.environ.get("IMPORTANT_ASSETS", r"E:\blender\important assets")
 IMP = os.environ.get("IMPORTS", r"E:\blender\imports")
 
 

@@ -1,4 +1,7 @@
-"""The bat, ball and helmet from assets/important assets, fitted to the squad rig.
+"""The bat, ball and helmet from the user's source models, fitted to the squad rig.
+
+The sources live outside the repo, in E:\\blender\\important assets (set IMPORTANT_ASSETS to
+another folder if they move). They are not part of the game; only this build reads them.
 
 The source models are high-poly (bat 175k, ball 157k, helmet 12k-120k triangles). Each is
 brought in, put into the rig's conventions, decimated, and given palette regions so a team
@@ -19,7 +22,7 @@ from mathutils import Vector, Matrix
 import cricket_lib as L
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "important assets"))
+SRC = os.environ.get("IMPORTANT_ASSETS", r"E:\blender\important assets")
 WORK = os.environ.get("WORK", r"E:\blender")
 R = L.R
 
@@ -180,9 +183,13 @@ L_BALL_R = 0.036
 
 
 # ---------------------------------------------------------------- helmet
+# The source's decals (board logo, flag, maker stickers) are flat rectangles over the shell. Painted
+# as solid badge/trim colour they read as blocky patches, and the real logos can't ship anyway, so
+# they take the shell colour. "shrey" is the pair of side clamps that hold the grille: dark plastic.
 HELMET_MATS = {"INDIA BLUE HELMET": "helmet", "INDIA BLUE GRILL": "helmet", "Material": "steel", "masuri grill": "steel",
-               "seam": "trim", "INIA flag": "trim", "bcci": "badge", "shrey": "badge", "masuri": "badge",
+               "seam": "trim", "INIA flag": "helmet", "bcci": "helmet", "shrey": "dark", "masuri": "helmet",
                "air": "dark", "plastic": "dark"}
+HELMET_DECALS = {"bcci", "INIA flag", "masuri"}
 # the envelope the helmet is fitted into, canon head space (before HEAD_XF): outside of
 # the shell across the temples, top of the crown, back of the shell, front of the grille
 # and the bottom of the chin bar
@@ -195,6 +202,16 @@ def build_helmet():
         return None
     obj = _append(path, os.environ.get("HELMET_MODEL", "shrey"))
     obj.name = obj.data.name = "helmet"
+    # the logo decals are thin sheets floating just off the shell: even in the shell colour their
+    # edges catch the light as rectangles, so they go
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    decals = {i for i, m in enumerate(obj.data.materials) if m and m.name in HELMET_DECALS}
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in decals], context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.to_mesh(obj.data)
+    bm.free()
     _regions_by_material(obj, HELMET_MATS, "helmet")
     shell = [p for p in obj.data.polygons if obj.data.materials[p.material_index].name == "INDIA BLUE HELMET"]
     slo, shi = _bounds(obj, shell)

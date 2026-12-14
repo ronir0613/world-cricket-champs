@@ -1089,7 +1089,7 @@ export function buildWorld(renderer, quality, labels = {}) {
 
 /* The ball, its ground shadow and a short trail.
    opts.white: the white ball of one-day and T20 cricket (red for Tests).
-   The ball is the model built from assets/important assets (assets/props/ball.glb,
+   The ball is the model built from the user's ball model (assets/props/ball.glb,
    see tools/blender/import_props.py); until it has loaded, a textured sphere.
    setRead(kind, d) shows what the delivery is doing, the way a batter reads it:
    the seam's angle and spin in the hand and in the air (upright for a seam-up
