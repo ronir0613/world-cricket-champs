@@ -339,18 +339,24 @@ export function createCrowd(quality, { teamColors = [], teamNames = [], seed = 7
 
   /* the wave: once round the ground, about 20 s, when play has been quiet a while */
   let wave = null, quiet = 0, nextWave = 60 + rnd() * 60;
+  /* api.onWave(seconds) when a wave starts (0 if one is cut short): the match plays its sound */
+  const api = { onWave: null };
+  const begin = (time) => { wave = { start: time }; if (api.onWave) api.onWave(22); };
   function update(time, excitement, dt = 1 / 60) {
     uniforms.uTime.value = time;
     uniforms.uExcite.value = excitement;
     quiet = excitement > 0.05 ? 0 : quiet + dt;
-    if (!wave && quiet > nextWave) { wave = { start: time }; quiet = 0; nextWave = 90 + rnd() * 120; }
+    if (!wave && quiet > nextWave) { begin(time); quiet = 0; nextWave = 90 + rnd() * 120; }
     if (wave) {
       const k = (time - wave.start) / 20;
       uniforms.uWave.value = k * TAU * 1.1;
-      if (k > 1.15 || excitement > 0.3) { wave = null; uniforms.uWave.value = -10; }
+      if (k > 1.15 || excitement > 0.3) { if (k <= 1.15 && api.onWave) api.onWave(0); wave = null; uniforms.uWave.value = -10; }
     }
   }
-  function startWave(time) { wave = { start: time }; }
+  function startWave(time) { begin(time); }
 
-  return { group, tier, finish, update, startWave, get count() { return count; }, get flags() { return flags.length; }, get banners() { return banners.length; } };
+  Object.assign(api, { group, tier, finish, update, startWave });
+  return Object.defineProperties(api, {
+    count: { get: () => count }, flags: { get: () => flags.length }, banners: { get: () => banners.length }
+  });
 }

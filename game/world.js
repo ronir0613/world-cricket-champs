@@ -868,6 +868,62 @@ function boundaryLife(quality, labels = {}) {
   };
 }
 
+/* Floodlight beams: under lights at dusk and night you see the light in the
+   air, a soft cone from each lamp head down over the field, and a glare
+   round the head itself. Additive and depth-write off, so they only ever
+   brighten; the cone fades along its length and towards its silhouette
+   edges, so there is no hard outline. Medium graphics and up (quality.beams). */
+function floodBeams(heads) {
+  const group = new THREE.Group();
+  group.name = "floodBeams";
+  const uniforms = { uStrength: { value: 0 } };
+  const coneMat = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uStrength; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main() {
+        float along = vUv.y * vUv.y * smoothstep(1.0, 0.95, vUv.y);   /* bright near the lamps, gone by the end */
+        float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.3); /* soft at the silhouette */
+        gl_FragColor = vec4(vec3(1.0, 0.97, 0.9) * uStrength * along * edge, 1.0);
+      }`
+  });
+  const glow = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 128;
+    const g = c.getContext("2d"), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, "rgba(255,255,250,1)"); r.addColorStop(0.18, "rgba(255,250,235,0.55)"); r.addColorStop(0.5, "rgba(255,240,215,0.12)"); r.addColorStop(1, "rgba(255,240,215,0)");
+    g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const glareMat = new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false });
+  const down = new THREE.Vector3(0, -1, 0);
+  for (const h of heads) {
+    /* aimed a little short of the middle, the way the heads tilt at the square */
+    const aim = new THREE.Vector3(h.x * 0.15, 0, h.z * 0.15);
+    /* the shaft reaches about halfway, then is lost in the air: drawn to the
+       grass, the camera stood inside a cone and the whole picture washed out */
+    const dir = aim.clone().sub(h), len = dir.length() * 0.55;
+    const geo = new THREE.CylinderGeometry(4, 15, len, 24, 1, true).translate(0, -len / 2, 0);
+    const cone = new THREE.Mesh(geo, coneMat);
+    cone.position.copy(h);
+    cone.quaternion.setFromUnitVectors(down, dir.normalize());
+    cone.renderOrder = 2;
+    const glare = new THREE.Sprite(glareMat);
+    glare.position.copy(h);
+    glare.scale.setScalar(46);
+    glare.renderOrder = 3;
+    group.add(cone, glare);
+  }
+  group.visible = false;
+  /* k: how far the floodlights are on, 0 to 1 */
+  function set(k) {
+    group.visible = k > 0.03;
+    uniforms.uStrength.value = 1.1 * k;
+    glareMat.opacity = 0.9 * k;
+  }
+  return { group, set };
+}
+
 /* Time of day. Each look sets the sky, fog, fill, sun and floodlights.
    `sun` is the direction the light comes from (from the sun's target).
    At night the "sun" stands in for the floodlights' combined key, so the
@@ -1097,7 +1153,7 @@ export function buildWorld(renderer, quality, labels = {}) {
      never calls this looks as built (afternoon). The floodlight beams are
      added on the first call: lights added later make every material
      recompile, so it happens once, before play. */
-  let baseExposure = null, floods = null;
+  let baseExposure = null, floods = null, beams = null;
   const ca = new THREE.Color(), cb = new THREE.Color(), cc = new THREE.Color();
   const da = new THREE.Vector3(), db = new THREE.Vector3();
   const mixColour = (out, a, b, t) => out.copy(ca.set(a)).lerp(cb.set(b), t);
@@ -1105,6 +1161,7 @@ export function buildWorld(renderer, quality, labels = {}) {
   function setTimeOfDay(hours) {
     if (baseExposure === null) {
       baseExposure = renderer.toneMappingExposure;
+      if (quality.beams) { beams = floodBeams(bowl.allHeads || bowl.lampHeads); scene.add(beams.group); }
       floods = bowl.lampHeads.map((p) => {
         /* decay 0: the beam's strength does not fall off over the 160 m throw */
         const beam = new THREE.SpotLight("#f2f6ff", 0, 0, 0.5, 0.6, 0);
@@ -1136,6 +1193,7 @@ export function buildWorld(renderer, quality, labels = {}) {
     const beam = mix(a.floods, b.floods, t) * 0.3;
     for (const f of floods) f.intensity = beam;
     if (bowl.setNight) bowl.setNight(mix(a.floods, b.floods, t));
+    if (beams) beams.set(mix(a.floods, b.floods, t));
     reflections.update(hours, mix(a.floods, b.floods, t));
   }
 

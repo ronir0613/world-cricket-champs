@@ -340,7 +340,10 @@ function createSession(options) {
   if (options.boards) labels.boards = options.boards;
   labels.teamColors = teams.map((t) => (t.kit && t.kit.shirt) || "#1f5fbf");
   labels.teamNames = teams.map((t) => t.short || t.name);
-  const { scene, strikerStumps, bowlerStumps, update: updateWorld, cheer: crowdCheer, setTimeOfDay, setScreens, dugouts, setBattingDugout } = buildWorld(renderer, quality, labels);
+  const { scene, strikerStumps, bowlerStumps, update: updateWorld, cheer: crowdCheer, setTimeOfDay, setScreens, dugouts, setBattingDugout, crowd: fans } = buildWorld(renderer, quality, labels);
+  /* the crowd's sound: chants in quiet spells, and the Mexican wave's roar going round */
+  audio.chants(true);
+  if (fans) fans.onWave = (seconds) => audio.wave(seconds);
   if (setTimeOfDay && START_HOUR != null) setTimeOfDay(START_HOUR);
   $("pitchNote").textContent = `Pitch: ${pitchInfo.label} · ${pitchInfo.note}${weather.swing > 1 ? ` · ${weather.label}: the ball will swing` : ""}`;
   /* the white ball for one-day and T20 cricket, the red one for Tests */

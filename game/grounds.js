@@ -1309,5 +1309,5 @@ export function buildGround(design, quality, labels, kit) {
   }
   /* night: 0 by day, 1 under the lights */
   function setNight(k) { for (const g of glow) g.mat.emissiveIntensity = lerp(g.day, g.night, k); }
-  return { group, update, cheer, headMat, lampHeads, setScreens, setNight, crowd: fans };
+  return { group, update, cheer, headMat, lampHeads, allHeads: heads, setScreens, setNight, crowd: fans };
 }

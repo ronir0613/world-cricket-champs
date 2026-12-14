@@ -8,14 +8,15 @@
    segments    how round the stadium's circles are
    reflections players, bat and ball reflect the sky (world.js skyReflections)
    envSize     the size of that reflection map's cube faces
-   crowd       3D fans in the stands: 0 painted only, 1 simple in the front tier, 2 detailed in the front tier, 3 every tier (crowd.js) */
+   crowd       3D fans in the stands: 0 painted only, 1 simple in the front tier, 2 detailed in the front tier, 3 every tier (crowd.js)
+   beams       floodlight beams and glare round the lamp heads under lights (world.js) */
 
 export const GRAPHICS = {
-  verylow: { label: "Very low", pixelRatio: 0.75, antialias: false, shadows: false, shadowSize: 512, segments: 32, reflections: false, envSize: 0, crowd: 0 },
-  low: { label: "Low", pixelRatio: 1, antialias: false, shadows: false, shadowSize: 512, segments: 40, reflections: false, envSize: 0, crowd: 0 },
-  medium: { label: "Medium", pixelRatio: 1.5, antialias: true, shadows: true, shadowSize: 1024, segments: 56, reflections: true, envSize: 32, crowd: 1 },
-  high: { label: "High", pixelRatio: 2, antialias: true, shadows: true, shadowSize: 2048, segments: 96, reflections: true, envSize: 64, crowd: 2 },
-  veryhigh: { label: "Very high", pixelRatio: 3, antialias: true, shadows: true, shadowSize: 4096, segments: 128, reflections: true, envSize: 128, crowd: 3 }
+  verylow: { label: "Very low", pixelRatio: 0.75, antialias: false, shadows: false, shadowSize: 512, segments: 32, reflections: false, envSize: 0, crowd: 0, beams: false },
+  low: { label: "Low", pixelRatio: 1, antialias: false, shadows: false, shadowSize: 512, segments: 40, reflections: false, envSize: 0, crowd: 0, beams: false },
+  medium: { label: "Medium", pixelRatio: 1.5, antialias: true, shadows: true, shadowSize: 1024, segments: 56, reflections: true, envSize: 32, crowd: 1, beams: true },
+  high: { label: "High", pixelRatio: 2, antialias: true, shadows: true, shadowSize: 2048, segments: 96, reflections: true, envSize: 64, crowd: 2, beams: true },
+  veryhigh: { label: "Very high", pixelRatio: 3, antialias: true, shadows: true, shadowSize: 4096, segments: 128, reflections: true, envSize: 128, crowd: 3, beams: true }
 };
 export const ORDER = ["verylow", "low", "medium", "high", "veryhigh"];
 const LEARNED_KEY = "wcc-graphics-auto";

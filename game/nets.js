@@ -76,6 +76,51 @@ export function makeAudio(settings) {
     "crowd_bed", "crowd_roar", "crowd_cheer", "crowd_ooh", "crowd_groan", "cheer_big", "cheer_small", "crowd_ambience"];
   const buffers = {};
   let loading = null, ambience = null, crowdBus = null;
+  let lastReaction = 0, chantTimer = null, waveSrcs = [];
+  /* a sound placed left or right of the listener (-1 to 1), into the crowd bus */
+  function panned(pan) {
+    const a = ensure(); if (!a) return null;
+    const p = a.createStereoPanner ? a.createStereoPanner() : a.createGain();
+    if (p.pan) p.pan.value = Math.max(-1, Math.min(1, pan));
+    p.connect(bus());
+    return p;
+  }
+  /* many hands at once: a few bursts a few milliseconds apart */
+  function clap(t, gainValue, to) {
+    const a = ensure(); if (!a) return;
+    for (let k = 0; k < 4; k++) {
+      const len = Math.floor(a.sampleRate * 0.06), buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 6);
+      const src = a.createBufferSource(); src.buffer = buf;
+      const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1100 + Math.random() * 700; f.Q.value = 0.9;
+      const g = a.createGain(); g.gain.value = gainValue * volume * (0.6 + Math.random() * 0.4);
+      src.connect(f).connect(g).connect(to);
+      src.start(t + Math.random() * 0.035);
+    }
+  }
+  /* a dhol-like drum: a pitched thump with a slap of noise */
+  function drum(t, gainValue, to, low = true) {
+    const a = ensure(); if (!a) return;
+    const osc = a.createOscillator(), g = a.createGain();
+    osc.frequency.setValueAtTime(low ? 120 : 210, t); osc.frequency.exponentialRampToValueAtTime(low ? 55 : 140, t + 0.18);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gainValue * volume, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + (low ? 0.35 : 0.16));
+    osc.connect(g).connect(to); osc.start(t); osc.stop(t + 0.4);
+  }
+  /* A supporters' chant from one side of the ground: the drum and the claps,
+     "clap clap, clap clap clap", three times over, and a shout at the end. */
+  function chant() {
+    const a = ensure(); if (!a || a.state !== "running") return;
+    const to = panned((Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4));
+    if (!to) return;
+    const beat = 60 / (118 + Math.random() * 16), t0 = a.currentTime + 0.1;
+    const level = 0.16 + Math.random() * 0.06;
+    for (let bar = 0; bar < 3; bar++) {
+      const t = t0 + bar * 8 * beat;
+      for (const k of [0, 1, 3, 4, 5]) clap(t + k * beat, level, to);
+      for (let k = 0; k < 8; k++) drum(t + k * beat, (k % 2 ? 0.55 : 0.9) * level * 1.6, to, k % 2 === 0);
+    }
+    if (buffers.crowd_cheer) { const src = a.createBufferSource(); src.buffer = buffers.crowd_cheer; const g = a.createGain(); g.gain.value = 0.22 * volume; src.connect(g).connect(to); src.start(t0 + 24 * beat); }
+  }
   function load() {
     const a = ensure(); if (!a || loading) return loading;
     loading = Promise.all(NAMES.map((name) =>
@@ -119,6 +164,7 @@ export function makeAudio(settings) {
   };
   function crowd(kind) {
     const a = ensure(); if (!a) return;
+    lastReaction = a.currentTime;
     const parts = CROWD[kind] || CROWD.four;
     let any = false;
     for (const [name, g] of parts) if (play(name, g, jitter(0.03), 0, bus())) any = true;
@@ -181,6 +227,36 @@ export function makeAudio(settings) {
       g.linearRampToValueAtTime(ambience.level * mult, t + seconds);
     },
     crowd,
+    /* the supporters chant now and then when play is quiet (the match turns this on) */
+    chants(on = true) {
+      clearInterval(chantTimer); chantTimer = null;
+      if (!on) return;
+      let next = 25 + Math.random() * 30;
+      chantTimer = setInterval(() => {
+        const a = ensure(); if (!a || a.state !== "running") return;
+        if (a.currentTime - lastReaction < 12) return;          /* not over a cheer */
+        if ((next -= 1) > 0) return;
+        chant();
+        next = 40 + Math.random() * 50;
+      }, 1000);
+    },
+    chant,
+    /* the Mexican wave: a rolling cheer that travels round, left to right and back */
+    wave(seconds) {
+      const a = ensure();
+      for (const s of waveSrcs) { try { s.stop(); } catch (_) { /* done */ } }
+      waveSrcs = [];
+      if (!a || !seconds || !buffers.crowd_cheer) return;
+      lastReaction = a.currentTime;
+      for (let t = 0; t < seconds; t += 1.6) {
+        const to = panned(Math.sin((t / seconds) * Math.PI * 2.2) * 0.85);
+        const src = a.createBufferSource(); src.buffer = buffers.crowd_cheer; src.playbackRate.value = jitter(0.05);
+        const g = a.createGain(), at = a.currentTime + t;
+        g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(0.2 * volume, at + 0.5); g.gain.linearRampToValueAtTime(0.0001, at + 2.4);
+        src.connect(g).connect(to); src.start(at); src.stop(at + 2.6);
+        waveSrcs.push(src);
+      }
+    },
     tick() { tone(880, 0.05, 0.08); },
     startAmbience() {
       const a = ensure(); if (!a) return;
@@ -199,6 +275,7 @@ export function makeAudio(settings) {
       });
     },
     stop() {
+      clearInterval(chantTimer); chantTimer = null;
       if (ambience) { try { ambience.src.stop(); } catch (_) { /* already stopped */ } ambience = null; }
       if (ctx) { ctx.close().catch(() => {}); ctx = null; crowdBus = null; }
     },
