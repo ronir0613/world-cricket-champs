@@ -1,6 +1,6 @@
 /* Offline support. Network first, so updates always show when online;
    the cache is only used when the network is unavailable. */
-const CACHE = "wcc-v73";
+const CACHE = "wcc-v74";
 const CORE = [ /* tools/build.mjs writes the real list into the build */
   "./",
   "index.html",
