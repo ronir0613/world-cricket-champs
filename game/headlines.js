@@ -12,6 +12,7 @@ const surname = (name) => { const parts = String(name || "").trim().split(/\s+/)
 
 /* "in the CWC27 Final", "in the 2nd ODI", "in IPL Match 12", "in a Quick Match" */
 export function contextOf(label = "", kind = "") {
+  if (/^Quick Test/.test(label)) return "in a Test";
   if (kind === "quick" || /^Quick Match/.test(label)) return "in a Quick Match";
   if (kind === "practice" || /^Practice match/.test(label)) return "in a practice match";
   if (kind === "story" || /^Story Mode/.test(label)) return "in Story Mode";
@@ -54,6 +55,45 @@ export function matchHeadline({ teams = ["", ""], winner = null, by = "", margin
   } else lead = by === "draw" ? `${a} and ${b} draw` : `${a} and ${b} tie`;
   const fig = star && star.name ? shortFigures(star.line) : "";
   return `${lead}${where ? ` ${where}` : ""}${fig ? `: ${surname(star.name)} ${fig}` : ""}`;
+}
+
+/* A feat of one of your players, as its own headline:
+     { type: "hundred" | "fifty" | "double" | "fivefor" | "tenfor", name,
+       runs, balls, out, wkts, conc, team, opp }
+   "Gill's hundred: 112* off 98 against Australia in the 2nd ODI" */
+export function featHeadline(f, label = "", kind = "") {
+  const who = surname(f.name);
+  const where = contextOf(label, kind);
+  const against = f.opp ? ` against ${f.opp}` : "";
+  if (f.type === "fivefor" || f.type === "tenfor") {
+    const what = f.type === "tenfor" ? "ten in the match" : f.wkts >= 7 ? `${f.wkts} wickets` : "a five-for";
+    return `${who} takes ${what}: ${f.wkts}/${f.conc}${against}${where ? ` ${where}` : ""}`;
+  }
+  const word = f.type === "double" ? "double hundred" : f.type === "hundred" ? "hundred" : "fifty";
+  return `${who}'s ${word}: ${f.runs}${f.out ? "" : "*"} off ${f.balls}${against}${where ? ` ${where}` : ""}`;
+}
+
+/* your side's feats in a finished match (practice-match.js innings):
+   fifties and hundreds, five wickets in an innings, ten in a Test */
+export function matchFeats(innings, userTeam, teamNames = []) {
+  const out = [];
+  const opp = teamNames[1 - userTeam] || "";
+  const match = new Map();
+  for (const inn of innings || []) {
+    if (inn.bat === userTeam) {
+      for (const b of inn.batters || []) {
+        if (b.runs >= 50) out.push({ type: b.runs >= 200 ? "double" : b.runs >= 100 ? "hundred" : "fifty", name: b.name, runs: b.runs, balls: b.balls, out: !!b.out, opp });
+      }
+    } else if (inn.bowl === userTeam) {
+      for (const w of inn.bowling || []) {
+        const m = match.get(w.name) || { wkts: 0, conc: 0 };
+        m.wkts += w.wkts || 0; m.conc += w.runs || 0; match.set(w.name, m);
+        if ((w.wkts || 0) >= 5) out.push({ type: "fivefor", name: w.name, wkts: w.wkts, conc: w.runs, opp });
+      }
+    }
+  }
+  for (const [name, m] of match) if (m.wkts >= 10) out.push({ type: "tenfor", name, wkts: m.wkts, conc: m.conc, opp });
+  return out;
 }
 
 /* the standout from a saved compact result (competitions, series, CWC27):

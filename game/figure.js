@@ -376,8 +376,12 @@ const LEAVE = {
   hipL: [-0.25, 0, 0.4], knL: [0.3, 0, 0]
 };
 
-/* Where the batter stands: just leg side of middle, inside the crease. */
-export const BATTER_SPOT = { x: 0.42, z: 0.55 };
+/* Where the batter stands: just leg side of middle, his front toe a hand's
+   width behind the popping crease (1.22) and the bat grounded on it. It used
+   to be 0.55, which left him the best part of a metre back in his ground.
+   ball.js contactPlan and the lbw pad zone move with it (STANCE_SHIFT). */
+export const STANCE_SHIFT = 0.35;
+export const BATTER_SPOT = { x: 0.42, z: 0.55 + STANCE_SHIFT };
 
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 

@@ -326,9 +326,9 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 /* a foot that is on for the next shot stays lit */
 .g-pad .g-rb-foot[aria-pressed="true"] { background: #ffe27a; border-color: #fff; color: var(--g-navy); }
 /* once the ball is hit the feet make way for Go back (Run stays where it is) */
-.g-rb[data-run="back"], .g-rb[data-run="dive"] { display: none; }
-.g-ring[data-phase="field"] .g-rb-foot { display: none; }
-.g-ring[data-phase="field"] .g-rb[data-run="back"], .g-ring[data-phase="field"] .g-rb[data-run="dive"] { display: flex; }
+.g-rb[data-run="back"] { display: none; }
+.g-ring[data-phase="field"] .g-rb-foot, .g-ring[data-phase="field"] .g-rb-leave { display: none; }
+.g-ring[data-phase="field"] .g-rb[data-run="back"] { display: flex; }
 /* the centre slides the batter across the crease: the dot shows where he stands */
 .g-rb-guard { width: 68px; height: 68px; margin: -34px 0 0 -34px; transform: none; background: rgba(12, 37, 88, .4); }
 .g-rb-guard i { position: relative; width: 44px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .45); margin-bottom: 4px; }
@@ -353,7 +353,11 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 .m-root .g-aim-ring { background: radial-gradient(circle, rgba(12, 37, 88, .25) 0 40%, rgba(12, 37, 88, .55) 41%); }
 .m-root .g-aim-knob { width: 56px; height: 56px; margin: -28px 0 0 -28px; border: 3px solid rgba(12, 37, 88, .35); }
 /* with the pad on screen the bowling panel fits between the stick and the buttons */
-.m-root[data-device="touch"] .m-bowl { width: min(340px, calc(100vw - 420px)); min-width: 220px; }
+/* on touch the pad's LB / RB change the delivery: the card keeps the ball
+   being bowled and the side, under the field view and above the pad */
+.m-root[data-device="touch"] .m-bowl { top: max(172px, calc(env(safe-area-inset-top) + 158px)); width: 216px; transform: none; }
+.m-root[data-device="touch"] .m-bowl-list { display: none; }
+.m-root[data-device="touch"] .m-side button { min-height: 44px; }
 /* the floating stick's zone: the lower left of the screen, under the stick and Field */
 .g-aimzone { position: absolute; left: 0; bottom: 0; width: min(40%, 300px); height: 66%; touch-action: none; -webkit-user-select: none; user-select: none; }
 .g-aimpad.is-floating .g-aim-ring { border-color: #fff; }
@@ -361,6 +365,12 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
    clear of the buttons; the footwork triggers sit beside the face buttons
    instead of stacked above the shoulders (which ran up into the field view) */
 @media (max-height: 520px) {
+  /* top right beside the pause button, clear of the pad's shoulder buttons;
+     the pad's B changes the flight, so the card drops that row */
+  .m-root[data-device="touch"] .m-bowl { top: max(10px, calc(env(safe-area-inset-top) + 10px)); right: calc(max(16px, env(safe-area-inset-right)) + 58px); gap: 6px; padding: 10px 12px; }
+  .m-root[data-device="touch"] .m-bowl-who span, .m-root[data-device="touch"] .m-bowl-tip, .m-root[data-device="touch"] .m-bowl-flight { display: none; }
+  .m-root[data-device="touch"] .m-bowl-now { padding-top: 6px; }
+  .m-root[data-device="touch"] .m-bowl-now b { font-size: 1.125rem; }
   .m-root[data-device="touch"] .fm-mini { right: auto; left: max(16px, env(safe-area-inset-left)); top: max(96px, calc(env(safe-area-inset-top) + 82px)); width: 76px; height: 76px; padding: 3px; }
   .g-pad:not(.g-ring) { height: 196px; }
   /* the delivery tag goes up under the pause button, clear of the batting ring */
@@ -482,43 +492,77 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
   letter-spacing: .08em;
   text-transform: uppercase;
 }
-/* running call, bottom centre */
+/* running bar, bottom centre: runs done, the strip between the creases with
+   the batter on it, a pip per run called, a word only when there is a key to press */
 .m-run {
   position: absolute;
   bottom: max(70px, calc(env(safe-area-inset-bottom) + 56px));
   left: 50%;
-  padding: 8px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 260px;
+  padding: 8px 14px;
   color: #fff;
   background: rgba(12, 37, 88, .92);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
   font-family: var(--g-display);
-  font-size: 1.25rem;
-  font-weight: 800;
-  letter-spacing: .05em;
   text-transform: uppercase;
   transform: translateX(-50%);
   white-space: nowrap;
+  transition: background-color .15s;
 }
+.m-run-n { min-width: 1ch; font-size: 1.75rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.m-run-bar { position: relative; flex: 1; min-width: 150px; height: 20px; display: flex; align-items: center; justify-content: space-between; }
+.m-run-bar::before { content: ""; position: absolute; left: 3px; right: 3px; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: rgba(255, 255, 255, .25); }
+.m-run-end { position: relative; width: 3px; height: 18px; border-radius: 1px; background: #fff; }
+.m-run-fill { position: absolute; left: 3px; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; width: calc((100% - 6px) * var(--k, 0)); background: #ffe27a; }
+.m-run-dot { position: absolute; top: 50%; left: calc(3px + (100% - 6px) * var(--k, 0)); width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #ffe27a; box-shadow: 0 0 0 2px rgba(12, 37, 88, .9); }
+.m-run-pips { position: absolute; left: 50%; bottom: -6px; display: flex; gap: 4px; transform: translateX(-50%); }
+.m-run-pips i { width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid #ffe27a; }
+.m-run-pips i.is-done { background: #ffe27a; }
+.m-run-hint { font-size: .875rem; font-weight: 800; letter-spacing: .06em; }
+.m-run-hint[hidden] { display: none; }
 .m-run[data-danger="1"] { background: #c8102e; }
-/* bowling: delivery chip and release meter, bottom centre */
+.m-run[data-danger="1"] .m-run-fill, .m-run[data-danger="1"] .m-run-dot { background: #fff; }
+@media (prefers-reduced-motion: reduce) { .m-run { transition: none; } }
+/* bowling: the delivery card at the right edge, clear of the bowler and the
+   pitch: who bowls, the ball he is about to bowl, his other deliveries, the
+   side of the stumps and the release meter */
 .m-bowl {
   position: absolute;
-  bottom: max(64px, calc(env(safe-area-inset-bottom) + 50px));
-  left: 50%;
+  top: 50%;
+  right: max(16px, env(safe-area-inset-right));
   display: grid;
-  gap: 8px;
-  width: min(340px, 70vw);
-  padding: 10px 14px 12px;
+  gap: 10px;
+  width: 232px;
+  padding: 14px;
   color: #fff;
-  background: rgba(12, 37, 88, .88);
+  background: rgba(12, 37, 88, .9);
   font-family: var(--g-display);
-  text-transform: uppercase;
-  transform: translateX(-50%);
+  transform: translateY(-42%);
 }
-.m-bowl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.m-bowl-head b { font-size: 1.25rem; font-weight: 800; letter-spacing: .03em; }
-.m-bowl-head span { color: #c9d6ef; font-size: .9375rem; font-weight: 700; }
-.m-bowl-tip { margin: 0; color: #c9d6ef; font-size: .8125rem; font-weight: 700; letter-spacing: .06em; }
+.m-bowl-who { display: grid; gap: 2px; margin: 0; }
+.m-bowl-who b { font-size: 1rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.m-bowl-who span { color: #c9d6ef; font-size: .8125rem; font-weight: 600; }
+.m-bowl-now { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .18); }
+.m-bowl-now b { font-size: 1.375rem; font-weight: 800; line-height: 1.1; letter-spacing: .02em; text-transform: uppercase; }
+.m-bowl-now span { flex: none; color: #c9d6ef; font-size: .875rem; font-weight: 700; }
+.m-bowl-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.m-bowl-list button, .m-bowl-flight {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 32px; padding: 6px 10px; border: 0;
+  color: #c9d6ef; background: rgba(255, 255, 255, .08); font: 700 .8125rem/1.1 var(--g-display); letter-spacing: .04em; text-align: left; text-transform: uppercase; cursor: pointer;
+}
+.m-bowl-list button[aria-pressed="true"] { color: var(--g-navy); background: #fff; }
+.m-bowl-flight b { color: #fff; font-weight: 800; }
+.m-bowl-flight[hidden] { display: none; }
+.m-bowl-list button:focus-visible, .m-bowl-flight:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+@media (hover: hover) and (pointer: fine) {
+  .m-bowl-list button[aria-pressed="false"]:hover, .m-bowl-flight:hover { color: #fff; background: rgba(255, 255, 255, .16); }
+}
+/* the two sides in the order you see them: a left-armer's over is on the right */
+.m-bowl[data-arm="left"] .m-side { flex-direction: row-reverse; }
+.m-bowl-tip { margin: 0; color: #c9d6ef; font-size: .8125rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .m-meter { position: relative; display: grid; grid-template-columns: 22% 18% 20% 18% 22%; height: 12px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9); }
 .m-meter i { display: block; }
 .m-meter-bad { background: #c8102e; }
@@ -832,7 +876,7 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
 .cs-on .g-scorebug, .cs-on .m-players, .cs-on .g-hints, .cs-on .g-callout, .cs-on .g-touch, .cs-on .m-run,
 .cs-on .g-delivery, .cs-on .g-pause-btn, .cs-on .m-freehit, .cs-on .fm-mini, .cs-on .m-bowl { visibility: hidden; }
 /* over / round the wicket */
-.m-side { display: flex; gap: 2px; margin: 8px 0 2px; }
+.m-side { display: flex; gap: 2px; margin: 0; }
 .m-side button { flex: 1; min-height: 34px; padding: 4px 8px; border: 0; color: var(--g-ink); background: rgba(255, 255, 255, .7); font: 700 .8125rem/1 var(--g-display); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
 .m-side button[aria-pressed="true"] { color: #fff; background: var(--g-navy); }
 .m-side button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }

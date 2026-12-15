@@ -221,6 +221,95 @@
       "events": {},
       "notes": ""
     },
+    "leave_back": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 58,
+      "duration": 1.933,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {},
+      "notes": ""
+    },
+    "stride_front": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 16,
+      "duration": 0.533,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {
+        "set": 0.367
+      },
+      "notes": "from the trigger's set pose; hold at 'set' until the stroke takes over"
+    },
+    "stride_back": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 16,
+      "duration": 0.533,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {
+        "set": 0.367
+      },
+      "notes": "from the trigger's set pose; hold at 'set' until the stroke takes over"
+    },
+    "off_drive": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 49,
+      "duration": 1.633,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {
+        "contact": 0.9
+      },
+      "notes": ""
+    },
+    "square_drive": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 49,
+      "duration": 1.633,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {
+        "contact": 0.9
+      },
+      "notes": ""
+    },
+    "inside_out": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 49,
+      "duration": 1.633,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {
+        "contact": 0.9
+      },
+      "notes": ""
+    },
+    "back_cover_punch": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 50,
+      "duration": 1.667,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {
+        "contact": 0.633
+      },
+      "notes": ""
+    },
     "on_drive": {
       "group": "batting",
       "file": "anim_batting.glb",
@@ -562,6 +651,30 @@
       "notes": "root motion: runs towards +Y (three.js -Z); release near the origin"
     },
     "bowl_medium": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 56,
+      "duration": 1.867,
+      "loop": false,
+      "outfit": "bowler",
+      "events": {
+        "release": 0.967
+      },
+      "notes": "root motion: runs towards +Y (three.js -Z); release near the origin"
+    },
+    "bowl_express": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 56,
+      "duration": 1.867,
+      "loop": false,
+      "outfit": "bowler",
+      "events": {
+        "release": 0.967
+      },
+      "notes": "root motion: runs towards +Y (three.js -Z); release near the origin"
+    },
+    "bowl_skiddy": {
       "group": "bowling",
       "file": "anim_bowling.glb",
       "frames": 56,

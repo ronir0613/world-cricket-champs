@@ -352,13 +352,19 @@ function notifications() {
   } else {
     items.push({ kind: "tip", time: new Date(0).toISOString(), title: "Start your Story Mode career", copy: "Pick a country and create your player.", go: "career", sticky: true });
   }
+  /* the news hub (news-feed.js): your results and milestones */
+  if (window.MatchNews) {
+    for (const h of window.MatchNews.headlines(10)) {
+      if (h.at) items.push({ kind: "news", time: new Date(h.at).toISOString(), title: h.title, copy: h.body, go: "news" });
+    }
+  }
   if (!window.CWC27.savedTeam()) items.push({ kind: "tip", time: new Date(0).toISOString(), title: "Pick a side for CWC27", copy: "Choose a team to follow through the tournament.", go: "cwc27", sticky: true });
   return items.sort((a, b) => (b.time > a.time ? 1 : -1));
 }
 
 function unreadCount() {
   const seenAt = storeGet(NOTIF_SEEN_KEY, "");
-  return notifications().filter((item) => item.kind === "inbox" || (item.kind === "achievement" && item.time > seenAt)).length;
+  return notifications().filter((item) => item.kind === "inbox" || ((item.kind === "achievement" || item.kind === "news") && item.time > seenAt)).length;
 }
 
 function renderNotifications() {
@@ -370,13 +376,14 @@ function renderNotifications() {
   const seenAt = storeGet(NOTIF_SEEN_KEY, "");
   const list = notifications();
   document.querySelector("#notifList").innerHTML = list.length ? list.map((item, index) => `
-    <li><button class="notif-item notif-${item.kind}${(item.kind === "achievement" && item.time > seenAt) || item.kind === "inbox" ? " is-unread" : ""}" type="button" data-notif="${index}">
+    <li><button class="notif-item notif-${item.kind}${((item.kind === "achievement" || item.kind === "news") && item.time > seenAt) || item.kind === "inbox" ? " is-unread" : ""}" type="button" data-notif="${index}">
       <span class="notif-icon" aria-hidden="true"></span>
       <span class="notif-copy"><b>${item.title}</b><span>${item.copy}</span></span>
     </button></li>`).join("") : `<li class="notif-empty">You're all caught up.</li>`;
   document.querySelector("#notifList").dataset.items = JSON.stringify(list.map((item) => item.go));
 }
 
+window.addEventListener("wcc:news-updated", () => renderNotifications());
 document.querySelector("#shellBell").addEventListener("click", () => {
   renderNotifications();
   notifDialog.showModal();
@@ -391,6 +398,7 @@ notifDialog.addEventListener("click", (event) => {
   if (!item) return;
   const go = JSON.parse(document.querySelector("#notifList").dataset.items || "[]")[Number(item.dataset.notif)];
   notifDialog.close();
+  if (go === "news") return;
   if (go === "inbox") { if (cwcAppEl.classList.contains("is-active")) window.CWC27.close(); openHub(); document.querySelector("[data-career-page=inbox]").click(); }
   else goTab(go);
 });

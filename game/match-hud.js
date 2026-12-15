@@ -4,21 +4,22 @@
    ========================================================================== */
 const HINTS = {
   bat: {
-    keyboard: [["W A S D", "Aim"], ["Q / E", "Front / back foot"], ["Shift", "Sweep"], ["Space", "Ground"], ["K", "Loft"], ["L", "Defend"], ["G", "Charge"], ["R", "Run"], ["T", "Cancel run"], ["V", "Dive"], ["Esc", "Pause"]],
-    xbox: [["Left stick", "Aim"], ["LT / RT", "Front / back foot"], ["A", "Ground"], ["Y", "Loft"], ["X", "Defend"], ["B", "Charge"], ["RB", "Run"], ["LB", "Cancel run"], ["Y", "Dive (running)"], ["Menu", "Pause"]],
-    ps: [["Left stick", "Aim"], ["L2 / R2", "Front / back foot"], ["✕", "Ground"], ["△", "Loft"], ["□", "Defend"], ["○", "Charge"], ["R1", "Run"], ["L1", "Cancel run"], ["△", "Dive (running)"], ["Options", "Pause"]],
+    keyboard: [["W A S D", "Aim"], ["Q / E", "Front / back foot"], ["Shift", "Sweep"], ["Space", "Ground"], ["K", "Loft"], ["L", "Defend"], ["H", "Leave"], ["G", "Charge"], ["R", "Run"], ["T", "Cancel run"], ["Esc", "Pause"]],
+    xbox: [["Left stick", "Aim"], ["LT / RT", "Front / back foot"], ["A", "Ground"], ["Y", "Loft"], ["X", "Defend"], ["D-pad down", "Leave"], ["B", "Charge"], ["RB", "Run"], ["LB", "Cancel run"], ["Menu", "Pause"]],
+    ps: [["Left stick", "Aim"], ["L2 / R2", "Front / back foot"], ["✕", "Ground"], ["△", "Loft"], ["□", "Defend"], ["D-pad down", "Leave"], ["○", "Charge"], ["R1", "Run"], ["L1", "Cancel run"], ["Options", "Pause"]],
     touch: []
   },
   bowl: {
-    keyboard: [["W A S D", "Move target"], ["Q / E", "Delivery"], ["C", "Pace / spin"], ["X", "Over / round"], ["V", "Flight (spin)"], ["Space", "Bowl, then release"], ["F", "Field"], ["Esc", "Pause"]],
-    xbox: [["Left stick", "Move target"], ["LB / RB", "Delivery"], ["Y", "Pace / spin"], ["A", "Bowl, then release"], ["View", "Field"], ["Menu", "Pause"]],
-    ps: [["Left stick", "Move target"], ["L1 / R1", "Delivery"], ["△", "Pace / spin"], ["✕", "Bowl, then release"], ["Share", "Field"], ["Options", "Pause"]],
+    keyboard: [["W A S D", "Move target"], ["Q / E", "Delivery"], ["← / →", "Over / round"], ["V", "Flight", "spin"], ["Space", "Bowl, then release"], ["F", "Field"], ["Esc", "Pause"]],
+    xbox: [["Left stick", "Move target"], ["LB / RB", "Delivery"], ["X", "Over / round"], ["B", "Flight", "spin"], ["A", "Bowl, then release"], ["View", "Field"], ["Menu", "Pause"]],
+    ps: [["Left stick", "Move target"], ["L1 / R1", "Delivery"], ["□", "Over / round"], ["○", "Flight", "spin"], ["✕", "Bowl, then release"], ["Share", "Field"], ["Options", "Pause"]],
     touch: []
   }
 };
 
-export function renderHints($, role, device) {
-  const list = HINTS[role][device] || HINTS[role].keyboard;
+export function renderHints($, role, device, kind = "pace") {
+  /* a hint marked for spin only shows for a spinner */
+  const list = (HINTS[role][device] || HINTS[role].keyboard).filter((h) => !h[2] || h[2] === kind);
   $("hints").innerHTML = list.map(([key, label]) => `<span><kbd>${key}</kbd>${label}</span>`).join("");
   $("batButtons").hidden = role !== "bat";
   $("bowlButtons").hidden = role !== "bowl";
@@ -27,7 +28,7 @@ export function renderHints($, role, device) {
     `<li><b>Batting:</b> aim with ${tp ? "the left pad" : kb ? "W A S D" : "the left stick"} (down is straight back past the bowler, up is behind you; combine two for the angles between) and time your shot. Hold ${tp || !kb ? "LT or RT" : "Q or E"} to choose front or back foot, both ${kb ? "(or Shift) " : ""}to sweep, reverse sweep or scoop. Every stroke is listed under Controls in the pause menu. Lofted shots can be caught. Press ${tp ? "Charge" : kb ? "G" : "B / ○"} as the bowler runs in to come down the track: easier to reach a spinner, but miss and the keeper can stump you.</li>`,
     `<li><b>Reviews:</b> one review per side per innings. When a decision goes against you, choose Review or Accept before the timer runs out; an umpire's call keeps the review.</li>`,
     `<li><b>Running:</b> press ${tp ? "Run" : kb ? "R" : "RB / R1"} to call a run, again while running to go for another, and ${tp ? "Back" : kb ? "T" : "LB / L1"} early in a run to send your partner back. Short of the crease when the ball hits the stumps is out.</li>`,
-    `<li><b>Bowling:</b> move the yellow target to where the ball should pitch, pick pace or spin and a delivery, press ${tp ? "Bowl" : kb ? "Space" : "A / ✕"} to run in, then press again with the marker in the green to release. Way off is a wide or a no-ball.</li>`
+    `<li><b>Bowling:</b> move the yellow target to where the ball should pitch, pick a delivery (a seamer has seam, swing, cutters and a slower ball; a spinner his stock ball and the arm ball), choose over or round the wicket${kb ? " with the left and right arrows" : ""}, press ${tp ? "Bowl" : kb ? "Space" : "A / ✕"} to run in, then press again with the marker in the green to release. Way off is a wide or a no-ball.</li>`
   ].join("");
 }
 

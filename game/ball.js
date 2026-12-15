@@ -132,6 +132,21 @@ function surface(spin, deviation, rng) {
   };
 }
 
+/* Extra bounce: now and then a pace ball short of a length hits a hard
+   spot (or the seam) and kicks off the surface, steeper than the length
+   says, past the batter's shoulder or clean over his head for the keeper to
+   jump at. More on a hard or green pitch, never for spin. Raises the
+   restitution in opts and says how much (or 0). */
+function extraBounce(spin, targetZ, opts, rng) {
+  if (spin || targetZ < 6.2) return 0;
+  const P = pitchNow;
+  const chance = (targetZ > 8.4 ? 0.22 : 0.12) * (P.restitution >= 1.04 ? 1.4 : P.restitution < 0.9 ? 0.4 : 1);
+  if (rng() >= chance) return 0;
+  const k = rng.range(1.28, 1.62);
+  opts.restitution *= k;
+  return +(k - 1).toFixed(2);
+}
+
 /* Bowler actions the player can pick. Pace actions shift the speed band;
    spin actions fix the way the ball turns. */
 export const ACTIONS = {
@@ -177,10 +192,11 @@ export function planDelivery(drill, levelName, rng, action = "auto") {
     }
   }
   const opts = { swing, ...surface(spin, deviation, rng) };
+  const kick = extraBounce(spin, targetZ, opts, rng);
   const cutSpeed = /cutter/.test(style) ? CUTTER_SLOW : 0;
 
   return {
-    drill, spin, style, speedKmh: speedKmh - cutSpeed,
+    drill, spin, style, speedKmh: speedKmh - cutSpeed, kick,
     action: spin ? (style === "Off-spin" ? "off" : "leg") : paceAction,
     length: length.label, line: line.label,
     marker: level.marker,
@@ -260,6 +276,7 @@ export function planCustomDelivery({ spin, variation, speedKmh, targetX, targetZ
     else { style = "Seam up"; }
   }
   const opts = { swing, ...surface(spin, deviation, rng) };
+  const kick = extraBounce(spin, targetZ, opts, rng);
   const lengthLabel = spin
     ? (targetZ < 2.6 ? "Full" : targetZ < 4.5 ? "Good length" : "Short")
     : (targetZ < 1.2 ? "Yorker" : targetZ < 3.6 ? "Full" : targetZ < 6.5 ? "Good length" : targetZ < 8.4 ? "Back of a length" : "Bouncer");
@@ -267,7 +284,7 @@ export function planCustomDelivery({ spin, variation, speedKmh, targetX, targetZ
   return {
     drill: spin ? "spin" : "pace", spin, style, speedKmh, action: spin ? (variation === "leg" ? "leg" : "off") : "fast",
     length: lengthLabel, line: targetX < -0.36 ? "Wide outside off" : targetX < -0.12 ? "Outside off" : targetX < 0.12 ? "On the stumps" : "Down leg",
-    marker: false, custom: true,
+    marker: false, custom: true, kick,
     aim: { speed, targetZ, targetX, swing, opts },
     ...solveFlight(release, speed, targetZ, targetX, swing, opts)
   };
@@ -292,6 +309,47 @@ export function sampleAt(samples, t) {
   return { t, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k };
 }
 
+/* Velocity (m/s) on a sample path at time t. */
+export function velocityAt(samples, t, h = 0.02) {
+  const a = sampleAt(samples, Math.max(samples[0].t, t - h)), b = sampleAt(samples, t + h);
+  const dt = b.t - a.t || h;
+  return { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt, z: (b.z - a.z) / dt };
+}
+
+/* A delivery's own path stops 3 m behind the striker. This carries it on
+   the same way (air, drag, bounces off the turf, then rolling), until it is
+   untilZ behind the stumps, stops or leaves the field: for the keeper to
+   take, or for it to run away for byes. */
+export function carryOn(samples, untilZ = -70) {
+  const n = samples.length;
+  if (n < 2) return samples;
+  const a = samples[n - 2], b = samples[n - 1];
+  const dt0 = b.t - a.t || STEP;
+  const p = { x: b.x, y: b.y, z: b.z };
+  const v = { x: (b.x - a.x) / dt0, y: (b.y - a.y) / dt0, z: (b.z - a.z) / dt0 };
+  const out = samples.slice();
+  let t = b.t, rolling = false;
+  while (p.z > untilZ && t < b.t + 6 && Math.hypot(p.x, p.z) < PITCH.boundary + 2) {
+    if (rolling) {
+      const s = Math.hypot(v.x, v.z);
+      if (s < 0.3) break;
+      const k = Math.max(0, s - 3.6 * STEP * 4) / s;
+      v.x *= k; v.z *= k;
+      p.x += v.x * STEP * 4; p.z += v.z * STEP * 4; t += STEP * 4;
+    } else {
+      stepAir(p, v, 0, STEP);
+      t += STEP;
+      if (p.y <= PITCH.ballRadius && v.y < 0) {
+        p.y = PITCH.ballRadius;
+        v.y = -v.y * 0.38; v.x *= 0.86; v.z *= 0.86;
+        if (Math.abs(v.y) < 0.9) { rolling = true; v.y = 0; }
+      }
+    }
+    out.push({ t, x: p.x, y: p.y, z: p.z });
+  }
+  return out;
+}
+
 /* First time the ball reaches a given z (heading towards the batter). */
 export function timeAtZ(samples, z) {
   for (let i = 1; i < samples.length; i++) {
@@ -308,7 +366,9 @@ export function timeAtZ(samples, z) {
    balls, back foot for short ones. */
 export function contactPlan(delivery, frontOverride = null) {
   const front = frontOverride != null ? !!frontOverride : !delivery.bounce || delivery.bounce.z < (delivery.spin ? 4.6 : 6.6);
-  const z = front ? 1.45 : 0.62;
+  /* where bat meets ball, measured with the batter's stance (figure.js
+     BATTER_SPOT, 0.35 m nearer the crease than it was) */
+  const z = (front ? 1.45 : 0.62) + 0.35;
   const t = timeAtZ(delivery.samples, z);
   const at = sampleAt(delivery.samples, t);
   return { front, z, t, at };

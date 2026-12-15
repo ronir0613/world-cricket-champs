@@ -3,12 +3,12 @@
 
    createInput({ host, ui, $, coarse, isBatting, panelOpen, actions, onDevice })
    actions: { pause, resume, pressTime, shot(type, t), run, back, advance,
-              bowl, variation(step), kind, field, side, flight }
+              bowl, variation(step), field, side, sideKey(dir), flight }
    Returns { state, currentAim(), mods(), pollPad(), setDevice(kind), dispose() }.
    state.padAim can be set from tests to aim a shot.
 
    Batting: W A S D (or the arrows / stick) aim, screen-relative, and two keys
-   together give the diagonals. Space or J ground shot, K lofted, L defend.
+   together give the diagonals. Space or J ground shot, K lofted, L defend, H leave.
    Hold Q for the front foot, E for the back foot (neither: from the length),
    Shift (or Q + E) for the sweep family; on a pad LT / RT / both. On touch
    the feet are tapped on for the next shot instead of held, and the centre
@@ -56,6 +56,13 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
       return;
     }
     if (event.key === "Escape" || key === "p") { event.preventDefault(); call("pause"); return; }
+    /* bowling: the left and right arrows put the bowler that side of the
+       stumps (over or round the wicket); W A S D move the target */
+    if (!isBatting() && (key === "arrowleft" || key === "arrowright")) {
+      event.preventDefault();
+      if (!event.repeat) call("sideKey", key === "arrowleft" ? -1 : 1);
+      return;
+    }
     if (AIM_KEYS[key]) { event.preventDefault(); state.keys.add(key); return; }
     if (event.repeat) return;
     if (key === "f") { call("field"); return; }
@@ -66,15 +73,14 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
       if (key === " " || key === "j") { event.preventDefault(); call("shot", "ground", t); }
       else if (key === "k") call("shot", "loft", t);
       else if (key === "l") call("shot", "defend", t);
+      else if (key === "h") call("leave", t);
       else if (key === "r") call("run");
       else if (key === "t") call("back");
-      else if (key === "v") call("dive");
       else if (key === "g") call("advance");
     } else {
       if (key === " ") { event.preventDefault(); call("bowl"); }
       else if (key === "q") call("variation", -1);
       else if (key === "e") call("variation", 1);
-      else if (key === "c") call("kind");
       else if (key === "x") call("side");
       else if (key === "v") call("flight");
     }
@@ -198,12 +204,11 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
     if (b.dataset.shot) call("shot", b.dataset.shot, actions.pressTime(event.timeStamp));
     else if (b.dataset.run === "run") call("run");
     else if (b.dataset.run === "back") call("back");
-    else if (b.dataset.run === "dive") call("dive");
     else if (b.dataset.adv) call("advance");
+    else if (b.dataset.leave) call("leave", actions.pressTime(event.timeStamp));
     else if (b.dataset.bowl === "go") call("bowl");
     else if (b.dataset.bowl === "type") call("variation", 1);
     else if (b.dataset.bowl === "prev") call("variation", -1);
-    else if (b.dataset.bowl === "kind") call("kind");
     else if (b.dataset.bowl === "side") call("side");
     else if (b.dataset.bowl === "flight") call("flight");
     else if (b.dataset.field) call("field");
@@ -248,11 +253,11 @@ export function createInput({ host, ui, $, coarse, isBatting, panelOpen, actions
       if (edge(5)) call("run");
       if (edge(4)) call("back");
       if (edge(1)) call("advance");
+      if (edge(13)) call("leave", t);                 /* d-pad down: shoulder arms */
     } else {
       if (edge(0)) call("bowl");
       if (edge(5)) call("variation", 1);
       if (edge(4)) call("variation", -1);
-      if (edge(3)) call("kind");
       if (edge(2)) call("side");
       if (edge(1)) call("flight");
     }

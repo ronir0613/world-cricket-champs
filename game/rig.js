@@ -21,7 +21,7 @@ const PROPS = new URL("../assets/props/", import.meta.url).href;
 /* the models are meshopt-compressed (tools/compress-models.mjs) */
 export const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
-export const ASSET_V = "?v=16";
+export const ASSET_V = "?v=17";
 
 export const KITS = {
   blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#1b3266", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },
