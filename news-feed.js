@@ -1,4 +1,12 @@
 /* ==========================================================================
+   The news hub: everything you do, as headlines on Home.
+
+   Results, and your players' fifties, hundreds, five-fors and ten-fors from
+   each match; series and tournaments won or lost; other screens can post with
+   window.dispatchEvent(new CustomEvent("wcc:news", { detail: { title, body,
+   kind, key } })) (key: posted once only). Shown on the Home news tile, the
+   ticker, and the bell's list.
+
    The player's own matches on the Home news card.
 
    Every 3D match ends with "wcc:practice-match-complete" (game/practice-match.js),
@@ -10,13 +18,13 @@
    window.MatchNews.headlines(n) -> [{ title, body, at }]; pro.js shows the
    newest few on the news card before the regular news.
    ========================================================================== */
-import { matchHeadline, standoutFromCompact } from "./game/headlines.js";
+import { matchHeadline, standoutFromCompact, featHeadline } from "./game/headlines.js";
 import { teamInfo } from "./game/teams.js";
 import { createSeries } from "./game/series.js";
 import { COMPETITIONS, COMPETITION_IDS, createCompetition } from "./game/competitions.js";
 
 const KEY = "wcc.recent.v1";
-const MAX = 12;
+const MAX = 40;
 const readOnly = (key) => ({ get() { try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; } }, set() {} });
 const nameOf = (code) => teamInfo(code).name;
 
@@ -60,15 +68,58 @@ function list() {
   return l;
 }
 
+/* the news after the hub changes: the tile, the ticker and the bell */
+function announce() {
+  if (typeof window.refreshProNews === "function") window.refreshProNews();
+  renderTicker();
+  window.dispatchEvent(new Event("wcc:news-updated"));
+}
+function post(entries) {
+  const l = list();
+  const fresh = entries.filter((e) => !e.key || !l.some((x) => x.key === e.key));
+  if (!fresh.length) return;
+  write([...fresh, ...l]);
+  announce();
+}
+
 window.addEventListener("wcc:practice-match-complete", (e) => {
   const d = e.detail || {};
   if (!Array.isArray(d.teams)) return;
   const names = d.teams.map((n, i) => (d.codes && n === d.codes[i] ? nameOf(n) : n));
+  const at = Date.now();
+  const result = d.winner == null ? "draw" : d.won ? "won" : "lost";
   const entry = { title: matchHeadline({ teams: names, winner: d.winner, by: d.by, margin: d.margin, label: d.label, kind: d.kind, star: d.star }),
-    body: d.label || "", at: Date.now() };
-  write([entry, ...list()]);
-  if (typeof window.refreshProNews === "function") window.refreshProNews();
+    body: d.label || "", at, kind: result };
+  /* each feat as its own story, the biggest first, under the result */
+  const rank = { double: 0, tenfor: 1, hundred: 2, fivefor: 3, fifty: 4 };
+  const feats = (Array.isArray(d.feats) ? d.feats : []).slice().sort((a, b) => rank[a.type] - rank[b.type])
+    .map((f, i) => ({ title: featHeadline(f, d.label, d.kind), body: d.label || "", at: at - 1 - i, kind: f.type }));
+  post([entry, ...feats]);
 });
+/* news from other screens (a series or a title won, ...) */
+window.addEventListener("wcc:news", (e) => {
+  const d = e.detail || {};
+  if (!d.title) return;
+  post([{ title: String(d.title), body: String(d.body || ""), at: Date.now(), kind: d.kind || "news", key: d.key || null }]);
+});
+/* a session in the nets */
+window.addEventListener("wcc:nets-complete", (e) => {
+  const d = e.detail || {};
+  if (!d.balls) return;
+  const bowling = d.wickets != null;
+  const title = bowling ? `Nets: ${d.wickets} wicket${d.wickets === 1 ? "" : "s"} for ${d.runs} in ${d.balls} balls` : `Nets: ${d.runs} off ${d.balls} balls`;
+  post([{ title, body: `Practice nets · ${d.level || ""}`.replace(/ · $/, ""), at: Date.now(), kind: "nets" }]);
+});
+
+/* the Home ticker (classic style): your latest stories first */
+const tickerBase = [...document.querySelectorAll(".news-track")].map((ul) => ul.innerHTML);
+function renderTicker() {
+  const mine = list().slice(0, 4).map((x) => x.title);
+  document.querySelectorAll(".news-track").forEach((ul, i) => {
+    const li = mine.map((t) => { const el = document.createElement("li"); el.className = "news-mine"; el.textContent = t; return el.outerHTML; }).join("");
+    ul.innerHTML = li + (tickerBase[i] || "");
+  });
+}
 
 function when(at) {
   if (!at) return "";
@@ -77,7 +128,8 @@ function when(at) {
 }
 window.MatchNews = {
   headlines(n = 3) {
-    return list().slice(0, n).map((x) => ({ title: x.title, body: [x.body.split(" · ")[0], when(x.at)].filter(Boolean).join(" · "), at: x.at }));
+    return list().slice(0, n).map((x) => ({ title: x.title, body: [x.body.split(" · ")[0], when(x.at)].filter(Boolean).join(" · "), at: x.at, kind: x.kind || "match" }));
   }
 };
+renderTicker();
 if (typeof window.refreshProNews === "function") window.refreshProNews();

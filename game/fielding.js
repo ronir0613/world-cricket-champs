@@ -7,12 +7,14 @@
    z = 20.12, off side -x for the right-handed batter. Times are seconds from
    the moment the bat meets the ball.
    ========================================================================== */
-import { PITCH, sampleAt } from "./ball.js";
+import { PITCH, sampleAt, velocityAt } from "./ball.js";
 
 /* The two ends. "ground" is where a batter stands when he is home. */
 export const ENDS = {
-  A: { stumps: 0, crease: PITCH.poppingCrease, ground: { x: 0.5, z: 0.45 }, sign: -1 },
-  B: { stumps: PITCH.length, crease: PITCH.length - PITCH.poppingCrease, ground: { x: 0.95, z: PITCH.length - 0.55 }, sign: 1 }
+  /* home is just behind the popping crease (1.22 in from the stumps), bat
+     grounded over it; it was the best part of a metre further back */
+  A: { stumps: 0, crease: PITCH.poppingCrease, ground: { x: 0.5, z: 0.9 }, sign: -1 },
+  B: { stumps: PITCH.length, crease: PITCH.length - PITCH.poppingCrease, ground: { x: 0.95, z: PITCH.length - 0.9 }, sign: 1 }
 };
 
 /* Running: one run (ground to ground, including the turn) takes RUN_TIME;
@@ -125,7 +127,7 @@ function catchTime(f, p) {
      { kind: "caught", t, fielder, at, dive }
      { kind: "boundary", t, six }
      { kind: "fielded", t (ball reaches the fielder), fielder, at, arrive (fielder there), collect, release, dropped, fumble } */
-export function playOut(flight, field, rng, skill = 0.5) {
+export function playOut(flight, field, rng, skill = 0.5, { noCatch = false } = {}) {
   const samples = flight.samples;
   const landT = flight.firstLanding ? flight.firstLanding.t : 0;
   const ropeT = flight.overRope ? flight.overRope.t : Infinity;
@@ -143,6 +145,7 @@ export function playOut(flight, field, rng, skill = 0.5) {
       if (inAir && shortOf.has(i)) continue;
       const need = reachTime(f, s);
       const slack = s.t - need;
+      if (inAir && noCatch) continue;
       if (inAir) {
         /* catchable between the knees and an outstretched hand, only by a fielder
            who can get there; the further he runs (or dives) the harder it is */
@@ -180,7 +183,9 @@ export function playOut(flight, field, rng, skill = 0.5) {
   function fielded(i, s, need, fumble, wasDropped, at = s.t) {
     const arrive = need;
     const collect = Math.max(at, arrive) + fumble;
-    return { kind: "fielded", t: s.t, fielder: i, at: { x: s.x, y: Math.min(s.y, 0.6), z: s.z }, arrive, collect, release: collect + PICKUP, fumble: fumble > 0,
+    /* the way the ball is travelling as he gets to it: he faces it and takes it in his hands */
+    const v = velocityAt(samples, Math.max(0, s.t - 0.03), 0.03);
+    return { kind: "fielded", t: s.t, fielder: i, at: { x: s.x, y: Math.min(s.y, 0.6), z: s.z }, vel: { x: v.x, z: v.z }, arrive, collect, release: collect + PICKUP, fumble: fumble > 0,
       dropped: !!wasDropped, dropT: wasDropped ? wasDropped.t : null, dropper: wasDropped ? wasDropped.fielder : null };
   }
 }

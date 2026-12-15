@@ -28,6 +28,10 @@ assets/sfx/bat_edge.mp3
 assets/sfx/wood_knock.mp3 (layered in the game for the stumps)
   "found woodstick 2.wav" by apinasaundi - https://freesound.org/people/apinasaundi/sounds/405723/
 
+assets/sfx/crowd_claps.mp3 (8.5 s) and crowd_claps_long.mp3 (the whole ovation, 48.9 s)
+  Cut from claps.mp3, supplied by the game's author (trimmed, faded, levelled with ffmpeg).
+  Test-match applause: fours, milestones, wickets, breaks and the end of the match.
+
 Older sounds, still used under the new ones:
 assets/sfx/bat_hit.mp3 (trimmed, normalised)
   "Willow Bat Knock" by BudgetPixel - CC BY 4.0 - https://budgetpixel.com/sfx/willow-bat-knock-3da2a28b

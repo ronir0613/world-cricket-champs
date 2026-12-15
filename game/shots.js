@@ -29,7 +29,7 @@ const TABLE = {
   ground: {
     front: {
       straight: S("straight_drive", 0, "Straight drive", "drive"),
-      offStraight: S("straight_drive", -24, "Off drive", "drive"),
+      offStraight: S("off_drive", -24, "Off drive", "drive"),
       off: S("cover_drive", -55, "Cover drive", "drive"),
       offBehind: S("late_cut", -125, "Steer to third man", "glance"),
       behind: S("leg_glance", 158, "Fine glance", "glance"),
@@ -39,7 +39,7 @@ const TABLE = {
     },
     back: {
       straight: S("back_punch", 0, "Back-foot punch", "punch"),
-      offStraight: S("back_punch", -28, "Back-foot drive", "punch"),
+      offStraight: S("back_cover_punch", -32, "Back-foot drive", "punch"),
       off: S("cut", -82, "Square cut", "cut"),
       offBehind: S("late_cut", -125, "Late cut", "cut"),
       behind: S("late_cut", -150, "Dab to third man", "glance"),
@@ -52,7 +52,7 @@ const TABLE = {
     front: {
       straight: S("lofted_drive", 0, "Lofted straight drive", "drive"),
       offStraight: S("lofted_drive", -24, "Lofted off drive", "drive"),
-      off: S("cover_drive", -52, "Inside-out over cover", "drive"),
+      off: S("inside_out", -52, "Inside-out over cover", "drive"),
       offBehind: S("upper_cut", -120, "Upper cut", "upper"),
       behind: S("scoop", 178, "Scoop over the keeper", "scoop"),
       legBehind: S("scoop", 150, "Ramp over fine leg", "scoop"),
@@ -131,6 +131,8 @@ export function pickShot({ aim, shot = "ground", foot = null, special = false, p
   let entry = table[name];
   /* a ball at the head on the leg side is hooked rather than pulled */
   if (!special && !front && entry.clip === "pull" && plan.at.y > 1.2) entry = { ...entry, clip: "hook", label: shot === "loft" ? "Hook" : "Hook along the ground", family: "hook" };
+  /* a wide one outside off on the front foot is reached for: a square drive */
+  if (!special && front && shot !== "loft" && entry.clip === "cover_drive" && plan.at.x < -0.32) entry = { ...entry, clip: "square_drive", label: "Square drive", angle: -72 * D };
   /* a stick held between two sectors nudges the stroke that way (half the difference) */
   const nudge = sector ? wrap(sector.angle - sector.centre) * 0.5 : 0;
   return { clip: entry.clip, label: entry.label, angle: wrap(entry.angle + nudge), front, family: entry.family, shot, auto: !sector };

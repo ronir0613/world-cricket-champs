@@ -164,6 +164,9 @@ function renderComp() {
   let lead = "";
   if (champ) {
     const won = champ.codes.includes(c.team);
+    /* the news hub: once per finished tournament */
+    window.dispatchEvent(new CustomEvent("wcc:news", { detail: { key: `comp:${view.id}:${champ.text}:${c.total()}`, kind: won ? "title" : "comp",
+      title: won ? `${name(c.team)} are ${def.name} champions` : `${def.name} over: ${champ.text}`, body: def.name } }));
     lead = `<section class="comp-banner${won ? " is-won" : ""}"><span class="trophy-figure comp-trophy" aria-hidden="true"></span>
       <div><p class="eyebrow">${won ? "Champions" : "Tournament over"}</p><h2>${esc(champ.text)}</h2>
       <p>${won ? "The trophy is in your cabinet." : `${esc(name(c.team))} finished the tournament.`}</p>
@@ -274,6 +277,8 @@ function renderSeries() {
   if (o.over) {
     const won = o.winner === s.team;
     const legsWon = o.multi ? o.legs.filter((l) => l.outcome.winner === s.team).length : 0;
+    window.dispatchEvent(new CustomEvent("wcc:news", { detail: { key: `series:${s.seed}:${o.text}`, kind: won ? "title" : "series",
+      title: `${word} ${won ? "won" : o.winner ? "lost" : "drawn"}: ${o.text}`, body: sm.title } }));
     lead = `<section class="comp-banner${won ? " is-won" : ""}"><span class="trophy-figure comp-trophy" aria-hidden="true"></span>
       <div><p class="eyebrow">${won ? `${word} won` : o.winner ? `${word} lost` : o.multi ? `${word} shared` : "Series drawn"}</p><h2>${esc(o.text)}</h2>
       <p>${won ? "The trophy is in your cabinet." : legsWon ? `Your ${legsWon > 1 ? "series wins are" : "series win is"} in the cabinet.` : "Pick a new opponent and go again."}</p>

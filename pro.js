@@ -118,14 +118,14 @@ function renderProHub() {
 
 /* your own recent matches first (news-feed.js), then the regular news */
 function proNewsItems() {
-  const mine = window.MatchNews ? window.MatchNews.headlines(3).map((h) => [h.title, h.body, true]) : [];
+  const mine = window.MatchNews ? window.MatchNews.headlines(5).map((h) => [h.title, h.body, true]) : [];
   return [...mine, ...PRO_NEWS];
 }
 function renderProNews() {
   const items = proNewsItems();
   const [title, body, mine] = items[proNewsIndex % items.length];
   const label = document.querySelector(".pro-tile-news .pro-tile-label");
-  if (label) label.textContent = mine ? "Your matches" : "News";
+  if (label) label.textContent = mine ? "Your news" : "News";
   document.querySelector("#proNewsTitle").textContent = title;
   document.querySelector("#proNewsBody").textContent = body;
 }

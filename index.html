@@ -1573,8 +1573,13 @@
     const musicTracks = [
       "music/after-the-noise.mp3",
       "music/runaway-lights.mp3",
-      "music/the-other-side.mp3"
+      "music/the-other-side.mp3",
+      "music/when-i-reach-you-reach-back.mp3",
+      "music/move-at-my-own-pace.mp3",
+      "music/not-going-home-yet.mp3"
     ];
+    /* one song hands over to the next with a long, even crossfade */
+    const CROSSFADE_MS = 6000;
     const trackStorageKey = "world-cricket-champs-recent-tracks";
     const musicVolumeStorageKey = "world-cricket-champs-music-volume";
     const musicEnabledStorageKey = "world-cricket-champs-music-enabled";
@@ -1601,12 +1606,12 @@
     let recentTracks = [];
     try {
       const savedTracks = JSON.parse(localStorage.getItem(trackStorageKey) || "[]");
-      if (Array.isArray(savedTracks)) recentTracks = savedTracks.filter((track) => musicTracks.includes(track)).slice(-2);
+      if (Array.isArray(savedTracks)) recentTracks = savedTracks.filter((track) => musicTracks.includes(track)).slice(-3);
     } catch (_) { /* Storage may be unavailable. */ }
     function selectRandomTrack() {
       const trackChoices = musicTracks.filter((track) => !recentTracks.includes(track));
       const selectedTrack = trackChoices[Math.floor(Math.random() * trackChoices.length)] || musicTracks[0];
-      recentTracks = [...recentTracks, selectedTrack].slice(-2);
+      recentTracks = [...recentTracks, selectedTrack].slice(-3);
       try { localStorage.setItem(trackStorageKey, JSON.stringify(recentTracks)); } catch (_) { /* Storage may be unavailable. */ }
       return selectedTrack;
     }
@@ -1705,7 +1710,7 @@
       standbyMusic.load();
     }
 
-    async function crossfadeToNextTrack(fadeDuration = 1800) {
+    async function crossfadeToNextTrack(fadeDuration = CROSSFADE_MS) {
       if (crossfadeStarted || !musicEnabled) return;
       crossfadeStarted = true;
       const outgoing = activeMusic;
@@ -1727,8 +1732,9 @@
           return;
         }
         const progress = Math.min(1, (now - fadeStartedAt) / fadeDuration);
-        outgoing.volume = musicVolume * (1 - progress);
-        incoming.volume = musicVolume * progress;
+        /* equal power: no dip in the middle of the handover */
+        outgoing.volume = musicVolume * Math.cos(progress * Math.PI / 2);
+        incoming.volume = musicVolume * Math.sin(progress * Math.PI / 2);
         if (progress < 1) {
           requestAnimationFrame(fadeFrame);
           return;
@@ -1747,7 +1753,7 @@
     [music, nextMusic].forEach((player) => {
       player.addEventListener("timeupdate", () => {
         if (player !== activeMusic || crossfadeStarted || !musicEnabled || !Number.isFinite(player.duration)) return;
-        if (player.duration - player.currentTime <= 2.3) void crossfadeToNextTrack();
+        if (player.duration - player.currentTime <= CROSSFADE_MS / 1000 + 0.4) void crossfadeToNextTrack();
       });
       player.addEventListener("ended", () => {
         if (player === activeMusic && !crossfadeStarted && musicEnabled) void crossfadeToNextTrack(180);
@@ -1778,9 +1784,28 @@
         }, 40);
       });
     }
+    /* Back from a match: a new song from its start, faded in (never the one
+       that was paused when the match began) */
     window.addEventListener("wcc:game-end", async () => {
       if (!musicEnabled || musicHeld) return;
-      try { activeMusic.volume = musicVolume; await activeMusic.play(); } catch (_) { /* The browser may block audio. */ }
+      crossfadeStarted = false;
+      [music, nextMusic].forEach((player) => { player.pause(); });
+      const was = activeMusic.getAttribute("src");
+      let track = selectRandomTrack();
+      if (track === was) track = selectRandomTrack();
+      activeMusic.src = track;
+      activeMusic.currentTime = 0;
+      activeMusic.volume = 0;
+      prepareNextTrack();
+      try { await activeMusic.play(); } catch (_) { return; /* The browser may block audio. */ }
+      const began = performance.now();
+      const fadeIn = (now) => {
+        if (!musicEnabled || crossfadeStarted) return;
+        const k = Math.min(1, (now - began) / 2500);
+        activeMusic.volume = musicVolume * k;
+        if (k < 1) requestAnimationFrame(fadeIn);
+      };
+      requestAnimationFrame(fadeIn);
     });
 
     start.addEventListener("click", async () => {

@@ -81,7 +81,8 @@ export function makeAudio(settings) {
   /* Recorded sounds (see assets/sfx/CREDITS.txt; cut by tools/sfx.py). */
   const SFX = new URL("../assets/sfx/", import.meta.url).href;
   const NAMES = ["bat_willow", "bat_hit", "bat_edge", "wood_knock", "step_1", "step_2", "step_3", "step_4", "crowd_wicket",
-    "crowd_bed", "crowd_roar", "crowd_cheer", "crowd_ooh", "crowd_groan", "cheer_big", "cheer_small", "crowd_ambience"];
+    "crowd_bed", "crowd_roar", "crowd_cheer", "crowd_ooh", "crowd_groan", "cheer_big", "cheer_small", "crowd_ambience",
+    "crowd_claps", "crowd_claps_long"];
   const buffers = {};
   let loading = null, ambience = null, crowdBus = null;
   let lastReaction = 0, chantTimer = null, waveSrcs = [];
@@ -178,9 +179,70 @@ export function makeAudio(settings) {
     groan: [["crowd_groan", 0.65]],
     appeal: [["crowd_ooh", 0.45]]
   };
+  /* Applause: many hands, no voices (a Test crowd claps a four, a fifty, a
+     wicket). Built once from short filtered bursts, thick in the middle and
+     thinning out at the end; varied a little by pitch each time it plays. */
+  let applauseBuf = null;
+  function applauseBuffer() {
+    const a = ensure(); if (!a) return null;
+    if (applauseBuf) return applauseBuf;
+    const sr = a.sampleRate, dur = 5.5, n = Math.floor(sr * dur);
+    const buf = a.createBuffer(2, n, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      const claps = 2600;
+      for (let k = 0; k < claps; k++) {
+        /* density: a quick swell, a held middle, a long thinning tail */
+        const u = Math.random();
+        const t = u < 0.7 ? Math.random() * 3.2 : 3.2 + Math.pow(Math.random(), 1.8) * 2.2;
+        const env = t < 0.35 ? t / 0.35 : t < 3.2 ? 1 : Math.max(0, 1 - (t - 3.2) / 2.3);
+        if (Math.random() > env) continue;
+        const at = Math.floor(t * sr), len = Math.floor(sr * (0.012 + Math.random() * 0.02));
+        const amp = 0.05 + Math.random() * 0.07;
+        /* a clap: a bright crack, quickly damped; a little lowpass by averaging */
+        let prev = 0;
+        const bright = 0.35 + Math.random() * 0.5;
+        for (let i = 0; i < len && at + i < n; i++) {
+          const w = Math.random() * 2 - 1;
+          prev = prev + (w - prev) * bright;
+          d[at + i] += prev * amp * Math.pow(1 - i / len, 3);
+        }
+      }
+    }
+    applauseBuf = buf;
+    return buf;
+  }
+  /* applause: the recorded clapping (crowd_claps, or the whole ovation,
+     crowd_claps_long), else the synthesized one while it loads */
+  function applause(level = 0.6, rate = 1, { long = false } = {}) {
+    const a = ensure(); if (!a) return null;
+    const rec = buffers[long ? "crowd_claps_long" : "crowd_claps"] || buffers.crowd_claps;
+    if (rec) {
+      lastReaction = a.currentTime;
+      return play(long && buffers.crowd_claps_long ? "crowd_claps_long" : "crowd_claps", level * 1.1, rate * jitter(0.03), 0, bus());
+    }
+    const buf = applauseBuffer(); if (!buf) return null;
+    lastReaction = a.currentTime;
+    const src = a.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate * jitter(0.04);
+    const hp = a.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 500;
+    const pk = a.createBiquadFilter(); pk.type = "peaking"; pk.frequency.value = 2400; pk.gain.value = 3;
+    const g = a.createGain(); g.gain.value = level * volume;
+    src.connect(hp).connect(pk).connect(g).connect(bus());
+    src.start();
+    return { src, gain: g };
+  }
+  /* a Test crowd claps where a white-ball crowd roars */
+  let politeCrowd = false;
+  const POLITE = { six: [1.0, 0.18], four: [0.75, 0], milestone: [1.0, 0.12], wicket: [0.7, 0.1], ooh: null, groan: null, appeal: null };
   function crowd(kind) {
     const a = ensure(); if (!a) return;
     lastReaction = a.currentTime;
+    if (politeCrowd && POLITE[kind]) {
+      const [clap, cheer] = POLITE[kind];
+      applause(clap);
+      if (cheer && buffers.crowd_cheer) play("crowd_cheer", cheer, jitter(0.03), 0.2, bus());
+      return;
+    }
     const parts = CROWD[kind] || CROWD.four;
     let any = false;
     for (const [name, g] of parts) if (play(name, g, jitter(0.03), 0, bus())) any = true;
@@ -204,6 +266,9 @@ export function makeAudio(settings) {
       const hit = play("bat_willow", 0.7 + quality * 0.45, rate * jitter(0.03));
       play("bat_hit", hit ? 0.25 + quality * 0.2 : 0.55 + quality * 0.5, 1.12 - quality * 0.2);
       if (!hit && !buffers.bat_hit) { noiseBurst(0.09, 1400 + quality * 900, 1.4, 1.1); tone(520 + quality * 260, 0.07, 0.35, "triangle"); }
+      /* weight: a short low thump through the body of the bat, fuller from the middle */
+      tone(88 + quality * 30, 0.12, 0.25 + quality * 0.35, "sine");
+      noiseBurst(0.07, 180 + quality * 60, 0.8, 0.35 + quality * 0.3);
     },
     edge(level = 0.5) { if (!play("bat_edge", 0.35 + level * 0.6, 1.25 * jitter(0.05)) && !play("bat_hit", 0.3, 1.55)) noiseBurst(0.06, 2600, 3, 0.6); },
     stumps() {
@@ -292,6 +357,117 @@ export function makeAudio(settings) {
         src.connect(gain).connect(bus()); src.start(0, from);
         ambience = { src, gain, level };
       });
+    },
+    applause,
+    /* A boundary on its way. The shot is known to reach the rope `seconds`
+       from now, so the noise builds the whole way there, an even S-curve
+       from nothing to the peak as it crosses (no cheer jumping in at the
+       rope), holds a moment and settles. A white-ball crowd: a second copy
+       of the bed rising to a roar, the cheer (and a six's roar) faded in
+       under it; a Test crowd: the clapping, rising the same way. */
+    boundary(seconds, { six = false } = {}) {
+      const a = ensure(); if (!a) return false;
+      const t0 = a.currentTime, peakAt = t0 + Math.max(0.8, seconds);
+      lastReaction = peakAt;
+      const curve = (from, to, n = 96) => Float32Array.from({ length: n }, (_, i) => { const k = i / (n - 1); return from + (to - from) * k * k * (3 - 2 * k); });
+      /* (a value curve may not share its start time with another event, so the start level is set as the plain value) */
+      const rise = (g, from, to, start, end) => { g.gain.value = from; g.gain.setValueCurveAtTime(curve(from, to), start, Math.max(0.05, end - start)); };
+      const settle = (g, peak, at, hold, down) => { g.gain.setValueAtTime(peak, at + hold); g.gain.linearRampToValueAtTime(0.0001, at + hold + down); };
+      let any = false;
+      const layer = (name, level, start, { loop = false, offset = 0, rate = 1, hold = 0.8, down = 4.5 } = {}) => {
+        if (!buffers[name]) return;
+        const src = a.createBufferSource(); src.buffer = buffers[name]; src.loop = loop; src.playbackRate.value = rate * jitter(0.03);
+        const g = a.createGain();
+        const peak = level * volume;
+        rise(g, 0.0001, peak, start, peakAt);
+        settle(g, peak, peakAt, hold, down);
+        src.connect(g).connect(bus());
+        src.start(start, offset);
+        src.stop(peakAt + hold + down + 0.1);
+        any = true;
+      };
+      if (politeCrowd) {
+        /* the claps start a little before the rope and build into it */
+        layer("crowd_claps", six ? 1.15 : 0.95, Math.max(t0, peakAt - 1.6), { hold: 1.2, down: 5 });
+      } else {
+        if (buffers.crowd_bed) layer("crowd_bed", six ? 0.85 : 0.6, t0, { loop: true, offset: Math.random() * 30, rate: 1.04, hold: 0.6, down: 4 });
+        layer("crowd_cheer", six ? 0.75 : 0.7, Math.max(t0, peakAt - 1.1), { hold: 0.5, down: 3.5 });
+        if (six) layer("crowd_roar", 0.9, Math.max(t0, peakAt - 0.9), { hold: 0.6, down: 3 });
+      }
+      /* the bed itself lifts along with it, then comes back down */
+      if (ambience) {
+        const g = ambience.gain.gain, base = ambience.level * (ambience.mult || 1), lift = six ? 1.9 : 1.45;
+        const from = g.value;
+        g.cancelScheduledValues(t0); g.value = from;
+        g.setValueCurveAtTime(curve(from, base * lift), t0, peakAt - t0);
+        g.setValueAtTime(base * lift, peakAt + 0.6); g.linearRampToValueAtTime(base, peakAt + 6);
+      }
+      return any;
+    },
+    /* a Test: applause in place of roars, and no chanting */
+    polite(on = true) { politeCrowd = !!on; if (on) { clearInterval(chantTimer); chantTimer = null; } },
+    /* The match is over: the ground goes up (a roar and a cheer, or a long
+       ovation at a Test), the bed lifts with it, then settles over many
+       seconds to a low murmur, never to silence */
+    matchEnd({ big = true } = {}) {
+      const a = ensure(); if (!a) return;
+      clearInterval(chantTimer); chantTimer = null;
+      lastReaction = a.currentTime;
+      if (politeCrowd) {
+        /* the whole ovation, building, holding and dying away over ~50 s */
+        if (!applause(1.0, 1, { long: true }) || !buffers.crowd_claps_long) {
+          setTimeout(() => applause(0.8, 0.97), 3800);
+          setTimeout(() => applause(0.55, 1.02), 7600);
+        }
+      } else {
+        play("crowd_roar", big ? 1.0 : 0.7, jitter(0.03), 0, bus());
+        play("crowd_cheer", 0.75, jitter(0.03), 0.3, bus());
+        play("crowd_cheer", 0.55, jitter(0.03), 2.6, bus());
+        setTimeout(() => applause(0.6), 1800);
+      }
+      if (ambience) {
+        const g = ambience.gain.gain, t = a.currentTime, base = ambience.level;
+        g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+        g.linearRampToValueAtTime(base * 2.0, t + 0.8);
+        g.linearRampToValueAtTime(base * 1.3, t + 6);
+        g.linearRampToValueAtTime(base * 0.38, t + 22);
+        ambience.mult = 0.38;
+      }
+    },
+    /* The outro song: far back under the crowd, through a hall's echo and a
+       soft top, so it sounds as if it plays over the ground's speakers.
+       Streams from the file (no decode of the whole song). */
+    outro(url, { level = 0.35, fadeIn = 6, onEnded = null } = {}) {
+      const a = ensure(); if (!a) return null;
+      const el = new Audio(url);
+      el.preload = "auto";
+      el.crossOrigin = "anonymous";
+      let src;
+      try { src = a.createMediaElementSource(el); } catch (_) { return null; }
+      /* the echo: a decaying noise impulse, a big space */
+      const sr = a.sampleRate, len = Math.floor(sr * 3.2), ir = a.createBuffer(2, len, sr);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6) * (i < sr * 0.03 ? 0.3 : 1);
+      }
+      const verb = a.createConvolver(); verb.buffer = ir;
+      const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3200;
+      const dry = a.createGain(); dry.gain.value = 0.45;
+      const wet = a.createGain(); wet.gain.value = 0.55;
+      const out = a.createGain();
+      const t = a.currentTime;
+      out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(level, t + fadeIn);
+      src.connect(lp);
+      lp.connect(dry).connect(out);
+      lp.connect(verb).connect(wet).connect(out);
+      out.connect(a.destination);
+      if (onEnded) el.addEventListener("ended", onEnded);
+      el.play().catch(() => {});
+      return {
+        el,
+        level(v, seconds = 1) { const n = a.currentTime; out.gain.cancelScheduledValues(n); out.gain.setValueAtTime(out.gain.value, n); out.gain.linearRampToValueAtTime(Math.max(0.0001, v), n + seconds); },
+        stop() { el.pause(); try { src.disconnect(); out.disconnect(); } catch (_) { /* gone */ } }
+      };
     },
     stop() {
       clearInterval(chantTimer); chantTimer = null;

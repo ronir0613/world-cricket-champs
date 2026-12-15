@@ -80,8 +80,11 @@ const STROKES = {
 const CLIP_DIR = {
   forward_defence: 0, back_defence: 0, straight_drive: 0, cover_drive: -0.95, on_drive: 0.45, lofted_drive: 0,
   slog: 0.85, flick: 1.1, leg_glance: 2.3, back_punch: -0.2, cut: -1.4, late_cut: -2.2, upper_cut: -1.8,
-  pull: 1.2, hook: 1.6, sweep: 1.4, slog_sweep: 0.95, paddle_sweep: 2.3, reverse_sweep: -1.4, scoop: 3.1
+  pull: 1.2, hook: 1.6, sweep: 1.4, slog_sweep: 0.95, paddle_sweep: 2.3, reverse_sweep: -1.4, scoop: 3.1,
+  off_drive: -0.22, square_drive: -1.0, inside_out: -0.95, back_cover_punch: -0.58
 };
+/* back-foot clips: a stroke on the other foot from his stride starts from its own beginning */
+const BACK_FOOT = new Set(["back_defence", "back_punch", "back_cover_punch", "cut", "late_cut", "upper_cut", "pull", "hook", "leg_glance"]);
 for (const [clip, dir] of Object.entries(CLIP_DIR)) if (!Object.values(STROKES).some((s) => s.clip === clip)) STROKES[clip] = { clip, dir };
 function pickStroke(bat) {
   if (bat.clip && CLIP_DIR[bat.clip] != null) return { clip: bat.clip, dir: CLIP_DIR[bat.clip] };
@@ -164,6 +167,11 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     let start = Math.max(0, contactT - remaining * 2.4);
     /* from a held backlift the stroke picks up with the bat already up, not from the stance */
     if (current === "backlift") start = Math.max(start, Math.min(lift.from, contactT * 0.45));
+    /* from a stride on the same foot the feet are already planted: only the bat
+       comes down, at the clip's own pace, so the step carries the weight into the
+       ball instead of being rushed through with the swing */
+    const planted = (current === "stride_front" || current === "stride_back") && (current === "stride_back") === BACK_FOOT.has(s.clip);
+    if (planted) start = Math.max(start, contactT * 0.66);
     const span = contactT - start;
     const speed = remaining >= span ? 1 : span / remaining;
     const action = player.play(s.clip, { fade: Math.min(0.12, remaining * 0.5), loop: false });
@@ -180,10 +188,12 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     const homeX = homeR.x;
     const at = plan ? { x: plan.at.x * hand, z: plan.at.z } : { x: homeX + sweet.x, z: home.z + sweet.z };
     const want = new THREE.Vector3(at.x - sweet.x, 0, at.z - sweet.z);
-    want.x = THREE.MathUtils.clamp(want.x, homeX - 0.45, homeX + 0.45) * hand;
-    want.z = THREE.MathUtils.clamp(want.z, home.z - 0.6, home.z + 0.6);
+    /* a smaller slide than before: most of the reach is the stride itself */
+    want.x = THREE.MathUtils.clamp(want.x, homeX - 0.36, homeX + 0.36) * hand;
+    want.z = THREE.MathUtils.clamp(want.z, home.z - 0.45, home.z + 0.45);
     const yaw = yawR * hand;
-    swing = { action, contactAt: bat.contactAt, contactT, start, speed, from: player.root.position.clone(), to: want, yaw, startAt: now, delay, remaining };
+    swing = { action, contactAt: bat.contactAt, contactT, start, speed, from: player.root.position.clone(), to: want, yaw, startAt: now, delay, remaining,
+      settle: Math.max(0.08, Math.min(remaining, planted ? remaining * 0.6 : remaining)) };
     current = s.clip;
   }
 
@@ -217,9 +227,19 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
         backlift.action.timeScale = 0;
         backlift.action.time = 0;
       }
+      else if (bat.phase === "stride") {
+        /* the feet commit: played so the foot is planted a beat before the ball arrives, then held */
+        const clip = bat.front ? "stride_front" : "stride_back";
+        if (rig.clips[clip]) {
+          swing = null; current = clip;
+          const setT = info(clip).events.set ?? 11 / 30;
+          const a = player.play(clip, { fade: 0.1, loop: false });
+          a.timeScale = THREE.MathUtils.clamp(setT / Math.max(0.12, bat.contactAt - now - 0.14), 0.8, 2.2);
+        }
+      }
       else if (bat.phase === "leave") {
         /* a bouncer: under it (the duck ends back in his stance); otherwise the bat goes up */
-        const clip = bat.duck && rig.clips.duck ? "duck" : "leave";
+        const clip = bat.duck && rig.clips.duck ? "duck" : bat.back && rig.clips.leave_back ? "leave_back" : "leave";
         swing = null; current = clip; leaveAt = now; player.play(clip, { fade: clip === "duck" ? 0.1 : 0.15, loop: false });
       }
       else if (bat.phase === "bowled" && rig.clips.bowled_look) {
@@ -241,7 +261,7 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
     }
     /* a leave ends with the bat held high: once it is played out he relaxes
        instead of freezing there through an appeal or a review */
-    if (!swing && (current === "leave" || current === "duck") && leaveAt != null && now - leaveAt > (rig.clips[current] ? info(current).duration : 1) + 0.4) {
+    if (!swing && (current === "leave" || current === "leave_back" || current === "duck") && leaveAt != null && now - leaveAt > (rig.clips[current] ? info(current).duration : 1) + 0.4) {
       current = "rest";
       player.play("bat_idle", { fade: 0.5 });
     }
@@ -264,8 +284,10 @@ export async function createSquadBatter({ kit, skin, lod = 0, home: homeIn }) {
         ? Math.min(clipEnd, swing.contactT + (now - swing.contactAt))
         : swing.start + Math.max(0, now - swing.startAt - swing.delay) * swing.speed;
       if (swing.endAt == null && now >= swing.contactAt && a.time >= clipEnd - 1e-3) swing.endAt = now;
-      const k = THREE.MathUtils.clamp((now - swing.startAt) / Math.max(0.08, swing.remaining), 0, 1);
-      const e = k * k * (3 - 2 * k);
+      /* front-loaded: he gets most of the way early and settles into the shot,
+         rather than sliding in the last instant */
+      const k = THREE.MathUtils.clamp((now - swing.startAt) / swing.settle, 0, 1);
+      const e = 1 - (1 - k) * (1 - k) * (1 - k);
       player.root.position.lerpVectors(swing.from, swing.to, e);
       player.root.rotation.y = swing.yaw * e;
       target.copy(swing.to); targetYaw = swing.yaw;
@@ -292,7 +314,7 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
   /* the bowling actions: three pace (a classic side-on fast action, a slingy
      round-arm one, a chest-on medium-pacer) and two spin (finger spin, wrist
      spin). An older clip pack has only bowl_fast and bowl_spin. */
-  const ACTION_CLIP = { fast: "bowl_fast", sling: "bowl_sling", medium: "bowl_medium", off: "bowl_spin", leg: "bowl_legspin" };
+  const ACTION_CLIP = { fast: "bowl_fast", sling: "bowl_sling", medium: "bowl_medium", express: "bowl_express", skiddy: "bowl_skiddy", off: "bowl_spin", leg: "bowl_legspin" };
   const SPIN_CLIPS = new Set(["bowl_spin", "bowl_legspin"]);
   /* measured once per delivery clip, with the root at the origin */
   const CLIPS = {};
@@ -311,9 +333,9 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
   /* the hand at release, this far wide of middle stump: his body runs past
      the stumps and the umpire, not over them (0.34 for a quick had him on top
      of the stumps) */
-  const RELEASE_X = { bowl_fast: -0.56, bowl_sling: -0.62, bowl_medium: -0.54, bowl_spin: -0.62, bowl_legspin: -0.6 };
+  const RELEASE_X = { bowl_fast: -0.56, bowl_sling: -0.62, bowl_medium: -0.54, bowl_express: -0.56, bowl_skiddy: -0.6, bowl_spin: -0.62, bowl_legspin: -0.6 };
   /* top speed in the run-up, m/s: a quick reaches about 7 at the crease */
-  const RUN_SPEED = { bowl_fast: 7.0, bowl_sling: 6.8, bowl_medium: 5.6, bowl_spin: 3.2, bowl_legspin: 3.0 };
+  const RUN_SPEED = { bowl_fast: 7.0, bowl_sling: 6.8, bowl_medium: 5.6, bowl_express: 7.4, bowl_skiddy: 6.2, bowl_spin: 3.2, bowl_legspin: 3.0 };
   const kindOf = (name) => (SPIN_CLIPS.has(name) ? "spin" : "fast");
   /* seconds from the start of the run-up to the delivery clip (the nets start
      the run 2.3 s / 1.4 s before release). runTimes.ready: of that, how long
