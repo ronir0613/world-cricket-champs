@@ -84,7 +84,10 @@ const UMPIRE_BACK = 2.1, UMPIRE_SIDE = 0.06;      /* in line with the stumps (wa
    get set for the shot */
 /* A pace bowler runs in about 20 m (before, about 10 m, which looked short), a spinner
    a few strides */
-const RUN_TIMES = { fast: 6.0, spin: 3.2, ready: { fast: 1.1, spin: 0.9 } };
+/* seconds from his mark to the release, by type: a quick's long run, a
+   fast-medium bowler's shorter one, a spinner's few strides; and of that, how
+   long he stands at his mark first */
+const RUN_TIMES = { fast: 6.0, medium: 4.7, spin: 3.2, ready: { fast: 1.1, medium: 1.0, spin: 0.9 } };
 const LEG_UMPIRE = { x: 18.5, z: 1.22 };
 let active = null;
 
@@ -1884,12 +1887,12 @@ function createSession(options) {
 
   /* ---------- a delivery ---------- */
   /* the CPU bowler's stock ball follows his action: a finger- or wrist-spinner
-     turns it his way every ball, a medium-pacer bowls a little slower */
+     turns it his way every ball, a fast-medium bowler bowls a little slower */
   function cpuAction(spin) {
     const b = quick && match && match.current && match.current.bowler;
     if (!b) return "auto";
     const a = bowlStyle(b.name, spin ? "spin" : "pace");
-    return spin ? a : a === "medium" || a === "skiddy" ? "medium" : "auto";
+    return spin ? a : a === "medium" ? "medium" : "auto";
   }
   function startRunup() {
     const spin = bowlKind() === "spin";
@@ -1905,7 +1908,7 @@ function createSession(options) {
     bowlerW.root.updateMatrixWorld(true);
     const hand = new THREE.Vector3();
     bowlerW.ballHold.getWorldPosition(hand);
-    const runTime = spin ? RUN_TIMES.spin : RUN_TIMES.fast;
+    const runTime = bowlerW.runTimeFor ? bowlerW.runTimeFor(spin) : spin ? RUN_TIMES.spin : RUN_TIMES.fast;
     /* that was only to measure the release: put him back at the top of his
        run before anything draws (he flashed up at the crease for a frame) */
     bowlerW.update(-runTime);

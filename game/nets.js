@@ -601,6 +601,9 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     .then((b) => {
       if (destroyed) return;
       realBowler = b;
+      /* one action for the whole session: the one picked, or by level for a quick */
+      if (action && action !== "auto") b.setStyle(action);
+      else if (drill === "bowl-pace") b.setStyle(level === "International" ? "fast" : "medium");
       scene.add(b.root);
     }).catch((error) => { console.warn("Bowler model unavailable, using the simple bowler.", error); });
   const rigsReady = createSquadBatter({ kit: kitFor(batterKit), skin: lightSkin ? "#d9a882" : "#a8774f", lod: rigLod, home: BATTER_SPOT })
@@ -1203,7 +1206,13 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
         c.flightStart = c.releaseAt + c.plan.t;
         if (r.kind === "hit") audio.bat(r.quality || 0.5); else audio.edge();
         c.netHit = netHitOf(r.flight.samples);
-        if (r.flight.distance > 14 && r.kind !== "caught" && !c.netHit) later(0.22, () => { if (ballCtx === c) { cam.mode = "follow"; cam.snap = true; } });
+        /* hit back down the ground (in front of the batter, towards the bowler's
+           end, within about 50 degrees of straight): the camera stays put and
+           watches it go; only shots square or behind are followed */
+        const s0 = r.flight.samples[0], s1 = r.flight.samples[r.flight.samples.length - 1];
+        const dz = s1 && s0 ? s1.z - s0.z : 0, dx = s1 && s0 ? s1.x - s0.x : 0;
+        const inFront = dz > 0 && Math.abs(dx) <= dz * 1.2;
+        if (r.flight.distance > 14 && r.kind !== "caught" && !c.netHit && !inFront) later(0.22, () => { if (ballCtx === c) { cam.mode = "follow"; cam.snap = true; } });
       }
       const t = now - c.flightStart;
       /* into the netting: the ball stops there and drops to the foot of the net */

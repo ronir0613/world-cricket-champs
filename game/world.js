@@ -1220,8 +1220,8 @@ export function buildWorld(renderer, quality, labels = {}) {
    setRead(kind, d) shows what the delivery is doing, the way a batter reads it:
    the seam's angle and spin in the hand and in the air (upright for a seam-up
    ball, angled to the slips or to fine leg for swing, scrambled and rolling
-   for a cutter, tumbling for a slower ball, spinning for a spinner) and the
-   trail's colour (BALL_READ below). */
+   for a cutter, tumbling for a slower ball, spinning for a spinner). The
+   trail is always whitish red; BALL_READ is the read's colour key. */
 export const BALL_READ = {
   seam: "#ffffff", out: "#ffb547", in: "#5cc8ff", offcut: "#d68cff", legcut: "#d68cff",
   slower: "#9dffb4", off: "#8dffc0", leg: "#ffe27a", arm: "#ffffff"
@@ -1294,14 +1294,30 @@ export function buildBall(scene, opts = {}) {
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.16, 24), new THREE.MeshBasicMaterial({ color: "#ffe14d", transparent: true, opacity: 0.85, depthWrite: false }));
   marker.rotation.x = -Math.PI / 2;
   marker.visible = false;
-  const trailCount = 18;
+  /* The trail: a thin ribbon about the ball's width behind it, tapering and
+     fading down its tail. Two strips crossed (one upright, one flat), so it
+     has width from any camera without facing it each frame. (It was a 1-pixel
+     line: WebGL draws lines one pixel wide whatever linewidth says.) Four
+     vertices per point: upright pair, then flat pair. */
+  const trailCount = 18, TRAIL_W = 0.07;
   const trailGeometry = new THREE.BufferGeometry();
-  trailGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(trailCount * 3), 3));
-  /* the trail fades out towards its tail */
-  const trailColors = new Float32Array(trailCount * 3);
-  trailGeometry.setAttribute("color", new THREE.Float32BufferAttribute(trailColors, 3));
-  const trail = new THREE.Line(trailGeometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7 }));
+  trailGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(trailCount * 4 * 3), 3));
+  /* colour and alpha per vertex, written into the attribute's own array
+     (Float32BufferAttribute copies what it is given: colours written to the
+     original never reached the screen and the trail drew black) */
+  trailGeometry.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(trailCount * 4 * 4), 4));
+  const trailColors = trailGeometry.attributes.color.array;
+  const trailIndex = [];
+  for (let i = 0; i < trailCount - 1; i++) {
+    for (const o of [0, 2]) {
+      const a = i * 4 + o, b = a + 1, c = a + 4, e = a + 5;
+      trailIndex.push(a, b, e, a, e, c);
+    }
+  }
+  trailGeometry.setIndex(trailIndex);
+  const trail = new THREE.Mesh(trailGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
   trail.frustumCulled = false;
+  const trailDir = new THREE.Vector3(), trailSide = new THREE.Vector3();
   scene.add(ball, blob, marker, trail);
   /* A white ring round the ball while it is bowled, so the eye finds it at once.
      The same size on screen however far the camera is (sizeAttenuation off), and
@@ -1319,16 +1335,23 @@ export function buildBall(scene, opts = {}) {
   halo.visible = false;
   ball.add(halo);
   const history = [];
+  /* one trail for every ball: whitish at the ball, warming to red down its
+     tail (it used to change colour with the delivery's read) */
+  const TRAIL_HEAD = new THREE.Color("#ffe6e3"), TRAIL_TAIL = new THREE.Color("#e8222f");
   const tint = new THREE.Color();
-  function setTrailColor(hex) {
-    tint.set(hex);
+  function setTrailColor() {
     for (let i = 0; i < trailCount; i++) {
-      const k = 1 - i / trailCount;
-      trailColors[i * 3] = tint.r * k; trailColors[i * 3 + 1] = tint.g * k; trailColors[i * 3 + 2] = tint.b * k;
+      const u = i / (trailCount - 1);
+      tint.copy(TRAIL_HEAD).lerp(TRAIL_TAIL, Math.min(1, Math.sqrt(u) * 1.25));
+      for (let k = 0; k < 4; k++) {
+        const j = (i * 4 + k) * 4;
+        trailColors[j] = tint.r; trailColors[j + 1] = tint.g; trailColors[j + 2] = tint.b;
+        trailColors[j + 3] = 1 - u;              /* fades out down the tail */
+      }
     }
     trailGeometry.attributes.color.needsUpdate = true;
   }
-  setTrailColor(BALL_READ.seam);
+  setTrailColor();
 
   /* ---- the seam: orientation from the read, the direction of travel and time ---- */
   const UP = new THREE.Vector3(0, 1, 0);
@@ -1384,7 +1407,7 @@ export function buildBall(scene, opts = {}) {
         else sign = (d.aim.opts && d.aim.opts.deviation) < 0 ? -1 : 1;
       }
       read = { kind, sign, t0 };
-      setTrailColor(BALL_READ[kind] || BALL_READ.seam);
+      /* the trail stays whitish red whatever the read */
     },
     place(p, t = null) {
       if (history.length) travel.set(p.x - history[0][0], 0, p.z - history[0][2]);
@@ -1398,7 +1421,20 @@ export function buildBall(scene, opts = {}) {
       history.unshift([p.x, p.y, p.z]);
       if (history.length > trailCount) history.pop();
       const array = trailGeometry.attributes.position.array;
-      for (let i = 0; i < trailCount; i++) { const h = history[Math.min(i, history.length - 1)]; array[i * 3] = h[0]; array[i * 3 + 1] = h[1]; array[i * 3 + 2] = h[2]; }
+      for (let i = 0; i < trailCount; i++) {
+        const h = history[Math.min(i, history.length - 1)];
+        const n = history[Math.min(i + 1, history.length - 1)], q = history[Math.max(0, Math.min(i, history.length - 1) - 1)];
+        /* across the flight, flat: square to the way it travels here */
+        trailDir.set(q[0] - n[0], 0, q[2] - n[2]);
+        if (trailDir.lengthSq() < 1e-8) trailDir.set(0, 0, -1);
+        trailSide.set(-trailDir.z, 0, trailDir.x).normalize();
+        const w = TRAIL_W * 0.5 * (1 - 0.7 * i / (trailCount - 1));
+        const o = i * 12;
+        array[o] = h[0]; array[o + 1] = h[1] - w; array[o + 2] = h[2];
+        array[o + 3] = h[0]; array[o + 4] = h[1] + w; array[o + 5] = h[2];
+        array[o + 6] = h[0] - trailSide.x * w; array[o + 7] = h[1]; array[o + 8] = h[2] - trailSide.z * w;
+        array[o + 9] = h[0] + trailSide.x * w; array[o + 10] = h[1]; array[o + 11] = h[2] + trailSide.z * w;
+      }
       trailGeometry.attributes.position.needsUpdate = true;
     },
     /* in the bowler's hand: the grip shows the read, still */
