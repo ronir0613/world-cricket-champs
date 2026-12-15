@@ -283,3 +283,21 @@ test("an ODI tie stays a tie unless super overs are switched on (knockouts)", ()
   for (let i = 0; i < 21 * 12; i++) m.ball(dot);
   assert.equal(m.result.by, "tie");
 });
+
+test("swapBatters: pick the openers, then the next man in after a wicket", () => {
+  const m = createMatch({ overs: 5, wickets: 10, teams: [plain(11, "A"), plain(11, "B")], first: 0 });
+  const inn = m.current;
+  /* openers: A5 takes strike, A1 at the other end */
+  assert.equal(m.swapBatters(0, 4), true);
+  assert.equal(inn.batters[inn.striker].name, "A5");
+  assert.equal(inn.batters[inn.nonStriker].name, "A2");
+  m.ball({ runs: 1 });
+  /* a batter who has faced can't be swapped out */
+  assert.equal(m.swapBatters(1, 5), true, "the non-striker faced nothing yet");
+  m.ball({ wicket: { how: "bowled", index: inn.striker } });
+  const inIdx = inn.next - 1;
+  assert.equal(m.swapBatters(inIdx, 8), true, "the new batter swaps with one still to come");
+  assert.equal(inn.batters[inIdx].name, "A9");
+  assert.equal(m.swapBatters(0, 9), false, "the opener who faced stays put");
+  assert.equal(inn.batters.filter((b) => b.out).length, 1);
+});

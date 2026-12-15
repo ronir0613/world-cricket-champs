@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMPETITIONS, COMPETITION_IDS, createCompetition, pointsTable, buildFixtures, roundRobin, compactResult, pickableTeams } from "../game/competitions.js";
-import { createSeries, seriesScore, seriesOutcome } from "../game/series.js";
+import { createSeries, seriesScore, seriesOutcome, tourOutcome, migrateSeries } from "../game/series.js";
 import { resolveTeam, leagueTeams, teamInfo, whitesKit, LEAGUES } from "../game/teams.js";
 import { simulateMatch, mulberry32 } from "../game/match-sim.js";
 
@@ -151,6 +151,52 @@ test("a series plays to the end and awards the trophy to the winner", () => {
   const won = o.winner === "ENG";
   assert.equal((cabinet.get() || []).length, won ? 1 : 0);
   assert.throws(() => s.start({ team: "ENG", opponent: "ENG", format: "ODI" }));
+});
+
+test("a full tour plays every format with its own length and an overall result", () => {
+  const cabinet = mem();
+  const s = createSeries({ store: mem(), seed: 33, cabinet });
+  s.start({ team: "IND", opponent: "AUS", legs: [{ format: "T20", length: 3, overs: 5 }, { format: "Test", length: 2, days: 3, oversPerDay: 15 }, { format: "ODI", length: 1, overs: 10 }] });
+  const f = s.fixtures();
+  assert.deepEqual(f.map((x) => x.format), ["Test", "Test", "ODI", "T20", "T20", "T20"]);
+  assert.equal(f[2].label, "1st ODI");
+  assert.equal(s.matchOpts(true).days, 3);
+  assert.equal(s.matchOpts(true, f[3]).overs, 5);
+  assert.equal(s.matchOpts(false, f[3]).overs, 20);
+  assert.equal(s.outcome().multi, true);
+  while (s.next()) s.simulateNext();
+  const o = s.outcome();
+  assert.equal(o.over, true);
+  assert.equal(o.legs.length, 3);
+  assert.ok(o.legs.every((l) => l.outcome.over));
+  const legsWon = o.legs.filter((l) => l.outcome.winner === "IND").length;
+  const tourWon = o.winner === "IND" ? 1 : 0;
+  assert.equal((cabinet.get() || []).length, legsWon + tourWon);
+  assert.match(s.summary().detail, /2 Tests · 1 ODI · 3 T20Is/);
+});
+
+test("tour outcome counts formats won", () => {
+  const L = (winner, over = true) => ({ decided: true, over, winner, score: { played: 1 } });
+  const open = { decided: false, over: false, winner: null, score: { played: 0 } };
+  const names = { A: "Alpha", B: "Bravo" };
+  assert.equal(tourOutcome([L("A"), L("B"), L("A")], "A", "B", names).text, "Alpha win the tour 2-1");
+  assert.equal(tourOutcome([L("A"), L(null)], "A", "B", names, "series").text, "Alpha win the series 1-0");
+  assert.equal(tourOutcome([L("A"), L("B")], "A", "B", names).text, "The tour is shared 1-1");
+  assert.equal(tourOutcome([L("A"), L("A"), open], "A", "B", names).decided, true);
+  assert.equal(tourOutcome([L("A"), open, open], "A", "B", names).decided, false);
+});
+
+test("a version 1 series save is upgraded, results and all", () => {
+  const store = mem();
+  store.set({ version: 1, team: "ENG", opponent: "NZ", format: "ODI", length: 3, overs: 10, days: null, oversPerDay: null, difficulty: "Hard", home: true, seed: 5, startDate: "2028-01-04",
+    results: { 1: { winner: "ENG", by: "runs", margin: 4, text: "ENG won by 4 runs", innings: [] } }, awarded: false });
+  const s = createSeries({ store });
+  assert.equal(s.state.version, 2);
+  assert.equal(store.get().version, 2);
+  assert.equal(s.next().no, 2);
+  assert.equal(s.matchOpts(true).overs, 10);
+  assert.equal(s.outcome().text, "England lead 1-0");
+  assert.equal(migrateSeries({ version: 9 }), null);
 });
 
 test("a compact result keeps the scorecard a table and stats need", () => {

@@ -111,11 +111,21 @@ function renderProHub() {
     document.querySelector("#proStoryBody").textContent = "Create your player and play for your country.";
     document.querySelector("#proStoryMeta").textContent = "Season 1";
   }
+  /* Series: the same series in progress as Tournaments (competitions-ui.js) */
+  if (window.CompUI && window.CompUI.refreshPlayTile) window.CompUI.refreshPlayTile();
   renderProNews();
 }
 
+/* your own recent matches first (news-feed.js), then the regular news */
+function proNewsItems() {
+  const mine = window.MatchNews ? window.MatchNews.headlines(3).map((h) => [h.title, h.body, true]) : [];
+  return [...mine, ...PRO_NEWS];
+}
 function renderProNews() {
-  const [title, body] = PRO_NEWS[proNewsIndex % PRO_NEWS.length];
+  const items = proNewsItems();
+  const [title, body, mine] = items[proNewsIndex % items.length];
+  const label = document.querySelector(".pro-tile-news .pro-tile-label");
+  if (label) label.textContent = mine ? "Your matches" : "News";
   document.querySelector("#proNewsTitle").textContent = title;
   document.querySelector("#proNewsBody").textContent = body;
 }
@@ -126,6 +136,8 @@ window.setInterval(() => {
   if (tile && !motionReduced()) { tile.classList.remove("is-swapping"); void tile.offsetWidth; tile.classList.add("is-swapping"); }
   renderProNews();
 }, 6000);
+
+window.refreshProNews = () => { proNewsIndex = 0; renderProNews(); };
 
 const baseRefreshHomePro = refreshHome;
 refreshHome = function refreshHomeWithPro() { baseRefreshHomePro(); renderProHub(); };

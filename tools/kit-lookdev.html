@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit lookdev</title>
+<style>
+  body { margin: 0; background: #111; color: #eee; font: 14px system-ui, sans-serif; }
+  .bar { display: flex; gap: 12px; padding: 8px 12px; align-items: center; flex-wrap: wrap; }
+  canvas { display: block; width: 100vw; height: calc(100vh - 44px); }
+</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }</script>
+</head>
+<body>
+<div class="bar">
+  <label>Graphics <select id="level"><option value="verylow">Very low</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="veryhigh">Very high</option></select></label>
+  <label>View <select id="view"><option>batter</option><option>helmet</option><option>keeper</option><option>broadcast</option><option>stands</option><option>upper</option></select></label>
+  <label>Ground <select id="venue"><option value="">WCC Arena</option></select></label>
+  <button id="cheer" type="button">Cheer</button><button id="wave" type="button">Wave</button>
+  <label>Hour <input id="hour" type="range" min="6" max="23" step="0.25" value="14"></label>
+  <label>Kit <select id="kit"><option>blue</option><option>green</option><option>whites</option></select></label>
+  <span id="info"></span>
+</div>
+<canvas id="c"></canvas>
+<script type="module">
+/* Players' finishes and sky reflections in the real ground, at each graphics level
+   (game/graphics.js). ?g=high&view=helmet&hour=20&kit=whites */
+import * as THREE from "three";
+import { buildWorld } from "../game/world.js";
+import { loadRig, KITS } from "../game/rig.js";
+import { graphicsFor } from "../game/graphics.js";
+import { BATTER_SPOT } from "../game/figure.js";
+import { GROUNDS } from "../game/grounds.js";
+for (const id of Object.keys(GROUNDS)) document.getElementById("venue").append(new Option(id, id));
+if (new URLSearchParams(location.search).get("venue")) document.getElementById("venue").value = new URLSearchParams(location.search).get("venue");
+
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+$("level").value = q.get("g") || "high";
+$("view").value = q.get("view") || "batter";
+$("hour").value = q.get("hour") || "14";
+$("kit").value = q.get("kit") || "blue";
+const quality = graphicsFor({ graphics: $("level").value });
+const canvas = $("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, preserveDrawingBuffer: true });
+renderer.setPixelRatio(quality.pixelRatio);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = quality.shadows;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const world = buildWorld(renderer, quality, { title: "IND v AUS", venue: $("venue").value || undefined, teamColors: ["#1f5fbf", "#f2c230"], teamNames: ["IND", "AUS"] });
+world.setTimeOfDay(+$("hour").value);
+/* ?env=0.8 tries another reflection strength */
+if (q.get("env") && world.scene.userData.reflections) world.scene.userData.reflections.intensity = +q.get("env");
+const rig = await loadRig(["batting", "fielding"]);
+const kit = KITS[$("kit").value];
+const batter = await rig.createPlayer("batter", { kit });
+const keeper = await rig.createPlayer("keeper", { kit });
+batter.play("stance", { fade: 0 });
+keeper.play(rig.clips.keeper_stance ? "keeper_stance" : Object.keys(rig.clips).find((n) => /keep/.test(n)) || "stance", { fade: 0 });
+/* where the game stands him: on his crease, in front of the stumps */
+batter.root.position.set(BATTER_SPOT.x, 0, BATTER_SPOT.z);
+keeper.root.position.set(0.1, 0, -3.2);
+world.scene.add(batter.root, keeper.root);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 1600);
+const VIEWS = {
+  batter: [[1.8, 1.4, 3.7], [0.42, 0.95, 0.55], 32],
+  helmet: [[1.1, 1.75, 1.85], [0.37, 1.6, 0.55], 22],
+  keeper: [[-1.4, 1.2, -0.6], [0.1, 0.7, -3.2], 34],
+  broadcast: [[0.6, 9.5, 47], [0.1, 1.1, 2], 30],
+  stands: [[0, 1.7, 6], [55, 10, -70], 50],
+  upper: [[10, 6, 20], [-70, 30, -80], 45]
+};
+function draw() {
+  const [p, l, fov] = VIEWS[$("view").value];
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.fov = fov; camera.updateProjectionMatrix();
+  camera.position.set(...p); camera.lookAt(...l);
+  batter.update(0.016); keeper.update(0.016);
+  world.update(1, 0.016);
+  renderer.render(world.scene, camera);
+  $("info").textContent = `${quality.label} · reflections ${world.scene.userData.reflections ? "on" : "off"} · shadows ${quality.shadows ? quality.shadowSize : "off"}`;
+}
+const reload = () => { q.set("venue", $("venue").value); q.set("g", $("level").value); q.set("view", $("view").value); q.set("hour", $("hour").value); q.set("kit", $("kit").value); location.search = q.toString(); };
+$("level").onchange = reload; $("kit").onchange = reload; $("venue").onchange = reload;
+/* run the clock so the crowd moves */
+let t0 = performance.now(), last = t0, frames = 0, fps = 0, fpsAt = t0;
+function loop(now) { const dt = Math.min(0.1, (now - last) / 1000); last = now; world.update((now - t0) / 1000, dt); batter.update(dt); keeper.update(dt); renderer.render(world.scene, camera); frames++; if (now - fpsAt > 1000) { fps = frames * 1000 / (now - fpsAt); frames = 0; fpsAt = now; $("info").textContent = `${quality.label} · ${world.crowd ? world.crowd.count : 0} fans · ${fps.toFixed(0)} fps · ${renderer.info.render.triangles.toLocaleString()} tris · ${renderer.info.render.calls} draws`; } requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+$("cheer").onclick = () => world.cheer(1);
+$("wave").onclick = () => world.crowd && world.crowd.startWave((performance.now() - t0) / 1000);
+$("view").onchange = draw;
+$("hour").oninput = () => { world.setTimeOfDay(+$("hour").value); draw(); };
+addEventListener("resize", draw);
+draw();
+window.lookdev = { world, renderer, camera, batter, keeper }; window.world = world; window.__lookdevReady = true;
+</script>
+</body>
+</html>

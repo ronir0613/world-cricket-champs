@@ -9,7 +9,7 @@
    result comes back to the competition or series by onComplete.
    ========================================================================== */
 import { COMPETITIONS, COMPETITION_IDS, KINDS, createCompetition, pickableTeams, readCabinet } from "./game/competitions.js";
-import { createSeries, SERIES_FORMATS } from "./game/series.js";
+import { createSeries, SERIES_FORMATS, SERIES_SHAPES, FORMAT_ORDER } from "./game/series.js";
 import { teamInfo, NATION_CODES } from "./game/teams.js";
 
 const page = document.querySelector("#compPage");
@@ -99,11 +99,11 @@ function renderHub() {
     }).join("");
     return `<section class="comp-group" aria-labelledby="comp-k-${kind}"><h2 id="comp-k-${kind}" class="settings-section-label">${label}</h2><ul class="comp-list">${rows}</ul></section>`;
   }).join("");
-  const s = series.state, o = series.outcome();
+  const sm = series.summary();
   const seriesRow = `<section class="comp-group" aria-labelledby="comp-k-series"><h2 id="comp-k-series" class="settings-section-label">Bilateral series</h2><ul class="comp-list"><li>
-    <button type="button" class="comp-row${s ? " is-live" : ""}" data-open-series>
-      <span class="comp-row-main"><b>${s ? `${esc(name(s.team))} v ${esc(name(s.opponent))}` : "Play a series"}</b><span>${s ? `${SERIES_FORMATS[s.format].label} series · ${s.length} match${s.length > 1 ? "es" : ""}` : "Any country · Test, ODI or T20I · 1 to 5 matches"}</span></span>
-      <span class="comp-row-status">${s ? esc(o.text) : "Not started"}</span></button></li></ul></section>`;
+    <button type="button" class="comp-row${sm ? " is-live" : ""}" data-open-series>
+      <span class="comp-row-main"><b>${sm ? esc(sm.title) : "Play a series"}</b><span>${sm ? `${esc(sm.kind)} · ${esc(sm.detail)}${sm.next ? ` · Next: ${esc(sm.next)}` : ""}` : "Any country · one format, two, or a full tour"}</span></span>
+      <span class="comp-row-status">${sm ? esc(sm.status) : "Not started"}</span></button></li></ul></section>`;
   const cab = readCabinet();
   const cabinet = `<section class="comp-group" aria-labelledby="comp-k-cab"><h2 id="comp-k-cab" class="settings-section-label">Trophy cabinet</h2>${cab.length
     ? `<ul class="comp-cabinet">${cab.map((t) => `<li><span class="trophy-figure comp-trophy-small" aria-hidden="true"></span><span><b>${esc(t.title)}</b><span>${esc(t.teamName)}${t.shared ? " · shared" : ""}${t.detail ? ` · ${esc(t.detail)}` : ""}</span></span></li>`).join("")}</ul>`
@@ -201,50 +201,82 @@ function renderComp() {
     <div class="comp-footer"><button type="button" class="btn-link" data-abandon-comp>Abandon this tournament</button></div></div>`;
 }
 
+const FORMAT_PLURAL = { Test: "Tests", ODI: "ODIs", T20: "T20Is" };
+/* the formats the setup has picked, in tour order */
+function seriesFormats() {
+  if (pick.shape === "tour") return FORMAT_ORDER.slice();
+  if (pick.shape === "two") return FORMAT_ORDER.filter((f) => pick.two.includes(f));
+  return [pick.format];
+}
 function renderSeriesSetup() {
   titleEl.textContent = "New series";
   eyebrowEl.textContent = "Bilateral series";
+  pick.shape = SERIES_SHAPES[pick.shape] ? pick.shape : "single";
   pick.format = pick.format || "Test";
-  const F = SERIES_FORMATS[pick.format];
-  pick.slen = F.lengths.includes(Number(pick.slen)) ? Number(pick.slen) : F.fallback;
-  const lengths = LENGTHS[pick.format];
-  pick.len = lengths.some(([v]) => v === pick.len) ? pick.len : lengths[0][0];
+  pick.two = Array.isArray(pick.two) ? pick.two.filter((f) => SERIES_FORMATS[f]).slice(-2) : ["ODI", "T20"];
+  pick.slen = pick.slen && typeof pick.slen === "object" ? pick.slen : {};
+  pick.len = pick.len && typeof pick.len === "object" ? pick.len : {};
+  for (const f of FORMAT_ORDER) {
+    const F = SERIES_FORMATS[f];
+    if (!F.lengths.includes(Number(pick.slen[f]))) pick.slen[f] = f === "Test" || pick.shape === "single" ? F.fallback : 3;
+    if (!LENGTHS[f].some(([v]) => v === pick.len[f])) pick.len[f] = LENGTHS[f][0][0];
+  }
   pick.diff = pick.diff || defaultDifficulty();
-  const ready = pick.team && pick.opp && pick.team !== pick.opp;
+  const formats = seriesFormats();
+  const teamsReady = pick.team && pick.opp && pick.team !== pick.opp;
+  const formatsReady = pick.shape !== "two" || formats.length === 2;
+  const ready = teamsReady && formatsReady;
+  let which;
+  if (pick.shape === "single") which = segmented("seriesFormat", [["Test", "Test"], ["ODI", "ODI"], ["T20", "T20I"]], pick.format, "Format");
+  else if (pick.shape === "two") which = `<fieldset class="choice-group"><legend>Formats <span class="comp-legend-note">pick two</span></legend><div class="segmented">${FORMAT_ORDER.map((f) =>
+    `<label><input type="checkbox" name="seriesTwo" value="${f}"${pick.two.includes(f) ? " checked" : ""}><span>${SERIES_FORMATS[f].label}</span></label>`).join("")}</div></fieldset>`;
+  else which = `<div class="choice-group"><p class="comp-legend">Formats</p><p class="comp-tour-note">Tests first, then the ODIs, then the T20Is</p></div>`;
+  const legRows = formats.map((f) => `<section class="comp-panel comp-panel-row comp-leg-row" aria-label="${FORMAT_PLURAL[f]}">
+      ${segmented(`seriesLen-${f}`, SERIES_FORMATS[f].lengths.map((n) => [n, `${n} ${n > 1 ? FORMAT_PLURAL[f] : SERIES_FORMATS[f].label}`]), pick.slen[f], formats.length > 1 ? `${FORMAT_PLURAL[f]}: matches` : "Series length")}
+      ${segmented(`compLen-${f}`, LENGTHS[f], pick.len[f], formats.length > 1 ? `Each ${SERIES_FORMATS[f].label}` : "Each match")}
+    </section>`).join("");
+  const label = !teamsReady ? "Pick both teams" : !formatsReady ? "Pick two formats" : `Start the ${pick.shape === "tour" ? "tour" : "series"} v ${esc(name(pick.opp))}`;
   body.innerHTML = `<div class="comp-setup">
     <section class="comp-panel"><h2 class="qm-panel-title">Your country</h2>${teamGrid(NATION_CODES, pick.team, "team", pick.opp)}</section>
     <section class="comp-panel"><h2 class="qm-panel-title">Touring side</h2>${teamGrid(NATION_CODES, pick.opp, "opp", pick.team)}</section>
     <section class="comp-panel comp-panel-row">
-      ${segmented("seriesFormat", [["Test", "Test"], ["ODI", "ODI"], ["T20", "T20I"]], pick.format, "Format")}
-      ${segmented("seriesLen", F.lengths.map((n) => [n, `${n} match${n > 1 ? "es" : ""}`]), pick.slen, "Series length")}
+      ${segmented("seriesShape", Object.entries(SERIES_SHAPES).map(([k, v]) => [k, v.label]), pick.shape, "Series")}
+      ${which}
     </section>
+    ${legRows}
     <section class="comp-panel comp-panel-row">
-      ${segmented("compLen", lengths, pick.len, "Each match")}
       ${segmented("compDiff", [["Easy", "Easy"], ["Medium", "Medium"], ["Hard", "Hard"]], pick.diff, "Difficulty")}
     </section>
-    <div class="comp-actions"><button type="button" class="cwc-primary" data-start-series${ready ? "" : " disabled"}>${ready ? `Start the series v ${esc(name(pick.opp))}` : "Pick both teams"}</button></div>
+    <div class="comp-actions"><button type="button" class="cwc-primary" data-start-series${ready ? "" : " disabled"}>${label}</button></div>
   </div>`;
+}
+function scoreBoard(s, a, b, text, aria) {
+  const draws = s.draws ? `<small>${s.draws} drawn${s.ties ? `, ${s.ties} tied` : ""}</small>` : s.ties ? `<small>${s.ties} tied</small>` : "";
+  return `<section class="comp-scoreboard" aria-label="${aria}">
+    <span class="comp-score-team">${badge(a)}<b>${esc(name(a))}</b></span>
+    <span class="comp-score"><b>${s[a]}</b><span aria-hidden="true">–</span><b>${s[b]}</b></span>
+    <span class="comp-score-team">${badge(b)}<b>${esc(name(b))}</b></span>
+    <p class="comp-score-text">${esc(text)} ${draws}</p></section>`;
 }
 function renderSeries() {
   const s = series.state;
   if (!s) { go({ name: "series-setup" }); return; }
-  const o = series.outcome();
-  const F = SERIES_FORMATS[s.format];
-  titleEl.textContent = `${name(s.team)} v ${name(s.opponent)}`;
-  eyebrowEl.textContent = `${F.label} series · ${s.length} match${s.length > 1 ? "es" : ""}`;
+  const o = series.outcome(), sm = series.summary();
+  titleEl.textContent = sm.title;
+  eyebrowEl.textContent = `${sm.kind} · ${sm.detail}`;
   const next = series.next();
-  const draws = o.score.draws ? `<small>${o.score.draws} drawn${o.score.ties ? `, ${o.score.ties} tied` : ""}</small>` : o.score.ties ? `<small>${o.score.ties} tied</small>` : "";
-  const board = `<section class="comp-scoreboard" aria-label="Series score">
-    <span class="comp-score-team">${badge(s.team)}<b>${esc(name(s.team))}</b></span>
-    <span class="comp-score"><b>${o.score[s.team]}</b><span aria-hidden="true">–</span><b>${o.score[s.opponent]}</b></span>
-    <span class="comp-score-team">${badge(s.opponent)}<b>${esc(name(s.opponent))}</b></span>
-    <p class="comp-score-text">${esc(o.text)} ${draws}</p></section>`;
+  const word = s.legs.length > 2 ? "Tour" : "Series";
+  const board = scoreBoard(o.score, s.team, s.opponent, o.text, o.multi ? "Formats won" : "Series score");
+  /* each format's own score, under the overall one */
+  const legs = o.multi ? `<ul class="comp-legs" aria-label="Each format">${o.legs.map((l) => `<li class="${l.outcome.over ? (l.outcome.winner === s.team ? "is-won" : l.outcome.winner ? "is-lost" : "") : ""}">
+      <span class="comp-leg-name">${esc(FORMAT_PLURAL[l.format])}</span><span class="comp-leg-score">${l.outcome.score[s.team]}–${l.outcome.score[s.opponent]}</span><span class="comp-leg-text">${esc(l.outcome.text)}</span></li>`).join("")}</ul>` : "";
   let lead = "";
   if (o.over) {
     const won = o.winner === s.team;
+    const legsWon = o.multi ? o.legs.filter((l) => l.outcome.winner === s.team).length : 0;
     lead = `<section class="comp-banner${won ? " is-won" : ""}"><span class="trophy-figure comp-trophy" aria-hidden="true"></span>
-      <div><p class="eyebrow">${won ? "Series won" : o.winner ? "Series lost" : "Series drawn"}</p><h2>${esc(o.text)}</h2>
-      <p>${won ? "The trophy is in your cabinet." : "Pick a new opponent and go again."}</p>
+      <div><p class="eyebrow">${won ? `${word} won` : o.winner ? `${word} lost` : o.multi ? `${word} shared` : "Series drawn"}</p><h2>${esc(o.text)}</h2>
+      <p>${won ? "The trophy is in your cabinet." : legsWon ? `Your ${legsWon > 1 ? "series wins are" : "series win is"} in the cabinet.` : "Pick a new opponent and go again."}</p>
       <div class="comp-actions"><button type="button" class="cwc-primary" data-new-series>New series</button></div></div></section>`;
   } else if (next) {
     lead = `<section class="comp-next" aria-labelledby="seriesNextTitle"><p class="eyebrow">${esc(next.label)}</p>
@@ -252,11 +284,12 @@ function renderSeries() {
       <p class="comp-next-meta">${dateText(next.date)} · ${esc(next.venueName)} · ${hourText(next.start)}</p>
       <div class="comp-actions"><button type="button" class="cwc-primary" data-play-series data-focus-first>Play match</button><button type="button" class="cwc-secondary" data-sim-series>Simulate it</button></div></section>`;
   }
-  body.innerHTML = `<div class="comp-view">${board}${lead}
-    <h3 class="comp-sub">Matches</h3><ul class="comp-fixtures">${series.fixtures().map((f) => fixtureLine(null, { ...f, homeLabel: "", awayLabel: "" }, true)).join("")}</ul>
+  const all = series.fixtures();
+  const lists = s.legs.map((leg, li) => `<h3 class="comp-sub">${o.multi ? esc(FORMAT_PLURAL[leg.format]) : "Matches"}</h3><ul class="comp-fixtures">${all.filter((f) => f.leg === li).map((f) => fixtureLine(null, { ...f, homeLabel: "", awayLabel: "" }, true)).join("")}</ul>`).join("");
+  body.innerHTML = `<div class="comp-view">${board}${legs}${lead}
+    ${lists}
     ${o.over ? "" : `<div class="comp-footer"><button type="button" class="btn-link" data-abandon-series>Abandon this series</button></div>`}</div>`;
 }
-
 /* ------------------------------------------------------------ matches */
 function backTo(next) {
   return () => {
@@ -286,12 +319,12 @@ function playSeries(resume) {
   const f = series.next();
   if (!f) { render(); return; }
   const s = series.state;
-  const o = series.matchOpts(true);
+  const o = series.matchOpts(true, f);
   window.startCompMatch({
     teamCode: s.team, oppCode: s.opponent, ...o, startHour: f.start,
     label: `${f.label} v ${name(s.opponent)}`, difficulty: s.difficulty, venue: f.venue,
     comp: { kind: "series", no: f.no, seed: s.seed }, backLabel: "the series", resume,
-    onComplete(match) { series.record(f.no, match); },
+    onComplete(match) { series.record(f.no, match); refreshPlayTile(); },
     onExit: backTo({ name: "series" })
   });
 }
@@ -319,9 +352,18 @@ async function resume(saved) {
 body.addEventListener("change", (e) => {
   const t = e.target;
   if (t.name === "compLen") pick.len = t.value;
+  if (t.name.startsWith("compLen-")) pick.len[t.name.slice(8)] = t.value;
+  if (t.name.startsWith("seriesLen-")) pick.slen[t.name.slice(10)] = Number(t.value);
+  if (t.name === "seriesShape") { pick.shape = t.value; render(); body.querySelector(`input[name=seriesShape][value="${t.value}"]`).focus(); }
+  if (t.name === "seriesTwo") {
+    /* keep two: a third tick drops the oldest */
+    pick.two = pick.two.filter((f) => f !== t.value);
+    if (t.checked) pick.two.push(t.value);
+    if (pick.two.length > 2) pick.two.shift();
+    render(); body.querySelector(`input[name=seriesTwo][value="${t.value}"]`).focus();
+  }
   if (t.name === "compDiff") pick.diff = t.value;
   if (t.name === "seriesFormat") { pick.format = t.value; render(); body.querySelector(`input[name=seriesFormat][value="${t.value}"]`).focus(); }
-  if (t.name === "seriesLen") pick.slen = Number(t.value);
 });
 body.addEventListener("click", (e) => {
   const b = e.target.closest("button");
@@ -355,16 +397,25 @@ body.addEventListener("click", (e) => {
     return;
   }
   if ("startSeries" in d) {
-    series.start({ team: pick.team, opponent: pick.opp, format: pick.format, length: pick.slen, difficulty: pick.diff, ...lengthOpts(pick.format, pick.len) });
+    const legs = seriesFormats().map((f) => ({ format: f, length: pick.slen[f], ...lengthOpts(f, pick.len[f]) }));
+    series.start({ team: pick.team, opponent: pick.opp, legs, difficulty: pick.diff });
+    refreshPlayTile();
     go({ name: "series" });
     return;
   }
   if ("playSeries" in d) { playSeries(); return; }
-  if ("simSeries" in d) { series.simulateNext(); go(view); return; }
-  if ("newSeries" in d) { const keep = series.state; series.abandon(); pick.team = keep.team; pick.format = keep.format; go({ name: "series-setup" }); return; }
+  if ("simSeries" in d) { series.simulateNext(); refreshPlayTile(); go(view); return; }
+  if ("newSeries" in d) {
+    const keep = series.state; series.abandon(); refreshPlayTile();
+    pick.team = keep.team; pick.opp = keep.opponent;
+    pick.shape = keep.legs.length > 2 ? "tour" : keep.legs.length > 1 ? "two" : "single";
+    pick.format = keep.legs[0].format; pick.two = keep.legs.map((l) => l.format);
+    go({ name: "series-setup" }); return;
+  }
   if ("abandonSeries" in d) {
     if (!window.confirm("Abandon this series? Its results are lost.")) return;
     series.abandon();
+    refreshPlayTile();
     go({ name: "hub" });
   }
 });
@@ -377,8 +428,22 @@ backBtn.addEventListener("click", () => {
 });
 
 function open(which = "hub") {
+  refreshPlayTile();
   showPage(page, "Tournaments | World Cricket Champs");
   if (which) go(which === "series" ? { name: series.active ? "series" : "series-setup" } : { name: "hub" });
 }
-window.CompUI = { open, resume };
+/* The Play tab's Series tile shows the same series as Tournaments: both read
+   this one series (localStorage "wcc.series.v1"), so a series started from
+   either is the one in progress in both, with the same next fixture. */
+const seriesSummary = () => series.summary();
+function refreshPlayTile() {
+  const tile = document.querySelector('[data-pro-go="series"]');
+  if (!tile) return;
+  const sm = series.summary();
+  const note = tile.querySelector(".pro-tile-note");
+  if (note) note.textContent = sm ? (sm.over ? `${sm.title} · ${sm.status}` : `${sm.title} · Next: ${sm.next}`) : "One format, two, or a full tour";
+  tile.classList.toggle("is-live", !!sm && !sm.over);
+}
+window.CompUI = { open, resume, seriesSummary, refreshPlayTile };
+refreshPlayTile();
 if (typeof window.refreshHomeResume === "function") window.refreshHomeResume();

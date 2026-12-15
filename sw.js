@@ -1,6 +1,6 @@
 /* Offline support. Network first, so updates always show when online;
    the cache is only used when the network is unavailable. */
-const CACHE = "wcc-v71";
+const CACHE = "wcc-v74";
 const CORE = [ /* tools/build.mjs writes the real list into the build */
   "./",
   "index.html",
@@ -12,6 +12,8 @@ const CORE = [ /* tools/build.mjs writes the real list into the build */
   "pro.js",
   "competitions.css",
   "competitions-ui.js",
+  "news-feed.js",
+  "game/headlines.js",
   "game/teams.js",
   "game/competitions.js",
   "game/series.js",
@@ -21,10 +23,12 @@ const CORE = [ /* tools/build.mjs writes the real list into the build */
   "game/press-time.js",
   "game/world.js",
   "game/grounds.js",
+  "game/crowd.js",
   "game/world-grounds.js",
   "game/figure.js",
   "vendor/three/three.module.min.js",
   "vendor/three/addons/loaders/GLTFLoader.js",
+  "vendor/three/addons/libs/meshopt_decoder.module.js",
   "vendor/three/addons/utils/BufferGeometryUtils.js",
   "game/players.js",
   "assets/players/player.gltf",

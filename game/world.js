@@ -5,8 +5,10 @@
    ========================================================================== */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { ASSET_V, reflectSky, loader as gltfLoader } from "./rig.js";
 import { PITCH } from "./ball.js";
 import { GROUNDS, buildGround } from "./grounds.js";
+import { createCrowd, crowdPlan } from "./crowd.js";
 
 function canvasTexture(width, height, draw, repeat) {
   const canvas = document.createElement("canvas");
@@ -294,6 +296,7 @@ function makeStumps(z, material, bailMaterial) {
     const stump = new THREE.Mesh(geometry, material);
     stump.position.set(x, PITCH.stumpHeight / 2, z);
     stump.castShadow = true;
+    reflectSky(stump);
     group.add(stump);
     stumps.push(stump);
   }
@@ -302,6 +305,7 @@ function makeStumps(z, material, bailMaterial) {
     const bail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.014, 0.014), bailMaterial);
     bail.position.set(x, PITCH.stumpHeight + 0.008, z);
     bail.castShadow = true;
+    reflectSky(bail);
     group.add(bail);
     bails.push(bail);
   }
@@ -328,8 +332,20 @@ function stadium(quality, labels = {}) {
   wall.position.y = B.wall / 2;
   group.add(wall);
 
+  /* the 3D crowd (crowd.js) takes over a tier's people at Medium graphics and up;
+     that tier's texture then shows empty seats under them */
+  const fans = createCrowd(quality, { teamColors: labels.teamColors, teamNames: labels.teamNames, seed: 11 });
+  const plan = [crowdPlan(quality.crowd, 0), crowdPlan(quality.crowd, 1)];
+  /* aisles at each seam of the seat texture (3 columns of 72 either side), and
+     the sight screens across the lower tier at both ends */
+  const aisle = (tiles, r) => (a) => { const d = ((a / (Math.PI * 2)) * tiles) % 1; return Math.min(d, 1 - d) * (Math.PI * 2 / tiles) * r < 1.7; };
+  const screenHalf = 14 / (B.inner + 1);
+  const behindScreen = (a, y) => y < 11.6 && [0, Math.PI, Math.PI * 2].some((e) => Math.abs(a - e) < screenHalf);
+
   /* lower tier */
-  const lowTex = [false, true].map((bob) => seatTexture({ rows: 22, cols: 72, seat: "#1f4f9a", seatAlt: "#2a5fae", fill: 0.72, seed: 11, bob, repeat: [16, 1] }));
+  const lowTex = [false, true].map((bob) => seatTexture({ rows: 22, cols: 72, seat: "#1f4f9a", seatAlt: "#2a5fae", fill: plan[0] ? 0 : 0.72, seed: 11, bob, repeat: [16, 1] }));
+  if (plan[0]) fans.tier({ r0: B.inner, h0: B.wall, r1: B.lowTop, h1: B.lowH, rows: 22, fill: 0.72, detail: plan[0],
+    clear: (a, t, y, r) => aisle(16, r)(a) || behindScreen(a, y) });
   const lowMat = new THREE.MeshStandardMaterial({ map: lowTex[0], roughness: 0.92, side: THREE.DoubleSide });
   group.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(B.inner, B.wall), new THREE.Vector2(B.lowTop, B.lowH)], seg), lowMat));
 
@@ -342,7 +358,10 @@ function stadium(quality, labels = {}) {
   group.add(ribbonMesh);
 
   /* upper tier */
-  const upTex = [false, true].map((bob) => seatTexture({ rows: 30, cols: 72, seat: "#2c3a52", seatAlt: "#f08a3c", fill: 0.6, seed: 23, bob, repeat: [18, 1] }));
+  const upTex = [false, true].map((bob) => seatTexture({ rows: 30, cols: 72, seat: "#2c3a52", seatAlt: "#f08a3c", fill: plan[1] ? 0 : 0.6, seed: 23, bob, repeat: [18, 1] }));
+  if (plan[1]) fans.tier({ r0: B.lowTop + 0.3, h0: B.lowH + B.ribbonH + 0.6, r1: B.upTop, h1: B.upH, rows: 30, fill: 0.6, detail: plan[1],
+    clear: (a, t, y, r) => aisle(18, r)(a) });
+  group.add(fans.finish());
   const upMat = new THREE.MeshStandardMaterial({ map: upTex[0], roughness: 0.92, side: THREE.DoubleSide });
   group.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(B.lowTop + 0.3, B.lowH + B.ribbonH + 0.6), new THREE.Vector2(B.upTop, B.upH)], seg), upMat));
 
@@ -428,16 +447,18 @@ function stadium(quality, labels = {}) {
   let excitement = 0, flip = 0, shown = false;
   function update(time, dt) {
     ribbon.offset.x = (time * 0.012) % 1;
-    excitement = Math.max(0, excitement - dt * 0.35);
+    fans.update(time, dt);
+    excitement = fans.excitement;
     flip += dt * (0.9 + excitement * 7);
     const bob = Math.floor(flip) % 2 === 1 && (excitement > 0.05 || Math.floor(time * 0.37) % 5 === 0);
     if (bob !== shown) {
-      lowMat.map = lowTex[bob ? 1 : 0];
-      upMat.map = upTex[bob ? 1 : 0];
+      if (!plan[0]) lowMat.map = lowTex[bob ? 1 : 0];
+      if (!plan[1]) upMat.map = upTex[bob ? 1 : 0];
       shown = bob;
     }
   }
-  function cheer(amount = 1) { excitement = Math.min(1, excitement + amount); }
+  /* team: 0 or 1, whose fans get up (crowd.js); none, everyone */
+  const cheer = (amount = 1, team = null) => fans.cheer(amount, team);
   /* both screens show a message (a review, the decision); null puts back the usual faces.
      message: { lines: [[text, size, colour, y], ...], bg: [top, bottom], band } */
   function setScreens(message) {
@@ -448,7 +469,7 @@ function stadium(quality, labels = {}) {
       f.face.material.map = tex; f.face.material.emissiveMap = tex; f.face.material.needsUpdate = true;
     }
   }
-  return { group, update, cheer, headMat, lampHeads, setScreens };
+  return { group, update, cheer, headMat, lampHeads, setScreens, crowd: fans };
 }
 
 /* Life around the rope: the two teams' dugouts with the squads, coaches and
@@ -619,7 +640,7 @@ function boundaryLife(quality, labels = {}) {
   }
   const camSpots = [[0.07, 77], [Math.PI - 0.07, 77], [Math.PI / 2 - 0.15, 75], [-Math.PI / 2 + 0.33, 76], [Math.PI * 0.75, 75],
     [Math.PI * 0.25, 74.5], [-Math.PI * 0.75, 74.5], [-Math.PI / 2 - 0.3, 75]];
-  for (const [a, r] of rich ? camSpots : camSpots.slice(0, 5)) place(tvCamera(), a, r);
+  if (!labels.quiet) for (const [a, r] of rich ? camSpots : camSpots.slice(0, 5)) place(tvCamera(), a, r);
   /* a camera on a rail along the rope at deep square leg: it tracks up and down */
   const live = new THREE.Group();
   live.userData.live = true;
@@ -659,8 +680,10 @@ function boundaryLife(quality, labels = {}) {
     place(bg, -Math.PI / 2 + 0.3, 75.5);
   }
 
-  /* ---------- stewards round the foot of the stands, facing the crowd ---------- */
-  for (let a = 0.03; a < Math.PI * 2; a += rich ? 0.03 : 0.06) {
+  /* ---------- stewards round the foot of the stands, facing the crowd ----------
+     (a quiet training ground has no crowd, so none of the match-day staff) */
+  const matchDay = !labels.quiet;
+  for (let a = 0.03; matchDay && a < Math.PI * 2; a += rich ? 0.03 : 0.06) {
     if (!clearOfScreens(a) || nearDugouts(a, 0.2)) continue;
     const s = person({ shirt: "#1d1f24", trousers: "#1d1f24", vest: rnd() < 0.8 ? "#ff8a1e" : STAFF, pose: rnd() < 0.3 ? "hands" : "stand", cap: rnd() < 0.3 ? "#1d1f24" : null });
     place(s, a + (rnd() - 0.5) * 0.012, 85.9, true);
@@ -684,7 +707,7 @@ function boundaryLife(quality, labels = {}) {
   });
 
   /* ---------- the TV studio at the side of the field: a desk, three presenters, lights ---------- */
-  {
+  if (!labels.quiet) {
     const st = new THREE.Group();
     block(st, mat("#1b2330", 0.7), 5.5, 0.4, 3.5, 0, 0, 0);                  /* riser */
     block(st, mat("#e9ebee", 0.4), 3.2, 1.0, 0.7, 0, 0.4, 0.5);               /* desk */
@@ -706,7 +729,7 @@ function boundaryLife(quality, labels = {}) {
   }
 
   /* ---------- crews standing by the covers, ready to run them on ---------- */
-  for (const a0 of [Math.PI / 2 + 0.55, -Math.PI / 2 - 0.62, Math.PI * 0.85]) {
+  for (const a0 of matchDay ? [Math.PI / 2 + 0.55, -Math.PI / 2 - 0.62, Math.PI * 0.85] : []) {
     for (let k = 0; k < (rich ? 5 : 3); k++) {
       const p = person({ shirt: STAFF, trousers: "#2b2f36", vest: STAFF, cap: rnd() < 0.6 ? STAFF : null, pose: rnd() < 0.4 ? "hands" : "stand" });
       place(p, a0 + (k - 2) * 0.012 + (rnd() - 0.5) * 0.004, 74.6 + rnd() * 0.8);
@@ -754,7 +777,7 @@ function boundaryLife(quality, labels = {}) {
     st.scale.setScalar(0.8);
     place(st, a, 68.2);
   });
-  ringSlots(72.6, rich ? 2.1 : 3.4).forEach((a, k) => { if (free(a, 72.6, 1.6)) placed.push(() => {
+  ringSlots(72.6, rich ? 2.1 : 3.4).forEach((a, k) => { if (matchDay && free(a, 72.6, 1.6)) placed.push(() => {
     const st = new THREE.Group();
     block(st, mat("#3a4250"), 0.36, 0.42, 0.36, 0, 0, -0.08);
     if (k % 3 === 2) {
@@ -765,7 +788,7 @@ function boundaryLife(quality, labels = {}) {
     }
     place(st, a + (rnd() - 0.5) * 0.004, 72.6 + (rnd() - 0.5) * 0.3);
   }); });
-  ringSlots(79.5, rich ? 3.6 : 6).forEach((a, k) => { if (free(a, 79.5, 2.6)) placed.push(() => {
+  ringSlots(79.5, rich ? 3.6 : 6).forEach((a, k) => { if (matchDay && free(a, 79.5, 2.6)) placed.push(() => {
     const g = new THREE.Group();
     const kind = k % 4;
     if (kind === 3) {                                       /* a group on chairs round a cool box */
@@ -848,6 +871,62 @@ function boundaryLife(quality, labels = {}) {
   };
 }
 
+/* Floodlight beams: under lights at dusk and night you see the light in the
+   air, a soft cone from each lamp head down over the field, and a glare
+   round the head itself. Additive and depth-write off, so they only ever
+   brighten; the cone fades along its length and towards its silhouette
+   edges, so there is no hard outline. Medium graphics and up (quality.beams). */
+function floodBeams(heads) {
+  const group = new THREE.Group();
+  group.name = "floodBeams";
+  const uniforms = { uStrength: { value: 0 } };
+  const coneMat = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uStrength; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main() {
+        float along = vUv.y * vUv.y * smoothstep(1.0, 0.95, vUv.y);   /* bright near the lamps, gone by the end */
+        float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.3); /* soft at the silhouette */
+        gl_FragColor = vec4(vec3(1.0, 0.97, 0.9) * uStrength * along * edge, 1.0);
+      }`
+  });
+  const glow = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 128;
+    const g = c.getContext("2d"), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, "rgba(255,255,250,1)"); r.addColorStop(0.18, "rgba(255,250,235,0.55)"); r.addColorStop(0.5, "rgba(255,240,215,0.12)"); r.addColorStop(1, "rgba(255,240,215,0)");
+    g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const glareMat = new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false });
+  const down = new THREE.Vector3(0, -1, 0);
+  for (const h of heads) {
+    /* aimed a little short of the middle, the way the heads tilt at the square */
+    const aim = new THREE.Vector3(h.x * 0.15, 0, h.z * 0.15);
+    /* the shaft reaches about halfway, then is lost in the air: drawn to the
+       grass, the camera stood inside a cone and the whole picture washed out */
+    const dir = aim.clone().sub(h), len = dir.length() * 0.55;
+    const geo = new THREE.CylinderGeometry(4, 15, len, 24, 1, true).translate(0, -len / 2, 0);
+    const cone = new THREE.Mesh(geo, coneMat);
+    cone.position.copy(h);
+    cone.quaternion.setFromUnitVectors(down, dir.normalize());
+    cone.renderOrder = 2;
+    const glare = new THREE.Sprite(glareMat);
+    glare.position.copy(h);
+    glare.scale.setScalar(46);
+    glare.renderOrder = 3;
+    group.add(cone, glare);
+  }
+  group.visible = false;
+  /* k: how far the floodlights are on, 0 to 1 */
+  function set(k) {
+    group.visible = k > 0.03;
+    uniforms.uStrength.value = 1.1 * k;
+    glareMat.opacity = 0.9 * k;
+  }
+  return { group, set };
+}
+
 /* Time of day. Each look sets the sky, fog, fill, sun and floodlights.
    `sun` is the direction the light comes from (from the sun's target).
    At night the "sun" stands in for the floodlights' combined key, so the
@@ -896,6 +975,63 @@ function lookPair(hours) {
   return [LOOKS.night, LOOKS.night, 0];
 }
 
+/* Sky reflections: what the players, bat and ball see around them, so the
+   helmet shell, the grille and the bat's face can look glossy and take on
+   the ground's light at each time of day. A small stand-in of the view from
+   the middle (the sky dome itself, sharing its colours, a dark band of stands
+   round the horizon, the grass below and, under lights, the lamp heads) is
+   drawn into a cube at the graphics level's size and blurred for each
+   roughness (PMREM). The result goes in scene.userData.reflections, where
+   rig.js picks it up for each player and prop as they are drawn; nothing
+   else in the ground uses it, so the stadium looks as before.
+   Off on the Very low and Low graphics levels. */
+function skyReflections(renderer, quality, scene, sky, bowl, hemi) {
+  const off = { update() {} };
+  if (!quality.reflections || !renderer.capabilities.isWebGL2) return off;
+  const env = new THREE.Scene();
+  env.add(new THREE.Mesh(sky.mesh.geometry, sky.mesh.material));
+  /* the stands: from the horizon up to about 22 degrees, the top of the roof seen from the pitch */
+  const standMat = new THREE.MeshBasicMaterial({ color: "#3a4250", side: THREE.BackSide, fog: false });
+  const stands = new THREE.Mesh(new THREE.CylinderGeometry(200, 200, 80, 32, 1, true), standMat);
+  stands.position.y = 40 - 1.5;
+  const groundMat = new THREE.MeshBasicMaterial({ color: "#4a6b3a", fog: false });
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(220, 32), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -1.5;
+  env.add(stands, ground);
+  /* the lamp heads, bright enough to glint on the helmet under lights */
+  const lampMat = new THREE.MeshBasicMaterial({ color: "#ffffff", fog: false, toneMapped: false });
+  const lamps = (bowl.lampHeads || []).map((p) => {
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(9, 8, 6), lampMat);
+    lamp.position.set(p.x, p.y - 1.5, p.z).normalize().multiplyScalar(180);
+    env.add(lamp);
+    return lamp;
+  });
+  const cube = new THREE.WebGLCubeRenderTarget(quality.envSize, { type: THREE.HalfFloatType });
+  const camera = new THREE.CubeCamera(1, 1000, cube);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let target = null, lastHours = null, lastFloods = null;
+  const night = new THREE.Color("#5a6272");
+  /* how strongly they show: enough for a sheen, not a second light on the players */
+  const reflection = { map: null, intensity: 0.7 };
+  function update(hours = 14, floods = 0) {
+    if (lastHours !== null && Math.abs(hours - lastHours) < 0.1 && Math.abs(floods - lastFloods) < 0.02) return;
+    lastHours = hours; lastFloods = floods;
+    /* stands in the haze's colour, darker; lit a little by the floodlights at night */
+    standMat.color.copy(scene.fog.color).multiplyScalar(0.38).lerp(night, 0.5 * floods);
+    groundMat.color.copy(hemi.groundColor).multiplyScalar(0.55 * hemi.intensity).lerp(new THREE.Color("#3f7a34"), 0.35 * floods);
+    lampMat.color.setScalar(10 * floods);
+    lamps.forEach((l) => { l.visible = floods > 0.05; });
+    camera.update(renderer, env);
+    target = pmrem.fromCubemap(cube.texture, target);
+    reflection.map = target.texture;
+    scene.userData.reflections = reflection;
+  }
+  /* -1: the first setTimeOfDay always redraws, whatever its hour (the weather may have greyed the sky) */
+  update(-1, 0);
+  return { update };
+}
+
 /* what grounds.js needs from here to paint its stands and screens */
 const KIT = { canvasTexture, noise, seatTexture, screenTexture, lampTexture, ribbonTexture };
 
@@ -904,7 +1040,7 @@ export function buildWorld(renderer, quality, labels = {}) {
   const design = GROUNDS[labels.venue] || null;
   /* labels.weather: cloud greys the sky and softens the sun; haze pulls the fog in */
   const air = { overcast: { cloud: 1, haze: 0.7 }, humid: { cloud: 0.35, haze: 0.55 } }[labels.weather] || null;
-  if (design) labels = { ...labels, spider: design.spider || false };
+  if (design) labels = { ...labels, spider: design.spider || false, quiet: !!design.quiet };
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog("#cfdceb", 220, 700);
   const sky = skyDome();
@@ -942,20 +1078,16 @@ export function buildWorld(renderer, quality, labels = {}) {
   pitch.receiveShadow = true;
   scene.add(pitch);
 
-  /* Boundary rope */
-  const rope = new THREE.Mesh(new THREE.TorusGeometry(PITCH.boundary, 0.12, 6, quality.segments * 2), new THREE.MeshStandardMaterial({ color: "#f4f4f4", roughness: 0.6 }));
-  rope.rotation.x = Math.PI / 2;
-  rope.position.y = 0.12;
-  scene.add(rope);
-  /* the padded boundary cushion just behind it, printed in sponsor blocks */
+  /* the boundary: one slim padded cushion, printed in sponsor blocks, its
+     inner edge on the line (about 18 cm high and 30 cm across) */
   const cushionTex = canvasTexture(1024, 32, (ctx, w, h) => {
     const fills = ["#12357a", "#f2c230", "#15945e", "#e6e9ef", "#c8102e"];
     for (let i = 0; i < 20; i++) { ctx.fillStyle = fills[i % fills.length]; ctx.fillRect((i * w) / 20, 0, w / 20, h); }
     ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.font = "bold 20px Arial"; ctx.textBaseline = "middle";
     for (let i = 0; i < 20; i++) if (i % 5 !== 3) ctx.fillText("WCC", (i * w) / 20 + 12, h / 2);
   }, [12, 1]);
-  const R = PITCH.boundary + 0.35;
-  const cushion = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(R + 0.32, 0), new THREE.Vector2(R + 0.12, 0.3), new THREE.Vector2(R - 0.08, 0.3), new THREE.Vector2(R - 0.22, 0)], quality.segments * 2),
+  const R = PITCH.boundary + 0.15;
+  const cushion = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(R + 0.15, 0), new THREE.Vector2(R + 0.07, 0.18), new THREE.Vector2(R - 0.07, 0.18), new THREE.Vector2(R - 0.15, 0)], quality.segments * 2),
     new THREE.MeshStandardMaterial({ map: cushionTex, roughness: 0.7, side: THREE.DoubleSide }));
   scene.add(cushion);
   const life = boundaryLife(quality, labels);
@@ -971,27 +1103,18 @@ export function buildWorld(renderer, quality, labels = {}) {
       for (let i = 0; i < 16; i++) if (ads || i % 4 !== 3) ctx.fillText(ads ? ads[i % ads.length] : "WORLD CRICKET CHAMPS", (i * w) / 16 + 4, h / 2, w / 16 - 8);
     }, [-4, 1]), side: THREE.BackSide, roughness: 0.7 }));
   boards.position.y = 0.45;
-  scene.add(boards);
-  /* behind the boards: a darker, worn apron up to the stands, and a tall LED band at their foot */
+  /* a training ground has no advertising boards */
+  if (!(design && design.boards === false)) scene.add(boards);
+  /* behind the boards: a darker, worn apron up to the stands, and a plain low wall at their
+     foot (the adverts are on the boards; a second ring of them looked doubled) */
   const apron = new THREE.Mesh(new THREE.RingGeometry(PITCH.boundary + 4.2, BOWL.inner + 0.4, quality.segments, 1),
     new THREE.MeshStandardMaterial({ color: (design && design.apron) || "#3a7232", roughness: 0.95 }));
   apron.rotation.x = -Math.PI / 2;
   apron.position.y = 0.02;
   apron.receiveShadow = true;
   scene.add(apron);
-  const ledTex = canvasTexture(2048, 64, (ctx, w, h) => {
-    const ads = [["#0f1c33", "#ffffff", labels.title || "WORLD CRICKET CHAMPS"], ["#f2c230", "#0f1c33", "SIX OF THE DAY"], ["#15945e", "#ffffff", "WCC LIVE"],
-      ["#c8102e", "#ffffff", "FAN ZONE"], ["#12357a", "#f2c230", "WORLD CRICKET CHAMPS"], ["#e6e9ef", "#0f1c33", "STAY HYDRATED"]];
-    const n = 12;
-    for (let i = 0; i < n; i++) {
-      const [bg, fg, text] = ads[i % ads.length];
-      ctx.fillStyle = bg; ctx.fillRect((i * w) / n, 0, w / n, h);
-      ctx.fillStyle = fg; ctx.font = "bold 34px Arial"; ctx.textBaseline = "middle"; ctx.textAlign = "center";
-      ctx.fillText(text, (i + 0.5) * w / n, h / 2, w / n - 16);
-    }
-  }, [-3, 1]);
   const led = new THREE.Mesh(new THREE.CylinderGeometry(BOWL.inner - 0.8, BOWL.inner - 0.8, 1.0, quality.segments * 2, 1, true),
-    new THREE.MeshStandardMaterial({ map: ledTex, emissive: "#ffffff", emissiveMap: ledTex, emissiveIntensity: 0.6, roughness: 0.5, side: THREE.BackSide }));
+    new THREE.MeshStandardMaterial({ color: "#1b2433", roughness: 0.85, side: THREE.BackSide }));
   led.position.y = 0.5;
   /* a small ground has a white picket fence at the foot of its banks instead */
   if (design && design.fence === "picket") {
@@ -1016,7 +1139,7 @@ export function buildWorld(renderer, quality, labels = {}) {
     bowl.update(time, dt);
     life.update(time);
     const step = Math.floor(time / 6);
-    if (step !== boardStep) { boardStep = step; boardTex.offset.x = (step % 16) / 16; ledTex.offset.x = ((step * 5) % 12) / 12; }
+    if (step !== boardStep) { boardStep = step; boardTex.offset.x = (step % 16) / 16; }
   }
 
   const bowl = design ? buildGround(design, quality, labels, KIT) : stadium(quality, labels);
@@ -1028,11 +1151,13 @@ export function buildWorld(renderer, quality, labels = {}) {
   const bowlerStumps = makeStumps(PITCH.length, stumpMat, bailMat);
   scene.add(strikerStumps.group, bowlerStumps.group);
 
+  const reflections = skyReflections(renderer, quality, scene, sky, bowl, hemi);
+
   /* Time of day. Nothing changes until the first call, so a ground that
      never calls this looks as built (afternoon). The floodlight beams are
      added on the first call: lights added later make every material
      recompile, so it happens once, before play. */
-  let baseExposure = null, floods = null;
+  let baseExposure = null, floods = null, beams = null;
   const ca = new THREE.Color(), cb = new THREE.Color(), cc = new THREE.Color();
   const da = new THREE.Vector3(), db = new THREE.Vector3();
   const mixColour = (out, a, b, t) => out.copy(ca.set(a)).lerp(cb.set(b), t);
@@ -1040,6 +1165,7 @@ export function buildWorld(renderer, quality, labels = {}) {
   function setTimeOfDay(hours) {
     if (baseExposure === null) {
       baseExposure = renderer.toneMappingExposure;
+      if (quality.beams) { beams = floodBeams(bowl.allHeads || bowl.lampHeads); scene.add(beams.group); }
       floods = bowl.lampHeads.map((p) => {
         /* decay 0: the beam's strength does not fall off over the 160 m throw */
         const beam = new THREE.SpotLight("#f2f6ff", 0, 0, 0.5, 0.6, 0);
@@ -1071,6 +1197,8 @@ export function buildWorld(renderer, quality, labels = {}) {
     const beam = mix(a.floods, b.floods, t) * 0.3;
     for (const f of floods) f.intensity = beam;
     if (bowl.setNight) bowl.setNight(mix(a.floods, b.floods, t));
+    if (beams) beams.set(mix(a.floods, b.floods, t));
+    reflections.update(hours, mix(a.floods, b.floods, t));
   }
 
   /* change the strip's condition (a new match, or a new pitch) */
@@ -1081,44 +1209,188 @@ export function buildWorld(renderer, quality, labels = {}) {
     pitch.material.needsUpdate = true;
     if (old) old.dispose();
   }
-  return { scene, sun, strikerStumps, bowlerStumps, update, cheer: bowl.cheer, setTimeOfDay, setScreens: bowl.setScreens, setPitchLook,
+  return { scene, sun, crowd: bowl.crowd, strikerStumps, bowlerStumps, update, cheer: bowl.cheer, setTimeOfDay, setScreens: bowl.setScreens, setPitchLook,
     dugouts: life.dugouts, setBattingDugout: life.setBattingDugout };
 }
 
-/* The ball, its ground shadow and a short trail. */
-export function buildBall(scene) {
+/* The ball, its ground shadow and a short trail.
+   opts.white: the white ball of one-day and T20 cricket (red for Tests).
+   The ball is the model built from the user's ball model (assets/props/ball.glb,
+   see tools/blender/import_props.py); until it has loaded, a textured sphere.
+   setRead(kind, d) shows what the delivery is doing, the way a batter reads it:
+   the seam's angle and spin in the hand and in the air (upright for a seam-up
+   ball, angled to the slips or to fine leg for swing, scrambled and rolling
+   for a cutter, tumbling for a slower ball, spinning for a spinner) and the
+   trail's colour (BALL_READ below). */
+export const BALL_READ = {
+  seam: "#ffffff", out: "#ffb547", in: "#5cc8ff", offcut: "#d68cff", legcut: "#d68cff",
+  slower: "#9dffb4", off: "#8dffc0", leg: "#ffe27a", arm: "#ffffff"
+};
+export function buildBall(scene, opts = {}) {
+  const white = !!opts.white;
+  const LEATHER = white ? { color: "#f2f1ea", emissive: "#2a2a26", seam: "#6f7d72" } : { color: "#c8102e", emissive: "#5a0010", seam: "#f3e7d0" };
   /* Leather with a raised seam and two rows of stitching round the middle. */
   const leather = canvasTexture(256, 128, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#9e0b22"); grad.addColorStop(0.5, "#c8102e"); grad.addColorStop(1, "#9e0b22");
+    if (white) { grad.addColorStop(0, "#dcdbd3"); grad.addColorStop(0.5, "#f4f3ec"); grad.addColorStop(1, "#dcdbd3"); }
+    else { grad.addColorStop(0, "#9e0b22"); grad.addColorStop(0.5, "#c8102e"); grad.addColorStop(1, "#9e0b22"); }
     ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#f3e7d0"; ctx.fillRect(0, h / 2 - 3, w, 6);
-    ctx.fillStyle = "#7a0818"; ctx.fillRect(0, h / 2 - 1, w, 2);
-    ctx.fillStyle = "#fff4dc";
+    ctx.fillStyle = LEATHER.seam; ctx.fillRect(0, h / 2 - 3, w, 6);
+    ctx.fillStyle = white ? "#4b574d" : "#7a0818"; ctx.fillRect(0, h / 2 - 1, w, 2);
+    ctx.fillStyle = white ? "#56645a" : "#fff4dc";
     for (let x = 0; x < w; x += 6) { ctx.fillRect(x, h / 2 - 8, 3, 2); ctx.fillRect(x + 3, h / 2 + 6, 3, 2); }
   });
-  const ball = new THREE.Mesh(
+  const ball = new THREE.Group();
+  const sphere = new THREE.Mesh(
     new THREE.SphereGeometry(PITCH.ballRadius, 24, 16),           /* regulation size (it was drawn 1.45 times too big) */
-    new THREE.MeshStandardMaterial({ map: leather, roughness: 0.32, emissive: "#5a0010", emissiveIntensity: 0.25 })
+    new THREE.MeshStandardMaterial({ map: leather, roughness: 0.32, emissive: LEATHER.emissive, emissiveIntensity: 0.25 })
   );
-  ball.rotation.z = 0.35;
+  /* the sphere's seam runs round its equator (normal +y); the model's seam normal is +x */
+  sphere.rotation.z = -Math.PI / 2;
+  sphere.castShadow = true;
+  reflectSky(sphere);
+  ball.add(sphere);
+  gltfLoader.loadAsync(new URL("../assets/props/ball.glb", import.meta.url).href + ASSET_V).then((gltf) => {
+    let src = null;
+    gltf.scene.traverse((o) => { if (!src && o.isMesh) src = o; });
+    if (!src) return;
+    /* split the palette-mapped model into leather and seam by its UVs (palette
+       cells: the ball's is column 6, the seam's column 7) */
+    const g = src.geometry.index ? src.geometry.toNonIndexed() : src.geometry.clone();
+    const uv = g.attributes.uv, n = g.attributes.position.count / 3;
+    const order = [[], []];
+    for (let t = 0; t < n; t++) order[uv && uv.getX(t * 3) > 0.875 ? 1 : 0].push(t);
+    /* read through the attribute, not its raw array: the compressed model
+       (meshopt, KHR_mesh_quantization) stores normalized integers, and
+       copying those raw made the ball kilometres wide and invisible */
+    const GET = ["getX", "getY", "getZ", "getW"];
+    const remap = (attr) => {
+      const out = new Float32Array(attr.count * attr.itemSize);
+      let k = 0;
+      for (const list of order) for (const t of list) for (let j = 0; j < 3; j++, k++) for (let c = 0; c < attr.itemSize; c++) out[k * attr.itemSize + c] = attr[GET[c]](t * 3 + j);
+      return new THREE.BufferAttribute(out, attr.itemSize);
+    };
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", remap(g.attributes.position));
+    geo.setAttribute("normal", remap(g.attributes.normal));
+    geo.addGroup(0, order[0].length * 3, 0);
+    geo.addGroup(order[0].length * 3, order[1].length * 3, 1);
+    src.updateWorldMatrix(true, false);
+    geo.applyMatrix4(src.matrixWorld);
+    const mats = [
+      new THREE.MeshStandardMaterial({ color: LEATHER.color, roughness: white ? 0.42 : 0.34, emissive: LEATHER.emissive, emissiveIntensity: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: LEATHER.seam, roughness: 0.6, emissive: LEATHER.seam, emissiveIntensity: 0.12 })
+    ];
+    const model = new THREE.Mesh(geo, mats);
+    model.castShadow = true;
+    reflectSky(model);
+    ball.remove(sphere);
+    sphere.geometry.dispose();
+    ball.add(model);
+  }).catch(() => { /* keep the sphere */ });
   ball.castShadow = true;
   const blob = new THREE.Mesh(new THREE.CircleGeometry(0.045, 16), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.35, depthWrite: false }));
   blob.rotation.x = -Math.PI / 2;
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.16, 24), new THREE.MeshBasicMaterial({ color: "#ffe14d", transparent: true, opacity: 0.85, depthWrite: false }));
   marker.rotation.x = -Math.PI / 2;
   marker.visible = false;
-  const trailCount = 14;
+  const trailCount = 18;
   const trailGeometry = new THREE.BufferGeometry();
   trailGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(trailCount * 3), 3));
-  const trail = new THREE.Line(trailGeometry, new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55 }));
+  /* the trail fades out towards its tail */
+  const trailColors = new Float32Array(trailCount * 3);
+  trailGeometry.setAttribute("color", new THREE.Float32BufferAttribute(trailColors, 3));
+  const trail = new THREE.Line(trailGeometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7 }));
   trail.frustumCulled = false;
   scene.add(ball, blob, marker, trail);
+  /* A white ring round the ball while it is bowled, so the eye finds it at once.
+     The same size on screen however far the camera is (sizeAttenuation off), and
+     drawn over everything, so it shows against the sight screen and the batter. */
+  const haloTex = canvasTexture(128, 128, (ctx, w) => {
+    ctx.clearRect(0, 0, w, w);
+    ctx.lineWidth = 12; ctx.strokeStyle = "rgba(0,0,0,0.28)";
+    ctx.beginPath(); ctx.arc(w / 2, w / 2, w / 2 - 12, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 7; ctx.strokeStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(w / 2, w / 2, w / 2 - 12, 0, Math.PI * 2); ctx.stroke();
+  });
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, opacity: 0.95 }));
+  halo.scale.setScalar(0.006);
+  halo.renderOrder = 10;
+  halo.visible = false;
+  ball.add(halo);
   const history = [];
+  const tint = new THREE.Color();
+  function setTrailColor(hex) {
+    tint.set(hex);
+    for (let i = 0; i < trailCount; i++) {
+      const k = 1 - i / trailCount;
+      trailColors[i * 3] = tint.r * k; trailColors[i * 3 + 1] = tint.g * k; trailColors[i * 3 + 2] = tint.b * k;
+    }
+    trailGeometry.attributes.color.needsUpdate = true;
+  }
+  setTrailColor(BALL_READ.seam);
+
+  /* ---- the seam: orientation from the read, the direction of travel and time ---- */
+  const UP = new THREE.Vector3(0, 1, 0);
+  const travel = new THREE.Vector3(0, 0, -1), normal = new THREE.Vector3(), side = new THREE.Vector3(), axis = new THREE.Vector3();
+  const basis = new THREE.Matrix4(), qBase = new THREE.Quaternion(), qSpin = new THREE.Quaternion();
+  let read = { kind: "seam", sign: 1, t0: 0 };
+  function orient(t) {
+    const k = read.kind;
+    /* seam normal: across the line of flight, turned by the read */
+    side.crossVectors(travel, UP).normalize();
+    normal.copy(side);
+    let spinAxis = side, rate = 7, wobble = 0;
+    if (k === "out" || k === "in") {
+      /* seam angled (about 22 degrees) towards where it swings: the slips or fine leg */
+      normal.applyAxisAngle(UP, 0.38 * read.sign);
+      spinAxis = normal; rate = 8; wobble = 0.03;
+    } else if (k === "offcut" || k === "legcut") {
+      /* fingers down the side: the seam tilted over, the ball rolling sideways */
+      normal.applyAxisAngle(travel, 1.0 * read.sign);
+      spinAxis = UP; rate = 4.5 * read.sign;
+    } else if (k === "slower") {
+      /* out of the back of the hand: the seam turns over and over */
+      normal.applyAxisAngle(UP, 0.9);
+      spinAxis = side; rate = 3.5;
+    } else if (k === "off" || k === "leg") {
+      /* a spinner: the seam angled to the side, the ball spinning round an axis
+         along the line of flight, tipped up */
+      normal.applyAxisAngle(UP, 0.7 * read.sign);
+      axis.copy(travel).multiplyScalar(0.75).addScaledVector(UP, 0.45).normalize();
+      spinAxis = axis; rate = 5 * read.sign;
+    } else {
+      /* seam up: upright, a little wobble, backspin about the seam's own axis */
+      wobble = 0.08;
+      spinAxis = normal; rate = 8;
+    }
+    if (wobble) normal.applyAxisAngle(UP, Math.sin(t * 9) * wobble);
+    /* model: seam normal +x; y towards the sky as near as it can be */
+    const y = UP.clone().addScaledVector(normal, -UP.dot(normal)).normalize();
+    basis.makeBasis(normal, y, new THREE.Vector3().crossVectors(normal, y));
+    qBase.setFromRotationMatrix(basis);
+    qSpin.setFromAxisAngle(spinAxis === normal ? normal.clone() : spinAxis.clone().normalize(), 2 * Math.PI * rate * Math.max(0, t));
+    ball.quaternion.copy(qSpin).multiply(qBase);
+  }
+
   return {
-    ball, blob, marker, trail,
-    place(p) {
+    ball, blob, marker, trail, white, halo,
+    setHalo(on) { halo.visible = !!on; },
+    /* kind: game/ball.js readOf(); sign: which way it moves (+1 to the leg side of a right-hander) */
+    setRead(kind, d = null, t0 = 0) {
+      let sign = 1;
+      if (d && d.aim) {
+        if (kind === "out" || kind === "in") sign = d.aim.swing < 0 ? 1 : -1;
+        else sign = (d.aim.opts && d.aim.opts.deviation) < 0 ? -1 : 1;
+      }
+      read = { kind, sign, t0 };
+      setTrailColor(BALL_READ[kind] || BALL_READ.seam);
+    },
+    place(p, t = null) {
+      if (history.length) travel.set(p.x - history[0][0], 0, p.z - history[0][2]);
+      if (travel.lengthSq() < 1e-8) travel.set(0, 0, -1); else travel.normalize();
       ball.position.set(p.x, p.y, p.z);
+      if (t != null) orient(t - read.t0);
       blob.position.set(p.x, 0.015, p.z);
       const s = Math.max(0.35, 1 - p.y / 12);
       blob.scale.setScalar(s);
@@ -1128,6 +1400,14 @@ export function buildBall(scene) {
       const array = trailGeometry.attributes.position.array;
       for (let i = 0; i < trailCount; i++) { const h = history[Math.min(i, history.length - 1)]; array[i * 3] = h[0]; array[i * 3 + 1] = h[1]; array[i * 3 + 2] = h[2]; }
       trailGeometry.attributes.position.needsUpdate = true;
+    },
+    /* in the bowler's hand: the grip shows the read, still */
+    hold(p) {
+      ball.position.set(p.x, p.y, p.z);
+      travel.set(0, 0, -1);
+      orient(0);
+      blob.position.set(p.x, 0.015, p.z);
+      history.length = 0;
     },
     resetTrail() { history.length = 0; },
     show(visible) { ball.visible = blob.visible = trail.visible = visible; }

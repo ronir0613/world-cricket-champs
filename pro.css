@@ -417,6 +417,9 @@ html[data-skin="pro"] .settings-panel { gap: 0; padding: 0; }
 html[data-skin="pro"] .settings-panel > h2 { padding: 16px 20px; background: var(--fill); color: #fff; font-size: 1.25rem; }
 html[data-skin="pro"] .settings-panel > :not(h2) { margin: 0; padding: 12px 20px; border-bottom: 1px solid var(--line); }
 html[data-skin="pro"] .settings-panel > :last-child { border-bottom: 0; }
+/* a hint under a dropdown belongs to it: no divider between them */
+html[data-skin="pro"] .settings-panel > .settings-field:has(+ .settings-hint) { padding-bottom: 8px; border-bottom: 0; }
+html[data-skin="pro"] .settings-panel > .settings-field + .settings-hint { padding-top: 0; }
 html[data-skin="pro"] .settings-panel .settings-row { min-height: 56px; }
 
 /* Stage tabs and progress attach like hub tabs */

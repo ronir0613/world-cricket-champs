@@ -16,6 +16,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { WORLD_GROUNDS } from "./world-grounds.js";
+import { createCrowd, crowdPlan } from "./crowd.js";
 
 const D = Math.PI / 180;
 /* Accrington red brick, weathered to a few shades */
@@ -172,6 +173,28 @@ export const GROUNDS = {
     lights: { type: "masts", angles: [40, 140, 220, 320], r: 100, h: 42 },
     spider: false
   }
+};
+/* The training ground: a team's own practice facility, for the Practice
+   Nets (the net lanes are added by game/net-lane.js) and the practice match.
+   A small open field with a low picket fence and no advertising boards, a
+   single-storey clubhouse, a long low practice building with the indoor
+   school, a few trees and open country. No stands, no crowd (quiet: the
+   match plays no crowd sound), no floodlights. */
+GROUNDS.academy = {
+  seats: ["#2a3f7a"],
+  land: "#5d8a43", grass: "#ffffff", apron: "#4a8038", fence: "picket", boards: false, quiet: true, air: 1.1,
+  parts: [
+    { type: "pavilion", a: 272, r: 95, w: 22, floors: 1, wall: "#e9e4d8", roof: "#43505c", trim: "#ffffff", clock: false },
+    { type: "pavilion", a: 205, r: 104, w: 46, depth: 18, floors: 1, wall: "#cfd5db", roof: "#2f5d8a", trim: "#eef1f4", clock: false, roofH: 3 },
+    { type: "trees", kind: "oak", from: 120, to: 175, r0: 96, r1: 120, n: 9, seed: 31 },
+    { type: "trees", kind: "oak", from: 300, to: 345, r0: 96, r1: 116, n: 7, seed: 32 },
+    { type: "trees", kind: "gum", from: 20, to: 80, r0: 110, r1: 140, n: 8, seed: 33 },
+    { type: "trees", kind: "oak", from: 225, to: 255, r0: 118, r1: 140, n: 6, seed: 34 },
+    { type: "hills", r: 420, h: 26, colour: "#7d8a5a", seed: 35, depth: 220 },
+    { type: "screen", a: 0, r: 96, y: 3.5, w: 8, h: 4, score: true }
+  ],
+  lights: { type: "none" },
+  spider: false
 };
 /* the grounds from round the world (world-grounds.js) are built the same way */
 Object.assign(GROUNDS, WORLD_GROUNDS);
@@ -692,6 +715,8 @@ export function buildGround(design, quality, labels, kit) {
   const seg = quality.segments * 2;
   const solid = solids();
   const crowd = [];             /* { mat, tex: [still, bob] } */
+  /* the 3D crowd (crowd.js): at Medium graphics and up it takes over the stands' people */
+  const fans = createCrowd(quality, { teamColors: labels.teamColors, teamNames: labels.teamNames, seed: 31 });
   const glow = [];              /* materials that light up after dark */
   const steel = new THREE.MeshStandardMaterial({ color: "#a7afba", roughness: 0.45, metalness: 0.6 });
   const darkMat = new THREE.MeshStandardMaterial({ color: "#1b2330", roughness: 0.9 });
@@ -826,11 +851,25 @@ export function buildGround(design, quality, labels, kit) {
       const base = k ? T[k - 1][3] : 0;
       /* the seats */
       const rows = Math.max(6, Math.round(Math.hypot(r1 - r0, h1 - h0) / 0.85));
-      const pair = crowdTex(rows, seats, s.fill ?? 0.65);
+      const detail = crowdPlan(quality.crowd, k);
+      const pair = crowdTex(rows, seats, detail ? 0 : s.fill ?? 0.65);
       const mat = new THREE.MeshStandardMaterial({ map: pair[0], roughness: 0.92, side: THREE.DoubleSide });
       const geo = scaleUV(lathe([[r0, h0], [r1, h1]], from, to, seg), Math.max(1, Math.round((to - from) * (r0 + r1) / 2 / 37.5)));
       group.add(new THREE.Mesh(geo, mat));
-      crowd.push({ mat, tex: pair });
+      if (detail) {
+        /* clear of the aisles (aisles() below), the tunnel mouths in deep tiers and the stand's ends */
+        const n = Math.max(1, Math.round((to - from) * (r0 + r1) / 2 / 37.5)), step = (to - from) / (n * 2);
+        fans.tier({ r0, h0, r1, h1, from, to, rows, fill: s.fill ?? 0.65, detail, clear: (a, t, y, r) => {
+          const i = (a - from) / step, near = Math.round(i), gap = Math.abs(i - near) * step * r;
+          if (near > 0 && near < n * 2 && gap < 1.45) return true;
+          if ((a - from) * r < 0.7 || (to - a) * r < 0.7) return true;
+          if (rows >= 14 && t > 0.27 && t < 0.45) {
+            const m = Math.floor(i), am = from + (m + 0.5) * step;
+            if (m % 2 === 0 && m + 1 < n * 2 && Math.abs(a - am) * r < 2.0) return true;
+          }
+          return false;
+        } });
+      } else crowd.push({ mat, tex: pair });
       aisles(from, to, r0, h0, r1, h1, rows, (to - from) * (r0 + r1) / 2 / 37.5);
       /* the wall under the front row, or the band between two tiers */
       if (k && s.band) {
@@ -1268,10 +1307,12 @@ export function buildGround(design, quality, labels, kit) {
     glow.push({ mat: red, day: 0.3, night: 2.5 });
   }
 
+  group.add(fans.finish());
   /* crowd motion, as in the arena */
   let excitement = 0, flip = 0, shown = false;
   function update(time, dt) {
-    excitement = Math.max(0, excitement - dt * 0.35);
+    fans.update(time, dt);
+    excitement = fans.excitement;
     flip += dt * (0.9 + excitement * 7);
     const bob = Math.floor(flip) % 2 === 1 && (excitement > 0.05 || Math.floor(time * 0.37) % 5 === 0);
     if (bob !== shown) {
@@ -1279,7 +1320,8 @@ export function buildGround(design, quality, labels, kit) {
       shown = bob;
     }
   }
-  function cheer(amount = 1) { excitement = Math.min(1, excitement + amount); }
+  /* team: 0 or 1, whose fans get up (crowd.js); none, everyone */
+  const cheer = (amount = 1, team = null) => fans.cheer(amount, team);
   function setScreens(message) {
     for (const f of faces) {
       if (f.shown) { f.shown.dispose(); f.shown = null; }
@@ -1290,5 +1332,5 @@ export function buildGround(design, quality, labels, kit) {
   }
   /* night: 0 by day, 1 under the lights */
   function setNight(k) { for (const g of glow) g.mat.emissiveIntensity = lerp(g.day, g.night, k); }
-  return { group, update, cheer, headMat, lampHeads, setScreens, setNight };
+  return { group, update, cheer, headMat, lampHeads, allHeads: heads, setScreens, setNight, crowd: fans };
 }

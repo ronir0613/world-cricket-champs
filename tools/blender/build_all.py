@@ -8,6 +8,10 @@ reference sheet with proportions_sheet.py and check arm angles with probe.py.
 Environment
     CLIPS=pull,cut     only build these clips (faster iteration; packs then hold just these)
     NO_RENDER=1        skip the preview contact sheets
+    NO_AO=1            skip the ambient-occlusion bake (faster; players then look flat-lit)
+    ONLY=character     rebuild character.glb only, leaving props, clips and clips.json as they are
+    PROC_PROPS=1       the procedural bat, ball and helmet instead of the models in
+                       E:\\blender\\important assets (tools/blender/import_props.py)
     WORK=E:\\blender    where the .blend and previews go
 
 Outputs
@@ -15,6 +19,9 @@ Outputs
     assets/players/rig/anim_<group>.glb      clips for batting, bowling, fielding, umpire
     assets/players/rig/clips.json            durations, loop flags, events, outfits
     assets/props/{bat,ball,stumps,bails}.glb
+
+After a build, compress the models for the web (meshopt, about 2.5x smaller):
+  node tools/compress-models.mjs
 """
 import bpy, sys, os, json
 from mathutils import Vector, Matrix
@@ -23,6 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cricket_lib as L
 import clips as C
+import import_props as I
 
 PROJECT = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT = os.environ.get("OUT", os.path.join(PROJECT, "assets", "players", "rig"))
@@ -45,7 +53,7 @@ summary = {}
 L.reset()
 mat = L.make_material(WORK)
 arm = L.build_armature()
-pieces = {"body": L.build_body(arm), "hands": L.build_hands(arm), "helmet": L.build_helmet(), "cap": L.build_cap(), "umpire_hat": L.build_umpire_hat(),
+pieces = {"body": L.build_body(arm), "hands": L.build_hands(arm), "helmet": (None if os.environ.get("PROC_PROPS") else I.build_helmet()) or L.build_helmet(), "cap": L.build_cap(), "umpire_hat": L.build_umpire_hat(),
           "bat_pads": L.build_pads("bat"), "keeper_pads": L.build_pads("keeper"),
           "bat_gloves": L.build_gloves(arm, "bat"), "keeper_gloves": L.build_gloves(arm, "keeper")}
 pieces.update(L.HAIR_PIECES)
@@ -57,14 +65,21 @@ for name, obj in pieces.items():
     L.apply_palette(obj, mat)
     lods[name] = L.make_lods(obj, LOD_RATIOS)
 summary["tris"] = {n: [L.tris(o) for o in objs] for n, objs in lods.items()}
+# baked shading: ambient occlusion per vertex (armpits, collar, straps, inside the helmet)
+if not os.environ.get("NO_AO"):
+    summary["ao_mean"] = L.bake_ao(lods)
 all_meshes = [o for objs in lods.values() for o in objs]
-summary["character_kb"] = L.export_glb(os.path.join(OUT, "character.glb"), [arm] + all_meshes)
+summary["character_kb"] = L.export_glb(os.path.join(OUT, "character.glb"), [arm] + all_meshes,
+                                       extra=None if os.environ.get("NO_AO") else dict(export_vertex_color='NAME', export_vertex_color_name="ao"))
+if os.environ.get("ONLY") == "character":
+    print("SQUAD_SUMMARY " + json.dumps(summary))
+    sys.exit(0)
 
 # ---------------------------------------------------------------- props
-bat = L.build_bat_mesh()
+bat = (None if os.environ.get("PROC_PROPS") else I.build_bat()) or L.build_bat_mesh()
 bat.data.transform(Matrix.Translation(-L.G0))
 bat.location = L.G0                       # origin at the top-hand grip
-ball = L.build_ball_mesh()
+ball = (None if os.environ.get("PROC_PROPS") else I.build_ball()) or L.build_ball_mesh()
 stumps = [L.build_stump_mesh("stump_" + n, x) for n, x in zip(("off", "middle", "leg"), L.STUMP_X)]
 bails = [L.build_bail_mesh("bail_off", -0.107, -0.002), L.build_bail_mesh("bail_leg", 0.002, 0.107)]
 for o in [bat, ball] + stumps + bails:

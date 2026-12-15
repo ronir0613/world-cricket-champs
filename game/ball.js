@@ -164,20 +164,46 @@ export function planDelivery(drill, levelName, rng, action = "auto") {
     style = offSpin ? "Off-spin" : "Leg-spin";
   } else {
     const roll = rng();
-    swing = (roll < 0.4 ? -rng.range(0.6, 2.2) * move : roll < 0.75 ? rng.range(0.4, 1.8) * move : 0) * airNow.swing;
-    deviation = rng.range(-0.25, 0.25) * move;
-    style = swing < -0.3 ? "Outswinger" : swing > 0.3 ? "Inswinger" : "Seam up";
+    if (roll >= 0.66 && roll < 0.8) {
+      /* a cutter: rolled fingers down the side of the ball, slower, no swing,
+         it grips and moves off the seam (an off-cutter in to the right-hander) */
+      const off = roll < 0.73;
+      deviation = (off ? 1 : -1) * rng.range(0.45, 0.85) * move;
+      style = off ? "Off-cutter" : "Leg-cutter";
+    } else {
+      swing = (roll < 0.36 ? -rng.range(0.6, 2.2) * move : roll < 0.66 ? rng.range(0.4, 1.8) * move : 0) * airNow.swing;
+      deviation = rng.range(-0.25, 0.25) * move;
+      style = swing < -0.3 ? "Outswinger" : swing > 0.3 ? "Inswinger" : "Seam up";
+    }
   }
   const opts = { swing, ...surface(spin, deviation, rng) };
+  const cutSpeed = /cutter/.test(style) ? CUTTER_SLOW : 0;
 
   return {
-    drill, spin, style, speedKmh,
+    drill, spin, style, speedKmh: speedKmh - cutSpeed,
     action: spin ? (style === "Off-spin" ? "off" : "leg") : paceAction,
     length: length.label, line: line.label,
     marker: level.marker,
-    aim: { speed, targetZ, targetX, swing, opts },
-    ...solveFlight(release, speed, targetZ, targetX, swing, opts)
+    aim: { speed: speed - cutSpeed / 3.6, targetZ, targetX, swing, opts },
+    ...solveFlight(release, speed - cutSpeed / 3.6, targetZ, targetX, swing, opts)
   };
+}
+/* a cutter comes out this much slower (km/h) than the stock ball */
+const CUTTER_SLOW = 12;
+
+/* How a delivery should look in the air, for the ball's seam and the trail:
+   "out" | "in" (swing), "offcut" | "legcut", "slower", "seam", or a spinner's
+   "off" | "leg" | "arm". From the style it was planned with. */
+export function readOf(d) {
+  if (!d) return "seam";
+  const s = d.style || "";
+  if (d.spin) return /Leg/.test(s) ? "leg" : /Arm/.test(s) ? "arm" : "off";
+  if (/Off-cutter/.test(s)) return "offcut";
+  if (/Leg-cutter/.test(s)) return "legcut";
+  if (/Slower/.test(s)) return "slower";
+  if (/Out/.test(s)) return "out";
+  if (/In/.test(s)) return "in";
+  return "seam";
 }
 
 /* Aim: pick horizontal velocity so the ball heads for the target line
@@ -205,6 +231,8 @@ export const VARIATIONS = {
     { id: "seam", label: "Seam" },
     { id: "in", label: "Inswinger" },
     { id: "out", label: "Outswinger" },
+    { id: "offcut", label: "Off-cutter" },
+    { id: "legcut", label: "Leg-cutter" },
     { id: "slower", label: "Slower ball" }
   ],
   spin: [
@@ -226,6 +254,8 @@ export function planCustomDelivery({ spin, variation, speedKmh, targetX, targetZ
     deviation = rng.range(-0.2, 0.2);
     if (variation === "in") { swing = rng.range(0.9, 1.8) * airNow.swing; style = "Inswinger"; }
     else if (variation === "out") { swing = -rng.range(0.9, 1.8) * airNow.swing; style = "Outswinger"; }
+    else if (variation === "offcut") { deviation = rng.range(0.55, 0.9); style = "Off-cutter"; }
+    else if (variation === "legcut") { deviation = -rng.range(0.55, 0.9); style = "Leg-cutter"; }
     else if (variation === "slower") { style = "Slower ball"; }
     else { style = "Seam up"; }
   }

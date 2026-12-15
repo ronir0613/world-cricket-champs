@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Helmet check</title>
+<style>
+  html, body { margin: 0; background: #1b1f24; color: #ccd; font: 12px system-ui, sans-serif; }
+  #grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+  .cell { position: relative; }
+  .cell span { position: absolute; left: 6px; top: 4px; }
+  canvas { display: block; width: 100%; height: auto; }
+  #info { padding: 4px 6px; }
+</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js", "three/addons/": "../vendor/three/addons/" } }</script>
+</head>
+<body>
+<div id="info">Loading…</div>
+<div id="grid"></div>
+<script type="module">
+/* Helmet close-ups in the game's renderer: front, three-quarter, side and back, at LOD0 (top row) and LOD1
+   (bottom row, what phones draw). ?kit=green&skin=%23c99a74 to change the look. */
+import * as THREE from "three";
+import { loadRig, KITS } from "../game/rig.js";
+
+const q = new URLSearchParams(location.search);
+const kit = KITS[q.get("kit") || "blue"];
+const rig = await loadRig(["batting"]);
+const VIEWS = [["front", 0], ["3/4", 0.75], ["side", Math.PI / 2], ["back", Math.PI]];
+const cells = [];
+for (const lod of [0, 1]) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#5f6f7f");
+  scene.add(new THREE.HemisphereLight("#dbe9ff", "#4a6b3a", 1.15));
+  const sun = new THREE.DirectionalLight("#fff4e2", 2.6);
+  sun.position.set(-3, 6, 4);
+  scene.add(sun);
+  const p = await rig.createPlayer("batter", { kit: { ...kit, ...(q.get("skin") ? { skin: q.get("skin"), sleeve: q.get("skin") } : {}) }, lod });
+  p.play("stance", { fade: 0 });
+  p.update(0.5);
+  scene.add(p.root);
+  p.root.updateMatrixWorld(true);
+  const head = new THREE.Vector3();
+  const headBone = p.root.getObjectByName("head") || p.root;
+  headBone.getWorldPosition(head);
+  head.y += 0.06;
+  /* views are relative to where the face points (the stance turns the head towards the bowler) */
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(headBone.getWorldQuaternion(new THREE.Quaternion()));
+  const face = Math.atan2(fwd.x, fwd.z);
+  for (const [label, yaw0] of VIEWS) {
+    const yaw = face + yaw0;
+    const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    r.setPixelRatio(Math.min(devicePixelRatio, 2));
+    r.setSize(320, 320, false);
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    const cam = new THREE.PerspectiveCamera(16, 1, 0.05, 50);
+    cam.position.set(head.x + Math.sin(yaw) * 1.6, head.y + 0.12, head.z + Math.cos(yaw) * 1.6);
+    cam.lookAt(head);
+    r.render(scene, cam);
+    const d = document.createElement("div");
+    d.className = "cell";
+    d.append(r.domElement);
+    const s = document.createElement("span");
+    s.textContent = `${label} · LOD${lod}`;
+    d.append(s);
+    document.getElementById("grid").append(d);
+    cells.push({ r, scene, cam });
+  }
+}
+document.getElementById("info").textContent = "Helmet check · top LOD0, bottom LOD1 (phones) · ?kit=green";
+window.__helmetReady = true;
+</script>
+</body>
+</html>

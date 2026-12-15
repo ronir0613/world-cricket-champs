@@ -52,6 +52,22 @@ export function registerHands(name, hand = "R", arm = "R") {
 export const batHand = (name) => (LEFT_BAT.has(name) ? "L" : "R");
 export const bowlArm = (name) => (LEFT_ARM.has(name) ? "L" : "R");
 
+/* How a bowler bowls, for the animation and his stock deliveries:
+   pace "fast" | "sling" | "medium", spin "off" (finger spin) | "leg" (wrist spin).
+   Known wrist-spinners and slingers by name; everyone else gets an action from
+   his name (the same every match): the classic fast action or a medium-pacer's. */
+const WRIST_SPIN = new Set(["Kuldeep Yadav", "Adam Zampa", "Rashid Khan", "Noor Ahmad", "Adil Rashid", "Wanindu Hasaranga",
+  "Abrar Ahmed", "Rishad Hossain", "Ravi Bishnoi", "Ish Sodhi", "Tabraiz Shamsi", "Shadab Khan", "Usama Mir", "Yuzvendra Chahal"]);
+const SLING = new Set(["Jasprit Bumrah", "Matheesha Pathirana", "Mustafizur Rahman"]);
+export function bowlStyle(name, kind = "pace") {
+  let h = 2166136261;
+  for (const ch of String(name)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const r = (h >>> 8) / 16777216;
+  if (kind === "spin") return WRIST_SPIN.has(name) ? "leg" : r < 0.18 ? "leg" : "off";
+  if (SLING.has(name)) return "sling";
+  return r < 0.68 ? "fast" : "medium";
+}
+
 const ROLE = { bat: "batter", wk: "keeper", ar: "allrounder", bowl: "bowler" };
 const TYPE = { p: "pace", s: "spin", n: "none" };
 

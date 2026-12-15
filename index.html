@@ -1036,7 +1036,7 @@
       <section class="nets-hero">
         <img src="assets/photos/nets.jpg" alt="Cricket practice nets on a sunny day">
         <div class="nets-hero-copy">
-          <p>Pick a drill and a difficulty. The batting drills and a two-over practice match are playable in 3D; the bowling and fielding drills are coming soon.</p>
+          <p>Bat or bowl in the nets at the training ground, or play a two-over practice match on its field. Pick a difficulty for any of them.</p>
           <fieldset class="choice-group">
             <legend>Difficulty</legend>
             <div class="segmented segmented-dark">
@@ -1231,16 +1231,17 @@
                 <label><input type="radio" name="settingText" value="125"><span>Larger</span></label>
               </div>
             </fieldset>
-            <fieldset class="choice-group">
-              <legend>Graphics</legend>
-              <div class="segmented">
-                <label><input type="radio" name="settingGraphics" value="auto"><span>Auto</span></label>
-                <label><input type="radio" name="settingGraphics" value="low"><span>Low</span></label>
-                <label><input type="radio" name="settingGraphics" value="medium"><span>Medium</span></label>
-                <label><input type="radio" name="settingGraphics" value="high"><span>High</span></label>
-              </div>
-              <p class="settings-hint">For matches and nets. Low turns off shadows and smoothing for steadier play on older phones. Auto picks for your device and steps down if a match runs slowly.</p>
-            </fieldset>
+            <label class="settings-field" for="graphicsMode">Graphics
+              <select id="graphicsMode" aria-describedby="graphicsHint">
+                <option value="auto">Auto</option>
+                <option value="verylow">Very low</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="veryhigh">Very high</option>
+              </select>
+            </label>
+            <p class="settings-hint" id="graphicsHint">For matches and nets. Lower levels turn off shadows and reflections so older phones play smoothly. Very high suits fast computers. Auto picks for your device and steps down if a match runs slowly.</p>
             <button id="motionToggle" class="profile-music-toggle settings-row" type="button" role="switch" aria-checked="false">
               <span>Reduce motion</span><span class="switch" aria-hidden="true"></span>
             </button>
@@ -1570,9 +1571,9 @@
     nextMusic.preload = "auto";
     nextMusic.volume = 0;
     const musicTracks = [
-      "music/2-01. Music - Aggrolites.mp3",
-      "music/2-05. Music - Makuma.mp3",
-      "music/2-07. Music - Pluto.mp3"
+      "music/after-the-noise.mp3",
+      "music/runaway-lights.mp3",
+      "music/the-other-side.mp3"
     ];
     const trackStorageKey = "world-cricket-champs-recent-tracks";
     const musicVolumeStorageKey = "world-cricket-champs-music-volume";
@@ -2440,6 +2441,7 @@
   <script src="features.js"></script>
   <script type="module" src="story-ui.js"></script>
   <script type="module" src="competitions-ui.js"></script>
+  <script type="module" src="news-feed.js"></script>
   <script src="shell.js"></script>
   <script src="presentation.js"></script>
   <!-- Pro layout behaviour. Remove together with pro.css to drop Pro. -->

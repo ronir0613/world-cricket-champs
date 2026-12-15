@@ -462,8 +462,7 @@ function syncSettingsControls() {
   if (skin) skin.checked = true;
   const theme = settingsPage.querySelector(`input[name=settingTheme][value="${settings.theme}"]`);
   if (theme) theme.checked = true;
-  const graphics = settingsPage.querySelector(`input[name=settingGraphics][value="${settings.graphics}"]`);
-  if (graphics) graphics.checked = true;
+  document.querySelector("#graphicsMode").value = settings.graphics;
   const text = settingsPage.querySelector(`input[name=settingText][value="${settings.text}"]`);
   if (text) text.checked = true;
   document.querySelector("#colourMode").value = settings.colour;
@@ -503,7 +502,7 @@ settingsPage.addEventListener("change", (event) => {
   if (event.target.name === "settingSkin") saveSettings({ skin: event.target.value });
   if (event.target.name === "settingTheme") saveSettings({ theme: event.target.value });
   if (event.target.name === "settingText") saveSettings({ text: event.target.value });
-  if (event.target.name === "settingGraphics") saveSettings({ graphics: event.target.value });
+  if (event.target.id === "graphicsMode") saveSettings({ graphics: event.target.value });
   if (event.target.id === "colourMode") saveSettings({ colour: event.target.value });
   if (event.target.name === "settingDifficulty") saveSettings({ difficulty: event.target.value });
   if (event.target.name === "settingAutoplay") saveSettings({ autoplaySpeed: event.target.value });

@@ -137,8 +137,8 @@
     "forward_defence": {
       "group": "batting",
       "file": "anim_batting.glb",
-      "frames": 56,
-      "duration": 1.867,
+      "frames": 62,
+      "duration": 2.067,
       "loop": false,
       "outfit": "batter",
       "hold": "both",
@@ -150,8 +150,8 @@
     "back_defence": {
       "group": "batting",
       "file": "anim_batting.glb",
-      "frames": 54,
-      "duration": 1.8,
+      "frames": 58,
+      "duration": 1.933,
       "loop": false,
       "outfit": "batter",
       "hold": "both",
@@ -159,6 +159,30 @@
         "contact": 0.633
       },
       "notes": ""
+    },
+    "trigger": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 18,
+      "duration": 0.6,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {
+        "set": 0.467
+      },
+      "notes": "hold at 'set' until the stroke takes over"
+    },
+    "guard_tap": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 96,
+      "duration": 3.2,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {},
+      "notes": "between balls; ends in the stance"
     },
     "pull": {
       "group": "batting",
@@ -315,6 +339,32 @@
       "notes": ""
     },
     "sweep": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 50,
+      "duration": 1.667,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {
+        "contact": 0.733
+      },
+      "notes": ""
+    },
+    "slog_sweep": {
+      "group": "batting",
+      "file": "anim_batting.glb",
+      "frames": 50,
+      "duration": 1.667,
+      "loop": false,
+      "outfit": "batter",
+      "hold": "both",
+      "events": {
+        "contact": 0.733
+      },
+      "notes": ""
+    },
+    "paddle_sweep": {
       "group": "batting",
       "file": "anim_batting.glb",
       "frames": 50,
@@ -499,7 +549,43 @@
       },
       "notes": "root motion: runs towards +Y (three.js -Z); release near the origin"
     },
+    "bowl_sling": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 56,
+      "duration": 1.867,
+      "loop": false,
+      "outfit": "bowler",
+      "events": {
+        "release": 0.967
+      },
+      "notes": "root motion: runs towards +Y (three.js -Z); release near the origin"
+    },
+    "bowl_medium": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 56,
+      "duration": 1.867,
+      "loop": false,
+      "outfit": "bowler",
+      "events": {
+        "release": 0.967
+      },
+      "notes": "root motion: runs towards +Y (three.js -Z); release near the origin"
+    },
     "bowl_spin": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 46,
+      "duration": 1.533,
+      "loop": false,
+      "outfit": "bowler",
+      "events": {
+        "release": 0.867
+      },
+      "notes": "root motion: runs towards +Y (three.js -Z); release near the origin"
+    },
+    "bowl_legspin": {
       "group": "bowling",
       "file": "anim_bowling.glb",
       "frames": 46,
@@ -520,6 +606,18 @@
       "outfit": "bowler",
       "events": {},
       "notes": "in place, facing the batter; left foot lands at the start of the loop, like bowl_fast frame 0"
+    },
+    "bowler_ready": {
+      "group": "bowling",
+      "file": "anim_bowling.glb",
+      "frames": 40,
+      "duration": 1.333,
+      "loop": false,
+      "outfit": "bowler",
+      "events": {
+        "go": 1.2
+      },
+      "notes": "in place at the top of the mark, facing the batter (+Y here, -Z in three.js)"
     },
     "bowler_celebrate": {
       "group": "bowling",
