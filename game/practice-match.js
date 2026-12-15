@@ -38,6 +38,7 @@ import { createEvents } from "./match-events.js";
 import { isHeroBall, heroOverPlan } from "./story/hero-plan.js";
 import { createInput } from "./match-input.js";
 import { renderHints, runKey, scorecardHtml, fullCardHtml } from "./match-hud.js";
+import { matchTheme, matchBrand, crestHtml, bugHtml, presentHtml, inningsTabsHtml, playerOfMatch } from "./scoreboard.js";
 import { lbwTracking, edgeCheck, onField, reviewResult, reviewPace, runOutMargin, runOutTruth, createReviews, cpuWantsReview,
   REVIEWS_PER_INNINGS, REFER_MARGIN } from "./umpiring.js";
 import { createReplay, uprightYaw } from "./replay.js";
@@ -194,19 +195,17 @@ function createSession(options) {
   const HERO = STORY ? STORY.hero : null;
   const quitLabel = options.backLabel ? `Quit to ${options.backLabel}` : options.onComplete ? "Quit to CWC27" : quick ? "Quit to home" : "Quit to nets";
   const title = quick ? `${teams[0].name} <small>v</small> ${teams[1].name}` : `${teamCode} v ${cpuCode}`;
+  /* the look (game/scoreboard.js): Test, World Cup, league or the broadcast default */
+  const THEME = matchTheme(options, teams);
+  const BRAND = matchBrand(options);
 
   /* ---------- HUD ---------- */
   host.innerHTML = "";
   const ui = el(`
-    <div class="g-root m-root" data-stage="${quick ? "pre" : "play"}">
+    <div class="g-root m-root" data-stage="${quick ? "pre" : "play"}" data-theme="${THEME}"${BRAND.final ? " data-final" : ""}>
       <canvas class="g-canvas" aria-label="${quick ? "Quick Match" : "Practice match"}"></canvas>
-      <div class="g-scorebug" aria-live="polite">
-        <span class="g-bug-drill" data-g="team">${teams[0].short}</span>
-        <span class="g-bug-score"><b data-g="runs">0/0</b><small>(<span data-g="overs">0.0</span><span data-g="oversOf">${TEST ? "" : `/${OVERS}`}</span>)</small></span>
-        <span class="g-bug-overs" data-g="over"></span>
-        <span class="m-need" data-g="need" hidden></span>
-        <span class="m-clock" data-g="clock"${mclock || tclock ? "" : " hidden"}></span>
-      </div>
+      <div class="g-scorebug sb" data-g="bug" aria-live="polite"></div>
+      <span class="m-clock" data-g="clock" hidden></span>
       <ol class="m-goals" data-g="goals" aria-label="Story objectives"${STORY ? "" : " hidden"}></ol>
       <div class="m-sim" data-g="sim" role="status" aria-live="polite" hidden></div>
       <div class="m-players" data-g="players" hidden><span data-g="striker"></span><span data-g="bowlerName"></span></div>
@@ -262,8 +261,8 @@ function createSession(options) {
         <button type="button" class="g-view" data-field="1" aria-label="Set the field"><span>Field</span></button>
       </div>
       <div class="m-cine" data-g="cine" hidden>
-        <p class="g-kicker">${options.label || "Quick Match"} · ${SPAN}</p>
-        <h2>${title}</h2>
+        <p class="g-kicker">${BRAND.name}${BRAND.stage ? ` · ${BRAND.stage}` : ""} · ${SPAN}</p>
+        <div class="m-cine-vs">${crestHtml(teams[0], "is-big")}<h2>${title}</h2>${crestHtml(teams[1], "is-big")}</div>
         <button type="button" class="g-btn" data-act="skipIntro">Skip intro <kbd class="cs-key">Space</kbd></button>
       </div>
       <div class="m-toss" data-g="toss" hidden role="region" aria-label="The toss">
@@ -742,6 +741,7 @@ function createSession(options) {
     if (act.dataset.act === "openersKeep") { setOpeners(); return; }
     if (act.dataset.act === "openersBack") { boardStep = null; renderOpeners(); return; }
     if (act.dataset.act === "boardGo") { closeBoard(); return; }
+    if (act.dataset.act === "sumView") { flipSummary(act.dataset.view, act.dataset.inn); return; }
     if (act.dataset.act === "controls") { if (pauseView !== "card" && pauseView !== "controls") { showPauseView(null); return; } showControls(pauseView === "controls" ? null : controlsTab()); return; }
     if (act.dataset.act === "ctlTab") { showControls(act.dataset.tab); return; }
     if (act.dataset.act === "auto") { autoplay(act.dataset.until); return; }
@@ -1147,7 +1147,7 @@ function createSession(options) {
   function startSecondInnings() {
     $("break").hidden = true;
     $("break").className = "g-panel m-break";
-    ui.classList.remove("m-halftime");
+    closeSummary();
     startInnings();
   }
   /* ---------- Test match: the captains' calls between overs ---------- */
@@ -1195,6 +1195,7 @@ function createSession(options) {
     match.setFollowOn(enforce);
     logStep({ followOn: !!enforce });
     $("break").hidden = true;
+    closeSummary();
     startInnings();
   }
 
@@ -3418,20 +3419,17 @@ function createSession(options) {
   /* ---------- HUD ---------- */
   function updateScore(inn = match && match.current) {
     if (!inn) return;
-    $("team").textContent = teams[inn.bat].short;
-    $("runs").textContent = `${inn.runs}/${inn.wkts}`;
-    $("overs").textContent = match.oversText(inn);
-    $("oversOf").textContent = TEST ? "" : `/${inn.super ? "1" : String(OVERS)}`;
-    const over = inn.overs[inn.overs.length - 1] || [];
-    $("over").innerHTML = over.map((v) => `<i class="${v === "W" ? "is-out" : v === "4" || v === "6" ? "is-boundary" : v === "0" ? "is-dot" : ""}">${v === "0" ? "•" : v}</i>`).join("");
+    const need = TEST ? testSituation(inn) : match.needText(inn);
+    const info = TEST ? (() => { const t = match.testInfo(); return `Day ${t.day} · Session ${t.session}`; })() : (mclock && $("clock").textContent) || "";
+    $("bug").innerHTML = bugHtml(match, inn, teams, {
+      theme: THEME, overs: TEST ? null : OVERS, need, info,
+      brand: BRAND.short || (THEME === "regular" ? "" : BRAND.name), shortName: quick ? shortName : null
+    });
     if (inn.batters[inn.striker] && !inn.done) {
       const b = inn.batters[inn.striker];
       $("striker").textContent = `${quick ? shortName(b.name) : b.name} ${b.runs}* (${b.balls})`;
       $("bowlerName").textContent = inn.bowler ? `${quick ? shortName(inn.bowler.name) : inn.bowler.name} ${Math.floor(inn.bowler.balls / 6)}.${inn.bowler.balls % 6}-${inn.bowler.runs}-${inn.bowler.wkts}` : "";
     }
-    const need = TEST ? testSituation(inn) : match.needText(inn);
-    $("need").textContent = need || (inn.target == null ? "" : "");
-    $("need").hidden = !need;
     renderGoals();
   }
   /* a Test's state of play for the batting side: lead, trail or the chase */
@@ -3558,7 +3556,7 @@ function createSession(options) {
     $("verdict").hidden = true; $("drs").hidden = true; hideBoard(); $("break").hidden = true;
     /* nothing waits on a pick any more: the autoplay picks for you */
     pickNext = null; boardDue = false; openersThen = null; boardStep = null; intros = [];
-    ui.classList.remove("m-halftime");
+    closeSummary();
     if (fieldMap.open && fieldMap.close) fieldMap.close();
     walkIn = null; pendingWalkIn = null;
     resetPlayers();
@@ -3671,18 +3669,47 @@ function createSession(options) {
     const title = tied ? (second.super > 1 ? "Another super over" : "Super over") : `${teams[first.bat].name}`;
     const meta = tied ? `${teams[second.bat].name} bat first: one over, two wickets. ${youBat ? "Set a target." : "Keep it low."}`
       : youBat ? `You need ${second.target} to win off ${balls} balls.` : `Defend ${first.runs}: ${teams[second.bat].name} need ${second.target} off ${balls} balls.`;
-    $("break").className = "g-panel m-board is-break";
-    ui.classList.add("m-halftime");
-    $("break").innerHTML = `
-      <header class="m-pause-head">
-        <div><p class="m-pause-kicker">${kicker}</p><h2>${title}</h2><p class="m-pause-meta">${meta}</p></div>
-        <div class="m-pause-score"><span>${teams[first.bat].short}</span><b>${first.runs}/${first.wkts}</b><small>${match.oversText(first)} overs</small></div>
-      </header>
-      <div class="m-board-body"><div class="m-board-card">${fullCardHtml(match, first, teams)}</div></div>
-      <div class="m-pause-actions"><button type="button" class="g-btn g-btn-primary" data-act="next">${youBat ? "Start batting" : "Start bowling"}</button><button type="button" class="g-btn m-pause-quit" data-act="quit">${quitLabel}</button></div>`;
-    $("break").hidden = false;
-    $("break").querySelector("button").focus({ preventScroll: true });
+    showSummary($("break"), {
+      stage: kicker, note: tied ? `${title}: ${meta}` : meta, target: tied ? null : second.target,
+      primary: `<button type="button" class="g-btn g-btn-primary" data-act="next">${youBat ? "Start batting" : "Start bowling"}</button>`,
+      more: `<button type="button" class="g-btn" data-act="quit">${quitLabel}</button>`
+    });
   }
+  /* ---------- The summary: the halftime look ----------
+     the side-by-side stats (or the full card of any innings) in the middle of
+     the screen, the stand camera panning over the ground behind it */
+  let sumState = null;
+  function showSummary(panel, cfg) {
+    standCam();
+    ui.classList.add("m-halftime");
+    panel.className = "g-panel pr-screen";
+    sumState = { panel, cfg, view: "summary", inn: 0 };
+    renderSummary();
+    panel.hidden = false;
+    const go = panel.querySelector(".pr-actions .g-btn-primary") || panel.querySelector(".pr-actions button");
+    if (go) go.focus({ preventScroll: true });
+  }
+  function flipSummary(view, inn) {
+    if (!sumState) return;
+    sumState.view = view;
+    if (inn != null) sumState.inn = +inn;
+    renderSummary();
+    const b = sumState.panel.querySelector(`[data-act="sumView"][aria-pressed="true"], [data-act="sumView"][data-view="${view === "card" ? "summary" : "card"}"]`);
+    if (b) b.focus({ preventScroll: true });
+  }
+  function renderSummary() {
+    const { panel, cfg, view } = sumState;
+    const inns = match.innings.filter((x) => x.legal || x.done);
+    const inn = Math.max(0, Math.min(sumState.inn, inns.length - 1));
+    const body = view === "card" && inns.length
+      ? `<div class="pr-card">${inningsTabsHtml(match, teams, inns, inn)}${fullCardHtml(match, inns[inn], teams)}</div>` : null;
+    const flip = inns.length ? (view === "card"
+      ? `<button type="button" class="g-btn" data-act="sumView" data-view="summary">Summary</button>`
+      : `<button type="button" class="g-btn" data-act="sumView" data-view="card" data-inn="${inns.length - 1}">Full scorecard</button>`) : "";
+    panel.innerHTML = `<div class="pr${view === "card" ? " is-card" : ""}">${presentHtml(match, teams, { brand: BRAND, ...cfg, body })}</div>
+      <div class="pr-actions">${flip}${cfg.more || ""}${cfg.primary || ""}</div>`;
+  }
+  function closeSummary() { sumState = null; ui.classList.remove("m-halftime"); }
   /* a Test: the innings break (with the follow-on call), and stumps */
   const autoButtons = (list) => (STORY ? "" : list.map(([u, l]) => `<button type="button" class="g-btn" data-act="auto" data-until="${u}">${l}</button>`).join(""));
   function inningsLine(inn, i) {
@@ -3713,15 +3740,10 @@ function createSession(options) {
       else sub = `${teams[n.bat].name} bat${match.innings.length === 1 ? " first" : ""}${match.innings.length > 1 ? `, ${testLead(n) >= 0 ? `${testLead(n)} ahead` : `${-testLead(n)} behind`}` : ""}.`;
       actions = `<button type="button" class="g-btn g-btn-primary" data-act="next">${youBat ? "Start batting" : "Start bowling"}</button>${autoButtons([["innings", "Autoplay this innings"]])}`;
     }
-    $("break").innerHTML = `
-      <p class="g-kicker">${note || "End of the innings"} · Day ${info.day}</p>
-      <h2>${inningsLine(last, done.length - 1)}</h2>
-      <p class="g-sub">${sub}</p>
-      <ul class="m-test-inns">${done.map((x, i) => `<li>${inningsLine(x, i)}</li>`).join("")}</ul>
-      ${card(last)}
-      <div class="g-actions">${actions}<button type="button" class="g-btn" data-act="quit">${quitLabel}</button></div>`;
-    $("break").hidden = false;
-    $("break").querySelector("button").focus();
+    showSummary($("break"), {
+      stage: `${note || "End of the innings"} · Day ${info.day}`, note: sub,
+      primary: actions, more: `<button type="button" class="g-btn" data-act="quit">${quitLabel}</button>`
+    });
   }
   const testLead = (inn) => match.totalFor(inn.bat) - match.totalFor(inn.bowl);
   function showDayBreak() {
@@ -3733,18 +3755,18 @@ function createSession(options) {
     const info = match.testInfo();
     const inn = match.current;
     const day = info.day - 1;
-    $("break").innerHTML = `
-      <p class="g-kicker">Stumps · Day ${day} of ${DAYS}</p>
-      <h2>${teams[inn.bat].name} ${inn.runs}/${inn.wkts}</h2>
-      <p class="g-sub">${testSituation(inn) || "First innings"} · ${Math.floor(info.ballsLeftMatch / 6)} overs left in the match</p>
-      <ul class="m-test-inns">${match.innings.map((x, i) => `<li>${inningsLine(x, i)}${x === inn ? " <small>batting</small>" : ""}</li>`).join("")}</ul>
-      <div class="g-actions"><button type="button" class="g-btn g-btn-primary" data-act="nextDay">Start day ${info.day}</button>${autoButtons([["day", `Autoplay day ${info.day}`], ["match", "Autoplay to the end"]])}<button type="button" class="g-btn" data-act="quit">${quitLabel}</button></div>`;
-    $("break").hidden = false;
-    $("break").querySelector("button").focus();
+    showSummary($("break"), {
+      stage: `Stumps · Day ${day} of ${DAYS}`,
+      note: `${teams[inn.bat].name} ${inn.runs}/${inn.wkts}${testSituation(inn) ? `, ${testSituation(inn).toLowerCase()}` : ""} · ${Math.floor(info.ballsLeftMatch / 6)} overs left in the match`,
+      primary: `<button type="button" class="g-btn g-btn-primary" data-act="nextDay">Start day ${info.day}</button>`,
+      more: `${autoButtons([["day", `Autoplay day ${info.day}`], ["match", "Autoplay to the end"]])}<button type="button" class="g-btn" data-act="quit">${quitLabel}</button>`
+    });
     writeSave();
   }
   function startNextDay() {
     $("break").hidden = true;
+    $("break").className = "g-panel m-break";
+    closeSummary();
     lastSession = 1;
     applyClock();
     showCallout(`Day ${match.testInfo().day}`, `${teams[match.current.bat].name} ${match.current.runs}/${match.current.wkts}`, "");
@@ -3764,16 +3786,18 @@ function createSession(options) {
     const res = match.result;
     const won = res.winner === USER;
     renderGoals(true);
-    $("result").innerHTML = `
-      <p class="g-kicker">${options.label || (quick ? "Quick Match" : "Practice match")} · ${TEST ? SPAN : `${OVERS} overs`} · ${level}</p>
-      <h2>${res.text}</h2>
-      ${res.winner == null ? "" : `<p class="g-best${won ? "" : " m-lost"}">${won ? "You won" : "You lost"}</p>`}
-      ${STORY ? `<ol class="m-goals m-goals-final">${$("goals").innerHTML}</ol>` : ""}
-      <div class="m-cards">${match.innings.map(card).join("")}</div>
-      <div class="g-actions">${options.noRestart ? "" : `<button type="button" class="g-btn g-btn-primary" data-act="again">Play again</button>`}<button type="button" class="g-btn${options.noRestart ? " g-btn-primary" : ""}" data-act="quit">${options.backLabel ? `Back to ${options.backLabel}` : options.onComplete ? "Back to CWC27" : quick ? "Back to home" : "Back to nets"}</button></div>`;
-    $("result").hidden = false;
+    const back = `<button type="button" class="g-btn${options.noRestart ? " g-btn-primary" : ""}" data-act="quit">${options.backLabel ? `Back to ${options.backLabel}` : options.onComplete ? "Back to CWC27" : quick ? "Back to home" : "Back to nets"}</button>`;
     $("sim").hidden = true;
-    $("result").querySelector("button").focus();
+    hideBoard();
+    showSummary($("result"), {
+      stage: res.winner == null ? "Result" : won ? "You won" : "You lost",
+      note: `${res.text} · ${options.label || (quick ? "Quick Match" : "Practice match")} · ${TEST ? SPAN : `${OVERS} overs`} · ${level}`,
+      won: res.winner == null ? null : won,
+      potm: playerOfMatch(match, res.winner),
+      extra: STORY ? `<ol class="m-goals m-goals-final">${$("goals").innerHTML}</ol>` : "",
+      primary: options.noRestart ? back : `<button type="button" class="g-btn g-btn-primary" data-act="again">Play again</button>`,
+      more: options.noRestart ? "" : back
+    });
     if (options.onComplete && !recorded) { recorded = true; try { options.onComplete(match); } catch (error) { console.error(error); } }
     try { window.dispatchEvent(new CustomEvent("wcc:practice-match-complete", { detail: { level, result: res.text, won } })); } catch (_) { /* optional */ }
   }
@@ -4497,11 +4521,10 @@ function createSession(options) {
       targetPos = V3(Math.sin(a) * 74, 25, PITCH.length / 2 + Math.cos(a) * 74);
       /* the look sweeps slowly from one side of the square to the other and back */
       const sweep = a + Math.PI + Math.sin(t * 0.045) * 0.55;
-      targetLook = V3(Math.sin(sweep) * 22, 0, PITCH.length / 2 + Math.cos(sweep) * 22);
-      /* aimed short of the square, so the ground sits in the top of the frame
-         above the card */
-      targetLook.lerp(V3(targetPos.x, 0, targetPos.z), 0.32);
-      targetFov = 36;
+      /* across the ground at the far stands: the summary sits in the middle
+         of the frame, the stands and the roofs round its edges */
+      targetLook = V3(Math.sin(sweep) * 40, 9, PITCH.length / 2 + Math.cos(sweep) * 40);
+      targetFov = 50;
     } else if (cam.mode === "umpire") {
       /* from the leg side, clear of the non-striker */
       const u = umpire ? umpire.root.position : V3(0.3, 0, PITCH.length + 1.9);

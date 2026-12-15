@@ -1066,3 +1066,313 @@ html.game-on .shell, html.game-on .prompt-bar, html.game-on .pro-logo { visibili
   .m-board .m-pause-actions { padding: 8px 16px; }
   .m-board .m-pause-actions .g-btn { min-height: 44px; }
 }
+
+/* ==========================================================================
+   The scoreboard system (game/scoreboard.js): one set of pieces, four looks.
+   Each look is a set of tokens on .m-root[data-theme]; every piece below
+   reads only the tokens, so a format changes the colours, the type and the
+   corners and nothing else.
+     --t-surface / --t-text / --t-sub   the panels and what is written on them
+     --t-head / --t-head-text           header bars
+     --t-strip / --t-strip-text         the stage strip (innings break, result)
+     --t-accent / --t-accent-text       the way on (primary buttons, the striker)
+     --t-hi                             milestones, the lead, the powerplay
+     --t-out / --t-four                 a wicket, a boundary
+     --t-line / --t-row                 rules and alternate rows
+     --t-title                          the face for names and titles
+     --t-cut                            the clipped corner (leagues only)
+   Team colour is separate: each crest carries its own --team.
+   ========================================================================== */
+.m-root {
+  /* Broadcast Blue: regular matches, series, Quick Match */
+  --t-surface: rgba(16, 25, 39, .94); --t-text: #f7f9fc; --t-sub: #a9bbd3;
+  --t-head: #1d2b40; --t-head-text: #f7f9fc;
+  --t-strip: #2855a6; --t-strip-text: #f7f9fc;
+  --t-accent: #2855a6; --t-accent-hover: #3566bd; --t-accent-text: #fff;
+  --t-hi: #55a9e8; --t-out: #ff8a80; --t-four: #55a9e8;
+  --t-line: rgba(220, 229, 240, .13); --t-row: rgba(220, 229, 240, .045);
+  --t-title: var(--g-display); --t-title-weight: 800; --t-title-case: uppercase;
+  --t-cut: 0px; --t-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+  --t-btn: rgba(16, 25, 39, .86); --t-btn-line: rgba(220, 229, 240, .2);
+}
+.m-root[data-theme="wc"] {
+  /* Royal Violet: the World Cup campaign and the ICC events */
+  --t-surface: rgba(22, 13, 49, .94); --t-text: #f7f5fc; --t-sub: #bfb3e2;
+  --t-head: #38206b; --t-head-text: #f7f5fc;
+  --t-strip: #160d31; --t-strip-text: #f3c85b;
+  --t-accent: #7950d5; --t-accent-hover: #8a63e0; --t-accent-text: #fff;
+  --t-hi: #f3c85b; --t-out: #ff8f9c; --t-four: #11b9d4;
+  --t-line: rgba(247, 245, 252, .14); --t-row: rgba(121, 80, 213, .1);
+  --t-btn: rgba(22, 13, 49, .88); --t-btn-line: rgba(121, 80, 213, .5);
+}
+.m-root[data-theme="league"] {
+  /* Electric Sport: the franchise leagues */
+  --t-surface: rgba(16, 24, 32, .95); --t-text: #f4f7fa; --t-sub: #9fb3c2;
+  --t-head: #192b38; --t-head-text: #f4f7fa;
+  --t-strip: #00d1b2; --t-strip-text: #101820;
+  --t-accent: #ff784f; --t-accent-hover: #ff8c69; --t-accent-text: #101820;
+  --t-hi: #d7f36a; --t-out: #ff784f; --t-four: #00d1b2;
+  --t-line: rgba(244, 247, 250, .12); --t-row: rgba(0, 209, 178, .06);
+  --t-cut: 14px;
+  --t-btn: rgba(16, 24, 32, .9); --t-btn-line: rgba(0, 209, 178, .45);
+}
+.m-root[data-theme="test"] {
+  /* Heritage Green: Test cricket. Ivory scorebook panels, no glow */
+  --t-surface: #f6f2e8; --t-text: #102d25; --t-sub: #527c68;
+  --t-head: #102d25; --t-head-text: #f6f2e8;
+  --t-strip: #205341; --t-strip-text: #e8dfc9;
+  --t-accent: #205341; --t-accent-hover: #2a6650; --t-accent-text: #f6f2e8;
+  --t-hi: #205341; --t-out: #b65f4a; --t-four: #205341;
+  --t-line: rgba(16, 45, 37, .16); --t-row: rgba(82, 124, 104, .08);
+  --t-title: Georgia, "Iowan Old Style", "Times New Roman", serif; --t-title-weight: 700; --t-title-case: none;
+  --t-shadow: 0 14px 36px rgba(0, 0, 0, .35);
+  --t-btn: #f6f2e8; --t-btn-line: rgba(16, 45, 37, .3);
+}
+
+/* ---------- the live bar, top left ---------- */
+.m-root .sb {
+  display: grid; height: auto; gap: 0; align-items: start;
+  max-width: calc(100vw - 96px);
+  box-shadow: var(--t-shadow); color: var(--t-text); text-transform: none;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--t-cut)), calc(100% - var(--t-cut)) 100%, 0 100%);
+}
+.m-root .sb:empty { display: none; }
+.sb-main { display: flex; align-items: stretch; min-height: 48px; background: var(--t-surface); }
+.sb-main > div { display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+.sb-main > div + div { border-left: 1px solid var(--t-line); }
+.sb-team { color: var(--t-head-text); background: var(--t-head); padding-left: 0 !important; border-left: 0 !important; }
+.sb-team > b { font: 800 1.125rem/1 var(--g-display); letter-spacing: .06em; text-transform: uppercase; }
+.sb-score { gap: 6px !important; font-family: var(--g-display); font-variant-numeric: tabular-nums; }
+.sb-score > b { font-size: 1.75rem; font-weight: 800; line-height: 1; letter-spacing: .01em; }
+.sb-score > b span { color: var(--t-sub); font-weight: 600; }
+.sb-score small { color: var(--t-sub); font-size: .9375rem; font-weight: 700; }
+.sb-score small span { opacity: .75; }
+.sb-bat { display: grid !important; align-content: center; gap: 1px !important; min-width: 0; }
+.sb-bat p, .sb-bowl { display: grid; grid-template-columns: minmax(0, auto) auto auto; align-items: baseline; gap: 6px; margin: 0; font-family: var(--g-display); font-size: .9375rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sb-bat p span, .sb-bowl span { overflow: hidden; color: var(--t-sub); font-weight: 600; text-overflow: ellipsis; }
+.sb-bat p b, .sb-bowl b { font-weight: 800; }
+.sb-bat p small, .sb-bowl small { color: var(--t-sub); font-size: .8125rem; font-weight: 600; }
+.sb-bat p.is-strike span { color: var(--t-text); }
+.sb-bat p.is-strike span::before { display: inline-block; width: 6px; height: 6px; margin: 0 6px 2px 0; border-radius: 50%; background: var(--t-hi); content: ""; }
+.sb-bowl::before { content: "Bowling"; color: var(--t-sub); font-size: .6875rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.sb-bowl { grid-template-columns: auto minmax(0, auto) auto auto; }
+.sb-balls { gap: 3px !important; }
+.sb-balls i, .pr-balls i {
+  display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 3px;
+  color: var(--t-text); background: var(--t-row); box-shadow: inset 0 0 0 1px var(--t-line);
+  font: 800 .8125rem/1 var(--g-display); font-style: normal;
+}
+.sb-balls i.is-dot { color: var(--t-sub); }
+.sb-balls i.is-boundary { color: #fff; background: var(--t-four); box-shadow: none; }
+.m-root[data-theme="league"] .sb-balls i.is-boundary, .m-root[data-theme="test"] .sb-balls i.is-boundary { color: #101820; }
+.m-root[data-theme="test"] .sb-balls i.is-boundary { color: #f6f2e8; }
+.sb-balls i.is-out { color: #fff; background: var(--t-out); box-shadow: none; }
+.sb-balls i.is-extra { color: var(--t-hi); }
+.sb-vs { color: var(--t-sub); font: 700 .8125rem/1 var(--g-display); letter-spacing: .06em; text-transform: uppercase; }
+.sb-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0; min-height: 24px; background: var(--t-head); color: var(--t-head-text); font: 700 .8125rem/1 var(--g-display); letter-spacing: .05em; text-transform: uppercase; }
+.sb-foot > * { padding: 5px 10px; }
+.sb-foot > * + * { border-left: 1px solid var(--t-line); }
+.sb-brand { color: var(--t-strip-text); background: var(--t-strip); }
+.sb-need { color: var(--t-hi); font-weight: 800; }
+.m-root[data-theme="test"] .sb-need, .m-root[data-theme="test"] .sb-foot { color: #e8dfc9; }
+.sb-pp { color: var(--t-hi); font-style: normal; }
+.sb-foot:not(:has(> *)) { display: none; }
+/* the old striker/bowler strip: the bar carries both now */
+.m-root .m-players { display: none !important; }
+/* crests: the flag, or the club's colour and code; never the theme's colour */
+.sb-crest { display: grid; flex: none; place-items: center; width: 40px; align-self: stretch; min-height: 32px; overflow: hidden; background: var(--team); }
+.sb-crest img { width: 100%; height: 100%; object-fit: cover; }
+.sb-crest b { color: #fff; font: 800 .8125rem/1 var(--g-display); letter-spacing: .04em; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+.sb-crest.is-light b { color: #0b1d33; text-shadow: none; }
+.sb-crest.is-small { width: 24px; min-height: 16px; height: 16px; align-self: center; }
+.sb-crest.is-small b { font-size: .5625rem; }
+@media (max-width: 900px) { .sb-vs, .sb-bowl { display: none !important; } }
+@media (max-width: 640px) {
+  .sb-bat p:not(.is-strike), .sb-balls { display: none !important; }
+  .sb-main { min-height: 40px; }
+  .sb-score > b { font-size: 1.375rem; }
+  .sb-foot > *:nth-child(n + 4) { display: none; }
+}
+
+/* ---------- the presentation: innings break, stumps, full time ----------
+   The stand camera pans over the ground behind; the card sits in the middle
+   with the stands and roofs round it, the buttons along the foot. */
+.m-root .g-panel.pr-screen {
+  inset: 0; z-index: 60;
+  width: auto; max-width: none; height: auto; max-height: none;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: clamp(10px, 2.4vh, 24px);
+  padding: max(clamp(14px, 4vh, 48px), env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(clamp(12px, 3vh, 28px), env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  overflow: hidden; color: var(--t-text);
+  background: linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, .45));
+  box-shadow: none; transform: none; animation: none;
+}
+.m-root .g-panel.pr-screen[hidden] { display: none; }
+.pr-screen::before { display: none; }
+.m-halftime .g-pause-btn { visibility: hidden; }
+.pr {
+  display: flex; flex-direction: column; width: min(1080px, 100%); max-height: 100%; min-height: 0;
+  background: var(--t-surface); box-shadow: var(--t-shadow);
+  clip-path: polygon(0 0, calc(100% - var(--t-cut)) 0, 100% var(--t-cut), 100% 100%, var(--t-cut) 100%, 0 calc(100% - var(--t-cut)));
+  animation: pr-in .55s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes pr-in { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+/* the competition line above the header */
+.pr-brand { display: flex; align-items: center; gap: 12px; margin: 0; padding: 8px 18px; color: var(--t-strip-text); background: var(--t-strip); font: 700 .875rem/1.1 var(--g-display); letter-spacing: .1em; text-transform: uppercase; }
+.pr-brand b { font-weight: 800; }
+.pr-brand span:last-child { margin-left: auto; opacity: .85; }
+.pr-mark { width: 18px; height: 18px; flex: none; border: 2px solid currentColor; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--t-strip), inset 0 0 0 9px currentColor; }
+.m-root[data-theme="league"] .pr-mark { border-radius: 0; transform: rotate(45deg) scale(.8); }
+.m-root[data-theme="test"] .pr-mark { border-radius: 0; box-shadow: none; width: 12px; height: 12px; }
+.m-root[data-theme="regular"] .pr-brand { background: var(--t-head); color: var(--t-sub); }
+.m-root[data-theme="regular"] .pr-mark { display: none; }
+/* team v team */
+.pr-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; color: var(--t-head-text); background: var(--t-head); }
+.pr-side { display: flex; align-items: center; gap: clamp(10px, 1.6vw, 20px); min-width: 0; }
+.pr-side.is-r { flex-direction: row-reverse; }
+.pr-side h2 { min-width: 0; margin: 0 0 0 auto; overflow: hidden; color: var(--t-head-text); font-family: var(--t-title); font-size: clamp(1.375rem, 2.8vw, 2.375rem); font-weight: var(--t-title-weight); line-height: 1.1; text-overflow: ellipsis; text-transform: var(--t-title-case); white-space: nowrap; }
+.pr-side.is-r h2 { margin: 0 auto 0 0; }
+.sb-crest.is-big { width: clamp(72px, 8vw, 108px); min-height: clamp(52px, 8vh, 76px); }
+.sb-crest.is-big b { font-size: clamp(1rem, 1.8vw, 1.375rem); }
+.pr-score { display: flex; align-items: center; gap: clamp(10px, 1.8vw, 22px); padding: 0 clamp(14px, 2.4vw, 30px); font-family: var(--g-display); font-variant-numeric: tabular-nums; }
+.pr-score b { display: grid; justify-items: center; color: var(--t-head-text); font-size: clamp(1.875rem, 4vw, 3.25rem); font-weight: 800; line-height: 1; white-space: nowrap; }
+.pr-score b.is-target { opacity: .6; }
+.pr-score b small { font-size: .3em; letter-spacing: .16em; text-transform: uppercase; }
+.pr-score i { color: var(--t-head-text); opacity: .5; font: 700 1rem/1 var(--g-display); text-transform: uppercase; }
+/* the stage: "Innings break", "You won", "Stumps" */
+.pr-stage { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 14px; margin: 0; padding: 10px 20px; border-bottom: 1px solid var(--t-line); text-align: center; }
+.pr-stage b { font: 800 clamp(1.0625rem, 1.6vw, 1.375rem)/1.1 var(--g-display); letter-spacing: .08em; text-transform: uppercase; }
+.pr-stage span { color: var(--t-sub); font-size: clamp(.875rem, 1.1vw, 1rem); font-weight: 600; }
+.pr-stage.is-won b { color: var(--t-hi); }
+.pr-stage.is-lost b { color: var(--t-out); }
+.pr-screen .m-goals-final { margin: 0; padding: 8px 16px; }
+.pr-screen .m-goals-final li { color: var(--t-text); background: var(--t-row); }
+/* the figures: player of the match, then a block per innings */
+.pr-body { min-height: 0; overflow: auto; padding: clamp(12px, 2vh, 20px) clamp(14px, 2.2vw, 28px) clamp(14px, 2.4vh, 24px); }
+.pr-potm { display: flex; align-items: stretch; gap: 14px; margin-bottom: 14px; padding-right: 16px; background: var(--t-row); box-shadow: inset 3px 0 0 var(--t-hi); animation: pr-row .45s ease .3s both; }
+.pr-potm .sb-crest { width: 56px; }
+.pr-potm p { display: grid; gap: 2px; margin: 0; padding: 10px 0; }
+.pr-potm small { color: var(--t-hi); font: 800 .75rem/1 var(--g-display); letter-spacing: .14em; text-transform: uppercase; }
+.pr-potm b { font-family: var(--t-title); font-size: 1.5rem; font-weight: var(--t-title-weight); line-height: 1.1; text-transform: var(--t-title-case); }
+.pr-potm span { color: var(--t-sub); font: 700 1rem/1.2 var(--g-display); font-variant-numeric: tabular-nums; }
+.pr-blocks { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 2.4vw, 32px); }
+.pr-blocks.is-one { grid-template-columns: 1fr; }
+.pr-inn-head { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid var(--t-text); }
+.pr-inn-head .sb-crest { width: 34px; min-height: 24px; height: 24px; align-self: center; }
+.pr-inn-head h3 { flex: 1; min-width: 0; margin: 0; font-family: var(--t-title); font-size: 1.25rem; font-weight: var(--t-title-weight); line-height: 1.1; text-transform: var(--t-title-case); }
+.pr-inn-head h3 small { color: var(--t-sub); font-family: var(--g-display); font-size: .8125rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.pr-inn-head p { display: flex; align-items: baseline; gap: 6px; margin: 0; font-family: var(--g-display); font-variant-numeric: tabular-nums; }
+.pr-inn-head p b { font-size: 1.625rem; font-weight: 800; line-height: 1; }
+.pr-inn-head p small { color: var(--t-sub); font-size: .875rem; font-weight: 700; }
+.pr-inn-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.pr-blocks.is-one .pr-inn-cols { gap: clamp(16px, 4vw, 48px); }
+.pr-inn-cols h4 { margin: 10px 0 4px; color: var(--t-sub); font: 700 .75rem/1 var(--g-display); letter-spacing: .12em; text-transform: uppercase; }
+.pr-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.pr-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto 3ch; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--t-line); font-variant-numeric: tabular-nums; animation: pr-row .4s ease both; animation-delay: calc(.35s + var(--i, 0) * 70ms); }
+.pr-list li span { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.pr-list li b { font: 800 1.125rem/1 var(--g-display); }
+.pr-list li small { color: var(--t-sub); font: 600 .875rem/1 var(--g-display); text-align: right; }
+.pr-list li.is-none { display: block; color: var(--t-sub); }
+.pr-list li:first-child b { color: var(--t-hi); }
+@keyframes pr-row { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* the full card in the presentation, with the innings tabs */
+.pr-card { min-height: 0; overflow: auto; padding: 12px clamp(14px, 2.2vw, 28px) 16px; }
+.pr-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 12px; border-bottom: 1px solid var(--t-line); }
+.pr-tabs button { display: grid; gap: 2px; min-height: 44px; padding: 6px 16px; border: 0; color: var(--t-sub); background: transparent; box-shadow: inset 0 -3px 0 transparent; font: 700 1rem/1 var(--g-display); letter-spacing: .03em; text-align: left; text-transform: uppercase; cursor: pointer; }
+.pr-tabs button small { font-size: .6875rem; letter-spacing: .12em; }
+.pr-tabs button[aria-pressed="true"] { color: var(--t-text); box-shadow: inset 0 -3px 0 var(--t-hi); }
+.pr-tabs button:focus-visible { outline: 2px solid var(--t-hi); outline-offset: -2px; }
+/* the buttons along the foot, the way on at the right */
+.pr-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; width: min(1080px, 100%); animation: pr-row .4s ease .45s both; }
+.pr-actions .g-btn { min-width: 190px; min-height: 52px; border-color: var(--t-btn-line); color: var(--t-text); background: var(--t-btn); }
+.pr-actions .g-btn-primary { order: 9; min-width: 230px; border-color: var(--t-accent); color: var(--t-accent-text); background: var(--t-accent); }
+.m-root[data-theme="test"] .pr-actions .g-btn:not(.g-btn-primary) { color: #102d25; }
+.m-root[data-theme="league"] .pr-actions .g-btn { clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); border: 0; box-shadow: none; }
+.pr-actions .g-btn:focus-visible { outline: 3px solid var(--t-hi); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .pr-actions .g-btn:hover { border-color: var(--t-text); color: var(--t-text); background: var(--t-btn); filter: brightness(1.25); }
+  .pr-actions .g-btn-primary:hover { color: var(--t-accent-text); background: var(--t-accent-hover); filter: none; }
+}
+/* the World Cup final: gold rules the card */
+.m-root[data-final] .pr { box-shadow: var(--t-shadow), 0 0 0 2px var(--t-hi); }
+.m-root[data-final] .pr-brand { color: var(--t-strip); background: var(--t-hi); }
+.m-root[data-final] .pr-mark { box-shadow: inset 0 0 0 3px var(--t-hi), inset 0 0 0 9px currentColor; }
+@media (prefers-reduced-motion: reduce) { .pr, .pr-list li, .pr-actions, .pr-potm { animation: none; } }
+@media (max-width: 760px) {
+  .pr-head { grid-template-columns: 1fr; }
+  .pr-side, .pr-side.is-r { flex-direction: row; }
+  .pr-side h2, .pr-side.is-r h2 { margin: 0; font-size: 1.25rem; }
+  .sb-crest.is-big { width: 52px; min-height: 40px; }
+  .pr-score { order: 1; justify-content: center; padding: 6px 12px; }
+  .pr-side.is-r { order: 2; }
+  .pr-blocks, .pr-inn-cols { grid-template-columns: 1fr; }
+  .pr-actions .g-btn { flex: 1 1 calc(50% - 5px); min-width: 0; }
+  .pr-actions .g-btn-primary { flex-basis: 100%; }
+}
+@media (max-height: 560px) {
+  .m-root .g-panel.pr-screen { gap: 8px; padding-top: 8px; padding-bottom: 8px; }
+  .pr-brand { padding: 5px 14px; }
+  .sb-crest.is-big { min-height: 44px; }
+  .pr-score b { font-size: 1.75rem; }
+  .pr-stage { padding: 5px 12px; }
+  .pr-list li { padding: 4px 0; }
+  .pr-actions .g-btn { min-height: 44px; }
+}
+
+/* ---------- the full scorecard, in every look ----------
+   The between-overs board, the pause menu and the presentation's card all
+   wear the theme: the board and the pause take the surface and the header
+   bar; a Test's stays an ivory scorebook. */
+.m-root .m-board, .m-root .m-pause { background: var(--t-surface); color: var(--t-text); box-shadow: 0 0 0 100vmax rgba(5, 12, 26, .38), var(--t-shadow); }
+.m-root .m-pause { box-shadow: 0 0 0 100vmax rgba(5, 12, 26, .7), var(--t-shadow); }
+.m-root .m-pause-head { color: var(--t-head-text); background: var(--t-head); border-bottom: 3px solid var(--t-hi); }
+.m-root .m-pause-head h2 { color: var(--t-head-text); font-family: var(--t-title); font-weight: var(--t-title-weight); text-transform: var(--t-title-case); }
+.m-root .m-pause-kicker { color: var(--t-hi); }
+.m-root[data-theme="test"] .m-pause-kicker, .m-root[data-theme="test"] .m-pause-head { border-bottom-color: #b65f4a; }
+.m-root[data-theme="test"] .m-pause-kicker { color: #e8dfc9; }
+.m-root .m-pause-score b, .m-root .m-pause-head h2 small, .m-root .m-pause-meta, .m-root .m-pause-score span, .m-root .m-pause-score small { color: var(--t-head-text); }
+.m-root .m-board-body, .m-root .m-pause-body { background: transparent; }
+.m-root .m-board-pick, .m-root .m-pause-actions { background: var(--t-row); border-color: var(--t-line); }
+.m-root .m-board-pick h3, .m-root .m-pause .m-card h3 { color: var(--t-text); }
+.m-root .m-board-pick .g-sub, .m-root .m-pause .m-card thead th, .m-root .m-pause .m-card td:nth-child(2), .m-root .m-bowling { color: var(--t-sub); }
+.m-root .m-pause .m-card th, .m-root .m-pause .m-card td { border-bottom-color: var(--t-line); }
+.m-root .m-pause-actions .g-btn:not(.g-btn-primary), .m-root .m-board .g-btn:not(.g-btn-primary) { border-color: var(--t-btn-line); color: var(--t-text); background: transparent; }
+.m-root .m-pause-actions .g-btn-primary, .m-root .m-board .g-btn-primary { border-color: var(--t-accent); color: var(--t-accent-text); background: var(--t-accent); }
+.m-root .m-full-h { color: var(--t-text); border-bottom-color: var(--t-text); font-family: var(--t-title); font-weight: var(--t-title-weight); text-transform: var(--t-title-case); }
+.m-root .m-full-h span { color: var(--t-hi); font-family: var(--g-display); text-transform: uppercase; }
+.m-root .m-full thead th, .m-root .m-full th[scope="row"] small, .m-root .m-full-list h4, .m-root .m-full-fow small, .m-root .m-full-none { color: var(--t-sub) !important; }
+.m-root .m-full tbody tr { border-bottom-color: var(--t-line); }
+.m-root .m-full tbody td { color: var(--t-sub); }
+.m-root .m-full th[scope="row"] b, .m-root .m-full td.m-full-r { color: var(--t-text); }
+.m-root .m-full tbody tr:nth-child(even) { background: var(--t-row); }
+.m-root .m-full tr.is-in { background: var(--t-row); box-shadow: inset 3px 0 0 var(--t-hi); }
+.m-root .m-full tr.is-in th[scope="row"] small, .m-root .m-full tr.is-50 td.m-full-r, .m-root .m-full tr.is-100 td.m-full-r { color: var(--t-hi) !important; }
+.m-root .m-full tr.is-strike b::after { background: var(--t-out); }
+.m-root .m-full-sum div { background: var(--t-row); }
+.m-root .m-full-sum div:nth-child(2) { color: var(--t-head-text); background: var(--t-head); }
+.m-root .m-full-sum dt, .m-root .m-full-sum dd small { color: var(--t-sub); }
+.m-root .m-full-sum div:nth-child(2) dt { color: var(--t-hi); }
+.m-root .m-full-sum div:nth-child(2) dd small { color: var(--t-head-text); opacity: .75; }
+.m-root[data-theme="test"] .m-full-sum div:nth-child(2) dt { color: #e8dfc9; }
+.m-root .m-full-fow li { border-color: var(--t-line); }
+.m-root .m-full-fow b { color: var(--t-out); }
+.m-root .m-full-next span { color: var(--t-text); background: var(--t-row); }
+.m-root .m-board-pick .m-pick-row { border-color: var(--t-line); color: var(--t-text); background: transparent; }
+.m-root .m-board-pick .m-pick-row.is-default { border-color: var(--t-hi); }
+/* a Test's card is a scorebook: ruled lines, no stripes */
+.m-root[data-theme="test"] .m-full tbody tr:nth-child(even) { background: transparent; }
+.m-root[data-theme="test"] .m-full tbody tr { border-bottom: 1px solid rgba(16, 45, 37, .2); }
+.m-root[data-theme="test"] .m-full table { border-top: 1px solid rgba(16, 45, 37, .35); }
+
+/* ---------- the match introduction and the toss, in the theme ---------- */
+.m-root .m-cine, .m-root .m-toss { color: var(--t-text); background: var(--t-surface); box-shadow: var(--t-shadow);
+  clip-path: polygon(0 0, calc(100% - var(--t-cut)) 0, 100% var(--t-cut), 100% 100%, var(--t-cut) 100%, 0 calc(100% - var(--t-cut))); }
+.m-root .m-cine h2 { font-family: var(--t-title); font-weight: var(--t-title-weight); text-transform: var(--t-title-case); }
+.m-root .m-cine .g-kicker, .m-root .m-toss .g-kicker { color: var(--t-hi); }
+.m-root .m-cine h2 small, .m-root .m-toss .m-pitch { color: var(--t-sub); }
+.m-root .m-cine .g-btn { color: var(--t-text); border-color: var(--t-btn-line); }
+.m-root .m-toss .g-btn-primary { border-color: var(--t-accent); color: var(--t-accent-text); background: var(--t-accent); }
+.m-root[data-theme="wc"] .m-cine { box-shadow: var(--t-shadow), inset 0 3px 0 var(--t-hi); }
+.m-root[data-final] .m-cine { box-shadow: var(--t-shadow), 0 0 0 2px var(--t-hi); }
+.m-cine-vs { display: flex; align-items: center; gap: 18px; }
+.m-cine-vs .sb-crest.is-big { width: 64px; min-height: 44px; height: 44px; }
+@media (max-width: 640px) { .m-cine-vs .sb-crest { display: none; } }
