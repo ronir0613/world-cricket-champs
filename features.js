@@ -544,46 +544,55 @@ document.querySelector("#qmVenuePreview").addEventListener("click", (event) => {
 });
 renderQmVenuePreview();
 
-/* ---------- Practice nets ---------- */
-const PLAYABLE_DRILLS = { pace: "pace", spin: "spin", match: "match" };
-/* Bowler actions per drill (ids match game/ball.js ACTIONS). */
+/* ---------- Practice nets ----------
+   Three modes: Batting practice and Bowling practice in a net lane at the
+   training ground (game/nets.js), and a practice match on the training
+   ground's field (game/practice-match.js, venue "academy"). */
+/* Bowler actions when you bat (ids match game/ball.js ACTIONS). */
 const DRILL_ACTIONS = {
   pace: [["auto", "Auto"], ["fast", "Fast"], ["medium", "Medium-fast"]],
   spin: [["auto", "Auto"], ["off", "Off-spin"], ["leg", "Leg-spin"]]
 };
 const ACTION_KEY = "world-cricket-champs-nets-actions";
-function actionPicker(drillId) {
-  const options = DRILL_ACTIONS[drillId];
-  if (!options) return "";
-  const saved = storeGet(ACTION_KEY, {})[drillId] || "auto";
+/* saved choices: { pace, spin: bowler action; bat, bowl: "pace" | "spin" } */
+const netsChoice = (key, fallback) => storeGet(ACTION_KEY, {})[key] || fallback;
+function segmentedPicker(name, legend, options, saved) {
   return `
         <fieldset class="choice-group drill-action">
-          <legend>Bowler action</legend>
+          <legend>${legend}</legend>
           <div class="segmented">
-            ${options.map(([id, label]) => `<label><input type="radio" name="action-${drillId}" value="${id}"${id === saved ? " checked" : ""}><span>${label}</span></label>`).join("")}
+            ${options.map(([id, label]) => `<label><input type="radio" name="${name}" value="${id}"${id === saved ? " checked" : ""}><span>${label}</span></label>`).join("")}
           </div>
         </fieldset>`;
 }
-function chosenAction(drillId) {
-  const input = document.querySelector(`input[name="action-${drillId}"]:checked`);
+function chosenAction(type) {
+  const input = document.querySelector(`input[name="action-${type}"]:checked`);
   return input ? input.value : "auto";
 }
 const DRILLS = [
-  { id: "pace", title: "Facing pace", skill: "Batting", copy: "Leave, defend and punish short balls from a fast bowler.", photo: "assets/photos/nets.jpg", position: "30% 60%" },
-  { id: "spin", title: "Facing spin", skill: "Batting", copy: "Use your feet and play with the turn on a dusty surface.", photo: "assets/photos/nets.jpg", position: "70% 55%" },
-  { id: "match", title: "Practice match", skill: "Match", copy: "Two overs a side against a CPU team. Bat, bowl your own deliveries, call your runs and watch for run-outs.", photo: "assets/photos/matchday-1.jpg", position: "center" },
-  { id: "death", title: "Death bowling", skill: "Bowling", copy: "Hit the blockhole with yorkers in the final overs.", photo: "assets/photos/matchday-1.jpg", position: "center" },
-  { id: "catching", title: "Catching practice", skill: "Fielding", copy: "High balls, slip catches and sharp reactions.", photo: "assets/photos/matchday-2.jpg", position: "center" }
+  { id: "bat", title: "Batting practice", skill: "Nets", copy: "Face the bowling machine in an enclosed net lane: leave, defend and score. Twelve balls a session.", photo: "assets/photos/nets.jpg", position: "30% 60%" },
+  { id: "bowl", title: "Bowling practice", skill: "Nets", copy: "Bowl at a net batter. Pick your spot and your variation for every ball, and see how few runs you give away.", photo: "assets/photos/nets.jpg", position: "70% 55%" },
+  { id: "match", title: "Practice match", skill: "Match", copy: "Two overs a side against a CPU team on the training ground. Bat, bowl your own deliveries and call your runs.", photo: "assets/photos/matchday-1.jpg", position: "center" }
 ];
+function drillOptions(id) {
+  if (id === "bat") {
+    const type = netsChoice("bat", "pace");
+    return segmentedPicker("netsBat", "Bowling machine", [["pace", "Pace"], ["spin", "Spin"]], type)
+      + segmentedPicker(`action-${type}`, "Machine setting", DRILL_ACTIONS[type], netsChoice(type, "auto"));
+  }
+  if (id === "bowl") return segmentedPicker("netsBowl", "You bowl", [["pace", "Pace"], ["spin", "Spin"]], netsChoice("bowl", "pace"));
+  return "";
+}
 function renderDrills() {
   document.querySelector("#drillGrid").innerHTML = DRILLS.map((drill) => `
-    <article class="drill-card">
+    <article class="drill-card" data-drill-card="${drill.id}">
       <span class="drill-photo"><img src="${drill.photo}" alt="" loading="lazy" style="object-position:${drill.position}"></span>
       <div class="drill-copy">
         <span class="hub-tile-kicker">${drill.skill}</span>
         <h2>${drill.title}</h2>
-        <p>${drill.copy}</p>${actionPicker(drill.id)}
-        <button class="cwc-primary" type="button" data-drill="${drill.title}" data-drill-id="${drill.id}">${drill.id === "match" ? "Play match" : PLAYABLE_DRILLS[drill.id] ? "Play drill" : "Coming soon"} <span aria-hidden="true">→</span></button>
+        <p>${drill.copy}</p>
+        <div class="drill-options">${drillOptions(drill.id)}</div>
+        <button class="cwc-primary" type="button" data-drill="${drill.title}" data-drill-id="${drill.id}">${drill.id === "match" ? "Play match" : drill.id === "bowl" ? "Start bowling" : "Start batting"} <span aria-hidden="true">→</span></button>
       </div>
     </article>`).join("");
 }
@@ -592,12 +601,13 @@ async function launchDrill(drillId, level, button) {
   const favourite = FEATURE_TEAMS.find((team) => team.code === storeGet(FAVOURITE_KEY, ""));
   button.disabled = true;
   if (drillId === "match") { launchMatch(level, button, favourite); return; }
+  const batType = netsChoice("bat", "pace"), bowlType = netsChoice("bowl", "pace");
   try {
     netsModule = netsModule || await import("./game/nets.js");
     netsModule.startNets({
-      drill: drillId,
+      drill: drillId === "bowl" ? `bowl-${bowlType}` : batType,
       level,
-      action: chosenAction(drillId),
+      action: drillId === "bowl" ? "auto" : chosenAction(batType),
       batterKit: favourite ? favourite.code : "IND",
       onExit() {
         showPage(document.querySelector("#netsPage"), "Practice Nets | World Cricket Champs");
@@ -619,6 +629,7 @@ async function launchMatch(level, button, favourite) {
     matchModule.startPracticeMatch({
       level,
       teamCode: favourite ? favourite.code : "IND",
+      venue: "academy",                     /* the training ground (game/grounds.js) */
       onExit() {
         showPage(document.querySelector("#netsPage"), "Practice Nets | World Cricket Champs");
         const again = document.querySelector('[data-drill-id="match"]');
@@ -762,19 +773,26 @@ window.resumeSavedMatch = async function resumeSavedMatch() {
   }
 };
 document.querySelector("#drillGrid").addEventListener("change", (event) => {
-  const input = event.target.closest("input[name^='action-']");
+  const input = event.target.closest("input[type=radio]");
   if (!input) return;
   const saved = storeGet(ACTION_KEY, {});
-  saved[input.name.slice(7)] = input.value;
+  if (input.name.startsWith("action-")) saved[input.name.slice(7)] = input.value;
+  else if (input.name === "netsBat") saved.bat = input.value;
+  else if (input.name === "netsBowl") saved.bowl = input.value;
   storeSet(ACTION_KEY, saved);
+  /* the bowler's actions follow the bowler you face */
+  if (input.name === "netsBat") {
+    const box = document.querySelector('[data-drill-card="bat"] .drill-options');
+    box.innerHTML = drillOptions("bat");
+    const again = box.querySelector(`input[name=netsBat][value="${input.value}"]`);
+    if (again) again.focus();
+  }
 });
 document.querySelector("#drillGrid").addEventListener("click", (event) => {
   const button = event.target.closest("[data-drill]");
   if (!button) return;
   const level = document.querySelector("input[name=netsDifficulty]:checked").value;
-  const playable = PLAYABLE_DRILLS[button.dataset.drillId];
-  if (playable) { launchDrill(playable, level, button); return; }
-  showToast(`${button.dataset.drill} (${level}) is coming soon.`);
+  launchDrill(button.dataset.drillId, level, button);
 });
 renderDrills();
 

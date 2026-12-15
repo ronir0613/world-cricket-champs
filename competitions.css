@@ -100,6 +100,17 @@
 .comp-score-text { grid-column: 1 / -1; margin: 0; color: var(--ink-2); text-align: center; }
 .comp-score-text small { color: var(--muted); }
 
+/* a multi-format series: each format's own score under the overall one */
+.comp-legs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.comp-legs li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); }
+.comp-legs li.is-won { border-color: var(--green, #1f8a4c); }
+.comp-leg-name { color: var(--ink); font-weight: 700; }
+.comp-leg-score { color: var(--navy); font-weight: 800; font-variant-numeric: tabular-nums; }
+.comp-leg-text { grid-column: 1 / -1; color: var(--muted); font-size: var(--text-sm); }
+.comp-legend { margin: 0; color: var(--ink); font-size: var(--text-sm); font-weight: 600; }
+.comp-legend-note { color: var(--muted); font-weight: 500; }
+.comp-tour-note { display: grid; min-height: 48px; margin: 0; padding: 0 14px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface-2); color: var(--ink-2); font-size: var(--text-sm); }
+
 /* Quick Match: five format tiles with Test */
 @media (min-width: 900px) { .choice-grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; } }
 

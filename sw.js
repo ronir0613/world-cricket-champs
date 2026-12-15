@@ -12,6 +12,8 @@ const CORE = [ /* tools/build.mjs writes the real list into the build */
   "pro.js",
   "competitions.css",
   "competitions-ui.js",
+  "news-feed.js",
+  "game/headlines.js",
   "game/teams.js",
   "game/competitions.js",
   "game/series.js",

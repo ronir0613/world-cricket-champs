@@ -640,7 +640,7 @@ function boundaryLife(quality, labels = {}) {
   }
   const camSpots = [[0.07, 77], [Math.PI - 0.07, 77], [Math.PI / 2 - 0.15, 75], [-Math.PI / 2 + 0.33, 76], [Math.PI * 0.75, 75],
     [Math.PI * 0.25, 74.5], [-Math.PI * 0.75, 74.5], [-Math.PI / 2 - 0.3, 75]];
-  for (const [a, r] of rich ? camSpots : camSpots.slice(0, 5)) place(tvCamera(), a, r);
+  if (!labels.quiet) for (const [a, r] of rich ? camSpots : camSpots.slice(0, 5)) place(tvCamera(), a, r);
   /* a camera on a rail along the rope at deep square leg: it tracks up and down */
   const live = new THREE.Group();
   live.userData.live = true;
@@ -680,8 +680,10 @@ function boundaryLife(quality, labels = {}) {
     place(bg, -Math.PI / 2 + 0.3, 75.5);
   }
 
-  /* ---------- stewards round the foot of the stands, facing the crowd ---------- */
-  for (let a = 0.03; a < Math.PI * 2; a += rich ? 0.03 : 0.06) {
+  /* ---------- stewards round the foot of the stands, facing the crowd ----------
+     (a quiet training ground has no crowd, so none of the match-day staff) */
+  const matchDay = !labels.quiet;
+  for (let a = 0.03; matchDay && a < Math.PI * 2; a += rich ? 0.03 : 0.06) {
     if (!clearOfScreens(a) || nearDugouts(a, 0.2)) continue;
     const s = person({ shirt: "#1d1f24", trousers: "#1d1f24", vest: rnd() < 0.8 ? "#ff8a1e" : STAFF, pose: rnd() < 0.3 ? "hands" : "stand", cap: rnd() < 0.3 ? "#1d1f24" : null });
     place(s, a + (rnd() - 0.5) * 0.012, 85.9, true);
@@ -705,7 +707,7 @@ function boundaryLife(quality, labels = {}) {
   });
 
   /* ---------- the TV studio at the side of the field: a desk, three presenters, lights ---------- */
-  {
+  if (!labels.quiet) {
     const st = new THREE.Group();
     block(st, mat("#1b2330", 0.7), 5.5, 0.4, 3.5, 0, 0, 0);                  /* riser */
     block(st, mat("#e9ebee", 0.4), 3.2, 1.0, 0.7, 0, 0.4, 0.5);               /* desk */
@@ -727,7 +729,7 @@ function boundaryLife(quality, labels = {}) {
   }
 
   /* ---------- crews standing by the covers, ready to run them on ---------- */
-  for (const a0 of [Math.PI / 2 + 0.55, -Math.PI / 2 - 0.62, Math.PI * 0.85]) {
+  for (const a0 of matchDay ? [Math.PI / 2 + 0.55, -Math.PI / 2 - 0.62, Math.PI * 0.85] : []) {
     for (let k = 0; k < (rich ? 5 : 3); k++) {
       const p = person({ shirt: STAFF, trousers: "#2b2f36", vest: STAFF, cap: rnd() < 0.6 ? STAFF : null, pose: rnd() < 0.4 ? "hands" : "stand" });
       place(p, a0 + (k - 2) * 0.012 + (rnd() - 0.5) * 0.004, 74.6 + rnd() * 0.8);
@@ -775,7 +777,7 @@ function boundaryLife(quality, labels = {}) {
     st.scale.setScalar(0.8);
     place(st, a, 68.2);
   });
-  ringSlots(72.6, rich ? 2.1 : 3.4).forEach((a, k) => { if (free(a, 72.6, 1.6)) placed.push(() => {
+  ringSlots(72.6, rich ? 2.1 : 3.4).forEach((a, k) => { if (matchDay && free(a, 72.6, 1.6)) placed.push(() => {
     const st = new THREE.Group();
     block(st, mat("#3a4250"), 0.36, 0.42, 0.36, 0, 0, -0.08);
     if (k % 3 === 2) {
@@ -786,7 +788,7 @@ function boundaryLife(quality, labels = {}) {
     }
     place(st, a + (rnd() - 0.5) * 0.004, 72.6 + (rnd() - 0.5) * 0.3);
   }); });
-  ringSlots(79.5, rich ? 3.6 : 6).forEach((a, k) => { if (free(a, 79.5, 2.6)) placed.push(() => {
+  ringSlots(79.5, rich ? 3.6 : 6).forEach((a, k) => { if (matchDay && free(a, 79.5, 2.6)) placed.push(() => {
     const g = new THREE.Group();
     const kind = k % 4;
     if (kind === 3) {                                       /* a group on chairs round a cool box */
@@ -1038,7 +1040,7 @@ export function buildWorld(renderer, quality, labels = {}) {
   const design = GROUNDS[labels.venue] || null;
   /* labels.weather: cloud greys the sky and softens the sun; haze pulls the fog in */
   const air = { overcast: { cloud: 1, haze: 0.7 }, humid: { cloud: 0.35, haze: 0.55 } }[labels.weather] || null;
-  if (design) labels = { ...labels, spider: design.spider || false };
+  if (design) labels = { ...labels, spider: design.spider || false, quiet: !!design.quiet };
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog("#cfdceb", 220, 700);
   const sky = skyDome();
@@ -1101,7 +1103,8 @@ export function buildWorld(renderer, quality, labels = {}) {
       for (let i = 0; i < 16; i++) if (ads || i % 4 !== 3) ctx.fillText(ads ? ads[i % ads.length] : "WORLD CRICKET CHAMPS", (i * w) / 16 + 4, h / 2, w / 16 - 8);
     }, [-4, 1]), side: THREE.BackSide, roughness: 0.7 }));
   boards.position.y = 0.45;
-  scene.add(boards);
+  /* a training ground has no advertising boards */
+  if (!(design && design.boards === false)) scene.add(boards);
   /* behind the boards: a darker, worn apron up to the stands, and a plain low wall at their
      foot (the adverts are on the boards; a second ring of them looked doubled) */
   const apron = new THREE.Mesh(new THREE.RingGeometry(PITCH.boundary + 4.2, BOWL.inner + 0.4, quality.segments, 1),
@@ -1257,10 +1260,14 @@ export function buildBall(scene, opts = {}) {
     const uv = g.attributes.uv, n = g.attributes.position.count / 3;
     const order = [[], []];
     for (let t = 0; t < n; t++) order[uv && uv.getX(t * 3) > 0.875 ? 1 : 0].push(t);
+    /* read through the attribute, not its raw array: the compressed model
+       (meshopt, KHR_mesh_quantization) stores normalized integers, and
+       copying those raw made the ball kilometres wide and invisible */
+    const GET = ["getX", "getY", "getZ", "getW"];
     const remap = (attr) => {
-      const out = new attr.array.constructor(attr.array.length);
+      const out = new Float32Array(attr.count * attr.itemSize);
       let k = 0;
-      for (const list of order) for (const t of list) for (let j = 0; j < 3; j++, k++) for (let c = 0; c < attr.itemSize; c++) out[k * attr.itemSize + c] = attr.array[(t * 3 + j) * attr.itemSize + c];
+      for (const list of order) for (const t of list) for (let j = 0; j < 3; j++, k++) for (let c = 0; c < attr.itemSize; c++) out[k * attr.itemSize + c] = attr[GET[c]](t * 3 + j);
       return new THREE.BufferAttribute(out, attr.itemSize);
     };
     const geo = new THREE.BufferGeometry();

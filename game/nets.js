@@ -1,12 +1,18 @@
 /* ==========================================================================
-   Practice Nets: batting against a pace or spin bowler in 3D.
+   Practice Nets in 3D, in a net lane at the training ground (game/net-lane.js
+   on the "academy" ground in game/grounds.js):
+     Batting practice  "pace" | "spin": you bat against a bowling machine
+     Bowling practice  "bowl-pace" | "bowl-spin": you bowl at a net batter,
+                       picking the spot and the variation for every ball
 
-   startNets({ drill: "pace" | "spin", level, batterKit, batterName, onExit })
+   startNets({ drill, level, action, batterKit, batterName, onExit })
    Loaded on demand from features.js, so the menus never pay for Three.js.
    ========================================================================== */
 import { graphicsFor, watchFrames } from "./graphics.js";
 import * as THREE from "three";
-import { PITCH, LEVELS, makeRng, planDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js";
+import { PITCH, LEVELS, VARIATIONS, makeRng, planDelivery, planCustomDelivery, releaseFrom, sampleAt, contactPlan, resolveShot, SWING_LEAD } from "./ball.js";
+import { cpuTimingSpread } from "./cpu-bat.js";
+import { buildNetLanes, buildNetLights, buildBowlingMachine, dressForNets, NETS_KIT } from "./net-lane.js";
 import { pickShot, shotSuit } from "./shots.js";
 import { makePressClock, timingOffset, TOUCH_WINDOWS } from "./press-time.js";
 import { buildWorld, buildBall } from "./world.js";
@@ -15,7 +21,9 @@ import { buildFigure, applyPose, batterPose, strokeFor, batterStride, batterFeet
 
 const BALLS = 12;
 const BEST_KEY = "world-cricket-champs-nets";
-const DRILL_NAMES = { pace: "Facing pace", spin: "Facing spin" };
+const DRILL_NAMES = { pace: "Facing pace", spin: "Facing spin", "bowl-pace": "Bowling: pace", "bowl-spin": "Bowling: spin" };
+/* your pace for each variation (km/h) when you bowl */
+const BOWL_SPEED = { seam: 136, in: 132, out: 132, offcut: 128, legcut: 128, slower: 112, off: 86, leg: 84, arm: 92 };
 
 let active = null;
 
@@ -98,16 +106,9 @@ export function makeAudio(settings) {
       src.start(t + Math.random() * 0.035);
     }
   }
-  /* a dhol-like drum: a pitched thump with a slap of noise */
-  function drum(t, gainValue, to, low = true) {
-    const a = ensure(); if (!a) return;
-    const osc = a.createOscillator(), g = a.createGain();
-    osc.frequency.setValueAtTime(low ? 120 : 210, t); osc.frequency.exponentialRampToValueAtTime(low ? 55 : 140, t + 0.18);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gainValue * volume, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + (low ? 0.35 : 0.16));
-    osc.connect(g).connect(to); osc.start(t); osc.stop(t + 0.4);
-  }
-  /* A supporters' chant from one side of the ground: the drum and the claps,
-     "clap clap, clap clap clap", three times over, and a shout at the end. */
+  /* A supporters' chant from one side of the ground: the claps,
+     "clap clap, clap clap clap", three times over, and a shout at the end.
+     (No drum: its low thump read as a stray bass knock under the crowd.) */
   function chant() {
     const a = ensure(); if (!a || a.state !== "running") return;
     const to = panned((Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4));
@@ -117,7 +118,6 @@ export function makeAudio(settings) {
     for (let bar = 0; bar < 3; bar++) {
       const t = t0 + bar * 8 * beat;
       for (const k of [0, 1, 3, 4, 5]) clap(t + k * beat, level, to);
-      for (let k = 0; k < 8; k++) drum(t + k * beat, (k % 2 ? 0.55 : 0.9) * level * 1.6, to, k % 2 === 0);
     }
     if (buffers.crowd_cheer) { const src = a.createBufferSource(); src.buffer = buffers.crowd_cheer; const g = a.createGain(); g.gain.value = 0.22 * volume; src.connect(g).connect(to); src.start(t0 + 24 * beat); }
   }
@@ -128,10 +128,26 @@ export function makeAudio(settings) {
     ));
     return loading;
   }
-  /* the crowd goes through one bus so the bed can duck under a big roar */
+  /* The crowd goes through one bus so the bed can duck under a big roar.
+     The bus sits well under the bat and the commentary (CROWD_LEVEL), and is
+     spread a little: a left copy and a slightly later, quieter right copy, so
+     the crowd feels wide and leans gently to one side, never hard-panned. */
+  const CROWD_LEVEL = 0.55;
   function bus() {
     const a = ensure(); if (!a) return null;
-    if (!crowdBus) { crowdBus = a.createGain(); crowdBus.connect(a.destination); }
+    if (!crowdBus) {
+      crowdBus = a.createGain(); crowdBus.gain.value = CROWD_LEVEL;
+      const side = (pan, gain, delay) => {
+        const g = a.createGain(); g.gain.value = gain;
+        let node = g;
+        if (delay && a.createDelay) { const d = a.createDelay(0.1); d.delayTime.value = delay; g.connect(d); node = d; }
+        if (a.createStereoPanner) { const p = a.createStereoPanner(); p.pan.value = pan; node.connect(p); node = p; }
+        node.connect(a.destination);
+        return g;
+      };
+      crowdBus.connect(side(-0.4, 0.62, 0));
+      crowdBus.connect(side(0.4, 0.42, 0.012));
+    }
     return crowdBus;
   }
   function play(name, gainValue, rate = 1, when = 0, to = null) {
@@ -170,7 +186,7 @@ export function makeAudio(settings) {
     for (const [name, g] of parts) if (play(name, g, jitter(0.03), 0, bus())) any = true;
     if (!any) {                                   /* older files, or synthesized */
       const old = kind === "six" ? "cheer_big" : "cheer_small";
-      if (!play(old, kind === "wicket" ? 0.4 : kind === "six" ? 0.75 : 0.6)) noiseBurst(kind === "six" ? 2.2 : 1.4, 900, 0.4, kind === "six" ? 0.55 : 0.3);
+      if (!play(old, kind === "wicket" ? 0.4 : kind === "six" ? 0.75 : 0.6, 1, 0, bus())) noiseBurst(kind === "six" ? 2.2 : 1.4, 900, 0.4, kind === "six" ? 0.55 : 0.3);
     }
     /* the bed swells with the reaction, then settles */
     if (ambience) {
@@ -199,6 +215,8 @@ export function makeAudio(settings) {
       } else { noiseBurst(0.22, 700, 0.9, 1); tone(240, 0.18, 0.3, "square"); }
     },
     pad() { noiseBurst(0.08, 380, 1, 0.8); tone(140, 0.07, 0.25, "sine"); },
+    /* the bowling machine firing: the wheels' whirr, then the ball punched out */
+    machine() { noiseBurst(0.35, 1900, 2.5, 0.12); noiseBurst(0.07, 520, 1.2, 0.7, 0.3); tone(110, 0.08, 0.2, "sine", 0.3); },
     /* the run-up: a footfall per stride, quickening into the crease */
     runUp(seconds, spin = false) {
       const a = ensure();
@@ -284,6 +302,10 @@ export function makeAudio(settings) {
   };
 }
 
+/* the hour the nets are set at: sunset, between the evening and night looks (world.js) */
+const NETS_HOUR = 19.15;
+const kitForCode = (code) => KITS[code] || KITS.IND;
+
 export function el(html) {
   const t = document.createElement("template");
   t.innerHTML = html.trim();
@@ -294,6 +316,9 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   const settings = readSettings();
   const audio = makeAudio(settings);
   const levelCfg = LEVELS[level] || LEVELS.Club;
+  /* Bowling practice: you bowl, the net batter bats */
+  const BOWLING = drill === "bowl-pace" || drill === "bowl-spin";
+  const bowlKind = drill === "bowl-spin" ? "spin" : "pace";
   const html = document.documentElement;
   const host = document.querySelector("#gameScreen");
   host.hidden = false;
@@ -308,7 +333,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
       <div class="g-scorebug" aria-live="polite">
         <span class="g-bug-tag">Nets</span>
         <span class="g-bug-drill">${DRILL_NAMES[drill]} · ${level}</span>
-        <span class="g-bug-score"><b data-g="runs">0</b><small>(<span data-g="balls">0</span>/${BALLS})</small></span>
+        <span class="g-bug-score">${BOWLING ? `<b><span data-g="wkts">0</span>-<span data-g="runs">0</span></b>` : `<b data-g="runs">0</b>`}<small>(<span data-g="balls">0</span>/${BALLS})</small></span>
         <span class="g-bug-overs" data-g="over"></span>
       </div>
       <div class="g-delivery" data-g="delivery" hidden></div>
@@ -321,23 +346,24 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
       <button class="g-pause-btn" type="button" data-g="pauseBtn" aria-label="Pause"><span></span><span></span></button>
       <div class="g-touch" data-g="touch">
         <div class="g-aimpad" data-g="aimpad" aria-hidden="true"><span class="g-aim-ring"></span><span class="g-aim-knob"></span></div>
-        <div class="g-shots">
-          <button type="button" data-shot="defend">Defend</button>
+        <div class="g-shots">${BOWLING
+          ? `<button type="button" data-bowl-act="vary">Variation</button><button type="button" data-bowl-act="bowl">Bowl</button>`
+          : `<button type="button" data-shot="defend">Defend</button>
           <button type="button" data-shot="ground">Ground</button>
-          <button type="button" data-shot="loft">Loft</button>
+          <button type="button" data-shot="loft">Loft</button>`}
         </div>
       </div>
       <div class="g-panel g-intro" data-g="intro">
         <p class="g-kicker">Practice Nets</p>
         <h2>${DRILL_NAMES[drill]}</h2>
-        <p class="g-sub">${level} · ${BALLS} balls · ${drill === "spin" ? "Spinner" : "Fast bowler"}</p>
+        <p class="g-sub">${level} · ${BALLS} balls · ${BOWLING ? (bowlKind === "spin" ? "You bowl spin" : "You bowl pace") : drill === "spin" ? "Bowling machine: spin" : "Bowling machine: pace"}</p>
         <ul class="g-howto" data-g="howto"></ul>
         <div class="g-actions"><button type="button" class="g-btn g-btn-primary" data-act="start">Start</button><button type="button" class="g-btn" data-act="quit">Back to nets</button></div>
       </div>
       <div class="g-panel g-pause" data-g="pause" hidden role="dialog" aria-modal="true" aria-label="Paused">
         <p class="g-kicker">Paused</p>
         <h2>${DRILL_NAMES[drill]}</h2>
-        <div class="g-actions g-actions-stack"><button type="button" class="g-btn g-btn-primary" data-act="resume">Resume</button><button type="button" class="g-btn" data-act="restart">Restart drill</button><button type="button" class="g-btn" data-act="quit">Quit to nets</button></div>
+        <div class="g-actions g-actions-stack"><button type="button" class="g-btn g-btn-primary" data-act="resume">Resume</button><button type="button" class="g-btn" data-act="restart">Restart</button><button type="button" class="g-btn" data-act="quit">Quit to nets</button></div>
       </div>
       <div class="g-panel g-summary" data-g="summary" hidden role="dialog" aria-modal="true" aria-label="Drill summary"></div>
     </div>`);
@@ -359,25 +385,43 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   renderer.shadowMap.enabled = quality.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  const { scene, strikerStumps, update: updateWorld, cheer: crowdCheer } = buildWorld(renderer, quality);
+  /* the training ground, and the net lanes on its square */
+  const { scene, sun, strikerStumps, update: updateWorld, setTimeOfDay } = buildWorld(renderer, quality, { venue: "academy", pitch: "hard" });
+  /* an evening session: the sky at sunset, the light dimming, and the sun
+     itself low and orange from the off side, throwing the nets' shadows long
+     across the lanes (the dusk look's own sun is already the high floodlight key) */
+  setTimeOfDay(NETS_HOUR);
+  sun.position.copy(sun.target.position).addScaledVector(new THREE.Vector3(-0.92, 0.24, -0.3).normalize(), 55.2);
+  sun.color.set("#ff8f4a");
+  sun.intensity = 2.8;
+  /* a generous sky fill and a touch more exposure, so the field round the nets stays readable */
+  scene.traverse((o) => { if (o.isHemisphereLight) { o.color.set("#c8b8d4"); o.groundColor.set("#4a5c38"); o.intensity = 1.7; } });
+  renderer.toneMappingExposure *= 1.12;
+  const lanes = buildNetLanes(scene, quality);
+  buildNetLights(scene, quality).set(1);
+  /* batting practice: a bowling machine at the far end instead of a bowler */
+  const machine = BOWLING ? null : buildBowlingMachine();
+  if (machine) scene.add(machine.group);
   const ball = buildBall(scene);
 
-  const kitFor = (code) => KITS[code] || KITS.IND;
+  /* the batter wears the practice kit: whites, shorts, thigh and forearm guards */
+  const kitFor = () => NETS_KIT;
   /* Simple figures first; the realistic players replace them once loaded. */
   let batter = buildFigure({ kit: kitFor(batterKit), batter: true, skin: "#a8774f" });
   batter.root.position.set(BATTER_SPOT.x, 0, BATTER_SPOT.z);
   batter.root.rotation.y = -Math.PI / 2;
   scene.add(batter.root);
-  let bowler = buildFigure({ kit: KITS.NET, skin: "#c99a76" });
+  const bowlerKit = BOWLING ? kitForCode(batterKit) : KITS.NET;
+  let bowler = buildFigure({ kit: bowlerKit, skin: "#c99a76" });
   bowler.root.rotation.y = Math.PI;
-  scene.add(bowler.root);
+  if (BOWLING) scene.add(bowler.root);
   const rigs = [];
-  const lightSkin = ["AUS", "ENG", "NZL", "SA"].includes(batterKit);
+  const lightSkin = !BOWLING && ["AUS", "ENG", "NZL", "SA"].includes(batterKit);
   /* The squad rig's batter and bowler (game/squad-nets.js); the simple
      figures are the fallback. */
   const rigLod = coarse || small ? 1 : 0;
   let realBowler = null, squadBatter = null;
-  const bowlerReady = createSquadBowler({ kit: KITS.NET, skin: "#c99a76", lod: rigLod })
+  const bowlerReady = !BOWLING ? Promise.resolve() : createSquadBowler({ kit: bowlerKit, skin: "#c99a76", lod: rigLod })
     .then((b) => {
       if (destroyed) return;
       realBowler = b;
@@ -387,6 +431,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     .then((sb) => {
       if (destroyed) return;
       squadBatter = sb;
+      dressForNets(sb.player, lightSkin ? "#d9a882" : "#a8774f");
       scene.remove(batter.root);
       scene.add(sb.root);
     }).catch((error) => { console.warn("Squad batter unavailable, using the simple figure.", error); });
@@ -403,6 +448,13 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   aimHolder.position.set(0.05, 0.02, 1.9);
   aimHolder.add(aimArrow);
   scene.add(aimHolder);
+  /* Bowling: the spot you are aiming at, a ring on the strip */
+  const target = { x: -0.12, z: bowlKind === "spin" ? 3.4 : 5.2, variation: 0 };
+  const targetRing = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.2, 28), new THREE.MeshBasicMaterial({ color: "#ffe14d", transparent: true, opacity: 0.9, depthWrite: false }));
+  targetRing.rotation.x = -Math.PI / 2;
+  targetRing.visible = false;
+  scene.add(targetRing);
+  const variations = () => VARIATIONS[bowlKind];
 
   /* ---------- Camera ---------- */
   const camera = new THREE.PerspectiveCamera(6.2, 16 / 9, 0.5, 1600);
@@ -467,7 +519,14 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     if (event.key === "Escape" || key === "p" || key === "P") { event.preventDefault(); pause(); return; }
     if (AIM_KEYS[key.toLowerCase()]) { event.preventDefault(); input.keys.add(key.toLowerCase()); return; }
     if (event.key === "Shift") { input.shift = true; return; }
-    if (key.toLowerCase() === "q" || key.toLowerCase() === "e") { input.keys.add(key.toLowerCase()); return; }    /* footwork, held */
+    if (!BOWLING && (key.toLowerCase() === "q" || key.toLowerCase() === "e")) { input.keys.add(key.toLowerCase()); return; }    /* footwork, held */
+    if (BOWLING) {
+      const k = key.toLowerCase();
+      if ((k === " " || k === "j" || k === "enter") && !event.repeat) { event.preventDefault(); bowlNow(); }
+      else if ((k === "k" || k === "l" || k === "tab") && !event.repeat) { event.preventDefault(); cycleVariation(k === "k" ? -1 : 1); }
+      else if (/^[1-6]$/.test(k)) { event.preventDefault(); setVariation(Number(k) - 1); }
+      return;
+    }
     const shotKey = SHOT_KEYS[event.key] || SHOT_KEYS[event.key.toLowerCase()];
     if (shotKey && !event.repeat) { event.preventDefault(); input.shift = event.shiftKey; playShot(shotKey, pressTimeNow(event.timeStamp)); }
   }
@@ -503,6 +562,13 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   aimpad.addEventListener("pointerup", endTouchAim);
   aimpad.addEventListener("pointercancel", endTouchAim);
   ui.querySelector(".g-shots").addEventListener("pointerdown", (event) => {
+    const act = event.target.closest("[data-bowl-act]");
+    if (act) {
+      event.preventDefault();
+      setDevice(event.pointerType === "mouse" ? "keyboard" : "touch");
+      if (act.dataset.bowlAct === "bowl") bowlNow(); else cycleVariation(1);
+      return;
+    }
     const button = event.target.closest("[data-shot]");
     if (!button) return;
     event.preventDefault();
@@ -545,6 +611,13 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     }
     if (edge(9)) { pause(); return; }
     const t = pressTimeNow(pad.timestamp);
+    if (BOWLING) {
+      if (edge(0)) bowlNow();
+      if (edge(3)) cycleVariation(1);
+      if (edge(2)) cycleVariation(-1);
+      edge(1); edge(12); edge(13); edge(14); edge(15);
+      return;
+    }
     if (edge(0)) playShot("ground", t);
     if (edge(3)) playShot("loft", t);
     if (edge(2)) playShot("defend", t);
@@ -567,7 +640,23 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     ps: [["Left stick", "Aim"], ["✕", "Ground shot"], ["△", "Loft"], ["□", "Defend"], ["Options", "Pause"]],
     touch: [["Drag left pad", "Aim"], ["Buttons", "Play a shot"]]
   };
+  const BOWL_HINTS = {
+    keyboard: [["W A S D", "Move the spot"], ["K L", "Variation"], ["Space", "Bowl"], ["Esc", "Pause"]],
+    xbox: [["Left stick", "Move the spot"], ["X Y", "Variation"], ["A", "Bowl"], ["Menu", "Pause"]],
+    ps: [["Left stick", "Move the spot"], ["□ △", "Variation"], ["✕", "Bowl"], ["Options", "Pause"]],
+    touch: [["Drag left pad", "Move the spot"], ["Buttons", "Variation, bowl"]]
+  };
   function renderHints() {
+    if (BOWLING) {
+      const list = BOWL_HINTS[input.device] || BOWL_HINTS.keyboard;
+      $("hints").innerHTML = list.map(([key, label]) => `<span><kbd>${key}</kbd>${label}</span>`).join("");
+      $("howto").innerHTML = [
+        `<li><b>Pick your spot</b> with ${input.device === "touch" ? "the left pad" : input.device === "keyboard" ? "W A S D or the arrows" : "the left stick"}: up is fuller, down is shorter, left and right move your line.</li>`,
+        `<li><b>Choose a variation</b> for each ball, then <b>bowl</b>. You land near your spot, not always on it.</li>`,
+        `<li>A good length on or just outside off stump is hard to score off. Yorkers and slower balls take wickets; half-volleys and wide long-hops get hit.</li>`
+      ].join("");
+      return;
+    }
     const list = HINTS[input.device] || HINTS.keyboard;
     $("hints").innerHTML = list.map(([key, label]) => `<span><kbd>${key}</kbd>${label}</span>`).join("");
     $("howto").innerHTML = [
@@ -581,7 +670,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
 
   /* ---------- Session state ---------- */
   const rng = makeRng((Date.now() ^ 0x5bd1e995) >>> 0);
-  const session = { balls: 0, runs: 0, fours: 0, sixes: 0, outs: 0, grades: { perfect: 0, good: 0, early: 0, late: 0, miss: 0, leave: 0 }, shots: [], over: [] };
+  const session = { balls: 0, runs: 0, dots: 0, fours: 0, sixes: 0, outs: 0, grades: { perfect: 0, good: 0, early: 0, late: 0, miss: 0, leave: 0 }, shots: [], over: [] };
   let state = "intro";      /* intro | runup | live | after | summary */
   let paused = false;
   let ballCtx = null;       /* the current delivery and what happened to it */
@@ -592,8 +681,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   function begin() {
     $("intro").hidden = true;
     canvas.focus?.();
-    audio.unlock();
-    audio.startAmbience();
+    audio.unlock();                 /* the training ground is quiet: no crowd bed */
     later(0.6, nextBall);
     state = "between";
   }
@@ -606,7 +694,12 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     cam.mode = "broadcast";
     resetStumps();
     ball.marker.visible = false;
+    if (BOWLING) { readyToBowl(); return; }
     let delivery = planDelivery(drill, level, rng, action);
+    startDelivery(delivery);
+  }
+  /* the delivery in hand: the bowler runs in and lets it go */
+  function startDelivery(delivery) {
     /* Real bowler: place him, then release the ball from his actual hand. */
     if (realBowler) {
       realBowler.prepare(delivery, level);
@@ -617,8 +710,16 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
       delivery = releaseFrom(delivery, { x: hand.x, y: Math.max(1.5, hand.y + 0.08), z: hand.z });
       bowler.root.visible = false;
     }
+    /* the machine: lined up on the delivery's line, the ball out of its mouth */
+    if (machine) {
+      machine.setX(delivery.release.x);
+      machine.group.updateMatrixWorld(true);
+      const mouth = new THREE.Vector3();
+      machine.mouth.getWorldPosition(mouth);
+      delivery = releaseFrom(delivery, { x: mouth.x, y: mouth.y, z: mouth.z - 0.12 });
+    }
     const spin = delivery.spin;
-    const runTime = realBowler ? (spin ? 1.4 : 2.3) : (spin ? 1.15 : 1.75);
+    const runTime = machine ? 1.6 : realBowler ? (spin ? 1.4 : 2.3) : (spin ? 1.15 : 1.75);
     const releaseAt = clock.game + runTime;
     ballCtx = {
       delivery, plan: contactPlan(delivery), releaseAt,
@@ -628,25 +729,100 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     };
     ball.resetTrail();
     if (realBowler) audio.runUp(runTime, spin);
+    /* the wheels spin up a moment before the ball is punched out at release */
+    if (machine) { const c = ballCtx; later(runTime - 0.32, () => { if (ballCtx === c) audio.machine(); }); later(runTime - 0.02, () => { if (ballCtx === c) machine.fire(); }); }
     bowler.root.position.x = delivery.release.x - 0.21;
     state = "runup";
+    if (BOWLING) cpuBat(ballCtx);
+  }
+
+  /* ---------- Bowling practice ---------- */
+  function readyToBowl() {
+    ballCtx = null;
+    state = "aim";
+    targetRing.visible = true;
+    showBowlChoice();
+  }
+  function showBowlChoice() {
+    const v = variations()[target.variation];
+    const box = $("delivery");
+    box.innerHTML = `<b>${v.label}</b><span>${BOWL_SPEED[v.id]} km/h · ${spotText()}</span>`;
+    box.hidden = false;
+  }
+  function spotText() {
+    const z = target.z, x = target.x;
+    const len = bowlKind === "spin" ? (z < 2.6 ? "Full" : z < 4.5 ? "Good length" : "Short")
+      : (z < 1.2 ? "Yorker" : z < 3.6 ? "Full" : z < 6.5 ? "Good length" : z < 8.4 ? "Back of a length" : "Bouncer");
+    const line = x < -0.36 ? "wide of off" : x < -0.12 ? "outside off" : x < 0.12 ? "on the stumps" : "down leg";
+    return `${len}, ${line}`;
+  }
+  function setVariation(i) {
+    if (!BOWLING) return;
+    const n = variations().length;
+    if (i < 0 || i >= n) return;
+    target.variation = i;
+    if (state === "aim") showBowlChoice();
+  }
+  function cycleVariation(step) { setVariation((target.variation + step + variations().length) % variations().length); }
+  function bowlNow() {
+    if (!BOWLING || state !== "aim" || paused) return;
+    targetRing.visible = false;
+    $("delivery").hidden = true;
+    const v = variations()[target.variation];
+    /* you land near your spot: closer at a higher level of practice */
+    const spread = { Club: 0.5, Domestic: 0.38, International: 0.28 }[level] || 0.4;
+    const ang = rng() * Math.PI * 2, k = Math.sqrt(rng()) * spread;
+    const tz = THREE.MathUtils.clamp(target.z + Math.sin(ang) * k * (bowlKind === "spin" ? 0.9 : 1.5), 0.2, 11);
+    const tx = THREE.MathUtils.clamp(target.x + Math.cos(ang) * k * 0.3, -1.3, 1.0);
+    const speed = BOWL_SPEED[v.id] + Math.round((rng() - 0.5) * 6);
+    startDelivery(planCustomDelivery({ spin: bowlKind === "spin", variation: v.id, speedKmh: speed, targetX: tx, targetZ: tz, levelName: level, rng }));
+  }
+  function moveTarget(dt) {
+    const aim = currentAim();
+    target.x = THREE.MathUtils.clamp(target.x + aim.x * dt * 0.7, -1.1, 0.8);
+    target.z = THREE.MathUtils.clamp(target.z - aim.y * dt * 3.2, 0.4, 10);
+    targetRing.position.set(target.x, 0.03, target.z);
+    if ((aim.x || aim.y) && state === "aim") showBowlChoice();
+  }
+  /* the net batter decides as you let go (as the CPU does in a match, game/practice-match.js) */
+  function gauss() { let u = 0, v = 0; while (!u) u = rng(); while (!v) v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  function cpuBat(c) {
+    const d = c.delivery, at = c.plan.at, atx = at.x;
+    const short = d.bounce && d.bounce.z > (d.spin ? 4.6 : 6.6);
+    /* a wide one outside off, or a bouncer: let it go */
+    if (atx < -0.42 && !d.stumps && rng() < 0.6) return;
+    if (d.crossed && d.crossed.y > 1.5 && !d.stumps && rng() < 0.7) return;
+    let shot = "ground", a;
+    if (short && at.y > 0.85) a = 0.9 + rng() * 0.7;
+    else if (atx < -0.2) a = -1.5 + rng() * 1.1;
+    else if (atx > 0.12) a = 0.3 + rng() * 1.1;
+    else a = -0.5 + rng();
+    const good = Math.abs(atx) < 0.16 && d.bounce && d.bounce.z > 3.5 && d.bounce.z < 6.6 && !d.spin;
+    if (good && rng() < 0.4) shot = "defend";
+    else if (rng() < 0.15) shot = "loft";
+    const error = gauss() * cpuTimingSpread({ delivery: d, atx, meter: null, level });
+    const pressTime = contactPlan(d).t - SWING_LEAD[shot] + error;
+    later(Math.max(0, c.releaseAt + pressTime - clock.game), () => { if (ballCtx === c) pressShot(shot, c.releaseAt + pressTime, { x: Math.sin(a), y: Math.cos(a) }, null); });
   }
 
   function playShot(shot, at) {
-    if (state !== "runup" && state !== "live") return;
-    if (!ballCtx || ballCtx.press) return;
-    const tau = at - ballCtx.releaseAt;
-    if (tau < -0.15) return;                  /* too early to count: ignore */
+    if (BOWLING) return;
     /* S / down is straight back past the bowler, W / up behind the batter */
     const raw = currentAim();
-    const aim = { x: raw.x, y: -raw.y };
     const special = !!(input.shift || (input.keys.has("q") && input.keys.has("e")));
     const foot = special ? "front" : input.keys.has("q") ? "front" : input.keys.has("e") ? "back" : null;
+    pressShot(shot, at, { x: raw.x, y: -raw.y }, foot, special);
+  }
+  function pressShot(shot, at, aim, foot, special = false) {
+    if (state !== "runup" && state !== "live") return;
+    if (!ballCtx || ballCtx.press || ballCtx.resolved) return;
+    const tau = at - ballCtx.releaseAt;
+    if (tau < -0.15) return;                  /* too early to count: ignore */
     const planB = contactPlan(ballCtx.delivery, foot ? foot === "front" : null);
     const info = pickShot({ aim, shot, foot, special, plan: planB });
     ballCtx.press = { shot, tau, aim, stroke: info };
     resolveNow({ pressTime: tau, shot, aim, angle: info.angle, front: info.front, family: info.family, auto: info.auto, suit: shotSuit(info, planB, ballCtx.delivery),
-      windowScale: input.device === "touch" ? TOUCH_WINDOWS : 1 });
+      windowScale: input.device === "touch" && !BOWLING ? TOUCH_WINDOWS : 1 });
     ballCtx.plan = ballCtx.result.plan;
     const result = ballCtx.result;
     const contactAt = result.grade === "miss" || result.kind === "beaten" || result.kind === "bowled"
@@ -669,6 +845,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     if (r.runs === 4) session.fours += 1;
     if (r.runs === 6) session.sixes += 1;
     if (r.out) session.outs += 1;
+    else if (!r.runs) session.dots += 1;
     session.grades[r.grade] = (session.grades[r.grade] || 0) + 1;
     if (r.flight && r.kind !== "caught") {
       const end = r.flight.overRope || r.flight.end;
@@ -684,6 +861,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   /* ---------- HUD helpers ---------- */
   function updateScore() {
     $("runs").textContent = session.runs;
+    if ($("wkts")) $("wkts").textContent = session.outs;
     $("balls").textContent = session.balls;
     $("over").innerHTML = session.over.map((v) => `<i class="${v === "W" ? "is-out" : v === "4" || v === "6" ? "is-boundary" : v === "0" ? "is-dot" : ""}">${v === "0" ? "•" : v}</i>`).join("");
   }
@@ -742,6 +920,8 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     state = "summary";
     hideCallout();
     $("timing").hidden = true;
+    targetRing.visible = false;
+    if (BOWLING) { showBowlingSummary(); return; }
     const all = readBest();
     const key = `${drill}:${level}`;
     const previous = all[key] || 0;
@@ -785,6 +965,40 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     try { window.dispatchEvent(new CustomEvent("wcc:nets-complete", { detail: { drill, level, runs: session.runs, balls: session.balls } })); } catch (_) { /* optional */ }
   }
 
+  function showBowlingSummary() {
+    const all = readBest();
+    const key = `${drill}:${level}`;
+    /* best spell: most wickets, then fewest runs; stored as wickets * 1000 - runs */
+    const mark = session.outs * 1000 - session.runs;
+    const previous = all[key];
+    const newBest = previous == null || mark > previous;
+    if (newBest) { all[key] = mark; saveBest(all); }
+    const best = previous != null ? `${Math.ceil(previous / 1000)}-${Math.ceil(previous / 1000) * 1000 - previous}` : "";
+    const overs = `${Math.floor(session.balls / 6)}${session.balls % 6 ? `.${session.balls % 6}` : ""}`;
+    const econ = session.balls ? (session.runs * 6 / session.balls).toFixed(1) : "0.0";
+    const g = session.grades;
+    $("summary").innerHTML = `
+      <p class="g-kicker">Spell complete · ${DRILL_NAMES[drill]} · ${level}</p>
+      <h2>${session.outs}-${session.runs} <small>off ${overs} overs</small></h2>
+      ${newBest && previous != null ? `<p class="g-best">Your best spell in this net</p>` : best ? `<p class="g-sub">Best: ${best}</p>` : ""}
+      <div class="g-summary-grid">
+        <dl class="g-stats">
+          <div><dt>Wickets</dt><dd>${session.outs}</dd></div>
+          <div><dt>Runs</dt><dd>${session.runs}</dd></div>
+          <div><dt>Economy</dt><dd>${econ}</dd></div>
+          <div><dt>Dot balls</dt><dd>${session.dots}</dd></div>
+          <div><dt>Fours</dt><dd>${session.fours}</dd></div>
+          <div><dt>Sixes</dt><dd>${session.sixes}</dd></div>
+          <div><dt>Beaten / left</dt><dd>${g.miss + g.leave}</dd></div>
+          <div><dt>Middled</dt><dd>${g.perfect + g.good}</dd></div>
+        </dl>
+      </div>
+      <div class="g-actions"><button type="button" class="g-btn g-btn-primary" data-act="again">Bowl again</button><button type="button" class="g-btn" data-act="quit">Back to nets</button></div>`;
+    $("summary").hidden = false;
+    $("summary").querySelector("button").focus();
+    try { window.dispatchEvent(new CustomEvent("wcc:nets-complete", { detail: { drill, level, wickets: session.outs, runs: session.runs, balls: session.balls } })); } catch (_) { /* optional */ }
+  }
+
   /* ---------- Frame update ---------- */
   const tmp = new THREE.Vector3();
   let raf = 0;
@@ -795,13 +1009,15 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
     if (!c) { ball.show(false); return; }
     const tau = now - c.releaseAt;
     if (tau < 0) {
+      /* the machine's ball is out of sight in the feed until it fires */
+      if (machine) { ball.show(false); return; }
       (realBowler && c.delivery ? realBowler.ballHold : bowler.ballHold).getWorldPosition(tmp);
       ball.show(true);
       ball.place(tmp);
       ball.trail.visible = false;
       return;
     }
-    if (!c.trailReset) { c.trailReset = true; ball.resetTrail(); }
+    if (!c.trailReset) { c.trailReset = true; ball.resetTrail(); ball.show(true); }
     ball.trail.visible = true;
     const r = c.result;
     const hit = r && r.flight && (r.kind === "hit" || r.kind === "edge" || r.kind === "caught");
@@ -810,9 +1026,18 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
         c.contactDone = true;
         c.flightStart = c.releaseAt + c.plan.t;
         if (r.kind === "hit") audio.bat(r.quality || 0.5); else audio.edge();
-        if (r.flight.distance > 14 && r.kind !== "caught") later(0.22, () => { if (ballCtx === c) { cam.mode = "follow"; cam.snap = true; } });
+        c.netHit = netHitOf(r.flight.samples);
+        if (r.flight.distance > 14 && r.kind !== "caught" && !c.netHit) later(0.22, () => { if (ballCtx === c) { cam.mode = "follow"; cam.snap = true; } });
       }
-      const p = sampleAt(r.flight.samples, now - c.flightStart);
+      const t = now - c.flightStart;
+      /* into the netting: the ball stops there and drops to the foot of the net */
+      if (c.netHit && t >= c.netHit.t) {
+        const k = t - c.netHit.t;
+        const y = Math.max(PITCH.ballRadius, c.netHit.y - 4.9 * k * k);
+        ball.place({ x: c.netHit.x, y, z: c.netHit.z }, null);
+        return;
+      }
+      const p = sampleAt(r.flight.samples, t);
       ball.place(p);
       return;
     }
@@ -825,6 +1050,19 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
       breakStumps(c.delivery.stumps.x);
       later(0.12, () => { if (ballCtx === c) { cam.mode = "wicket"; cam.snap = true; } });
     }
+  }
+
+  /* the first point of a hit's flight where it meets our lane's netting */
+  function netHitOf(samples) {
+    for (let i = 1; i < samples.length; i++) {
+      const hit = lanes.stop(samples[i], samples[i - 1]);
+      if (hit) {
+        const a = samples[i - 1], b = samples[i];
+        const span = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        return { ...hit, t: a.t + (b.t - a.t) * Math.min(1, Math.hypot(hit.x - a.x, hit.z - a.z) / span) };
+      }
+    }
+    return null;
   }
 
   const flying = [];
@@ -900,7 +1138,6 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
           c.calloutShown = true;
           showCallout(r);
           showTiming(r);
-          if (r.runs === 6) { audio.cheer(true); crowdCheer(1); } else if (r.runs === 4) { audio.cheer(false); crowdCheer(0.6); }
           finishBall();
         }
       }
@@ -964,6 +1201,7 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
   }
 
   function updateAimArrow(dt) {
+    if (BOWLING) { if (state === "aim" && !paused) moveTarget(dt); return; }
     const aim = currentAim();
     const live = state === "runup" || state === "live";
     const show = live && (Math.hypot(aim.x, aim.y) > 0.3) && !(ballCtx && ballCtx.press);
@@ -1030,6 +1268,11 @@ function createSession({ drill = "pace", level = "Club", action = "auto", batter
       updateBall(now);
       updateFlying(dt);
       updateWorld(now, dt);
+      if (machine) {
+        machine.update(dt);
+        const c = ballCtx, tau = c ? now - c.releaseAt : -99;
+        machine.fade(c && tau > -0.15 && tau < c.plan.t + 1.2 ? 0.12 : 1, dt);
+      }
     }
     updateAimArrow(dtReal);
     updateCamera(dtReal, now);

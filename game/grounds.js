@@ -174,6 +174,28 @@ export const GROUNDS = {
     spider: false
   }
 };
+/* The training ground: a team's own practice facility, for the Practice
+   Nets (the net lanes are added by game/net-lane.js) and the practice match.
+   A small open field with a low picket fence and no advertising boards, a
+   single-storey clubhouse, a long low practice building with the indoor
+   school, a few trees and open country. No stands, no crowd (quiet: the
+   match plays no crowd sound), no floodlights. */
+GROUNDS.academy = {
+  seats: ["#2a3f7a"],
+  land: "#5d8a43", grass: "#ffffff", apron: "#4a8038", fence: "picket", boards: false, quiet: true, air: 1.1,
+  parts: [
+    { type: "pavilion", a: 272, r: 95, w: 22, floors: 1, wall: "#e9e4d8", roof: "#43505c", trim: "#ffffff", clock: false },
+    { type: "pavilion", a: 205, r: 104, w: 46, depth: 18, floors: 1, wall: "#cfd5db", roof: "#2f5d8a", trim: "#eef1f4", clock: false, roofH: 3 },
+    { type: "trees", kind: "oak", from: 120, to: 175, r0: 96, r1: 120, n: 9, seed: 31 },
+    { type: "trees", kind: "oak", from: 300, to: 345, r0: 96, r1: 116, n: 7, seed: 32 },
+    { type: "trees", kind: "gum", from: 20, to: 80, r0: 110, r1: 140, n: 8, seed: 33 },
+    { type: "trees", kind: "oak", from: 225, to: 255, r0: 118, r1: 140, n: 6, seed: 34 },
+    { type: "hills", r: 420, h: 26, colour: "#7d8a5a", seed: 35, depth: 220 },
+    { type: "screen", a: 0, r: 96, y: 3.5, w: 8, h: 4, score: true }
+  ],
+  lights: { type: "none" },
+  spider: false
+};
 /* the grounds from round the world (world-grounds.js) are built the same way */
 Object.assign(GROUNDS, WORLD_GROUNDS);
 

@@ -19,6 +19,7 @@ import { pickShot, shotSuit, shotGuide } from "./shots.js";
 import { cpuTimingSpread } from "./cpu-bat.js";
 import { makePressClock, timingOffset, TOUCH_WINDOWS } from "./press-time.js";
 import { buildWorld, buildBall } from "./world.js";
+import { GROUNDS } from "./grounds.js";
 import { loadRig } from "./rig.js";
 import { createSquadBatter, createSquadBowler, rigKit, lookFor } from "./squad-nets.js";
 import { strokeFor, BATTER_SPOT, KITS } from "./figure.js";
@@ -362,6 +363,10 @@ function createSession(options) {
     const team = who === "bat" ? (inn ? inn.bat : null) : who === "bowl" ? (inn ? inn.bowl : null) : who;
     lastCheerAt = clock.game;
     worldCheer(amount, team);
+  }
+  /* a training ground (grounds.js quiet) has no crowd, so no crowd sound */
+  if (options.venue && GROUNDS[options.venue] && GROUNDS[options.venue].quiet) {
+    for (const k of ["startAmbience", "chants", "crowd", "cheer", "wave", "swell"]) audio[k] = () => {};
   }
   /* the crowd's sound: chants in quiet spells, and the Mexican wave's roar going round */
   audio.chants(true);
@@ -3799,7 +3804,14 @@ function createSession(options) {
       more: options.noRestart ? "" : back
     });
     if (options.onComplete && !recorded) { recorded = true; try { options.onComplete(match); } catch (error) { console.error(error); } }
-    try { window.dispatchEvent(new CustomEvent("wcc:practice-match-complete", { detail: { level, result: res.text, won } })); } catch (_) { /* optional */ }
+    /* the Home news card turns this into a headline (news-feed.js) */
+    const star = playerOfMatch(match, res.winner);
+    const kind = STORY ? "story" : options.cwc ? "cwc" : options.comp ? options.comp.kind : quick ? "quick" : "practice";
+    try {
+      window.dispatchEvent(new CustomEvent("wcc:practice-match-complete", { detail: { level, result: res.text, won,
+        teams: teams.map((t) => t.name), codes: teams.map((t) => t.code), user: USER, winner: res.winner, by: res.by, margin: res.margin,
+        label: options.label || (quick ? "Quick Match" : "Practice match"), kind, star: star ? { name: star.name, line: star.line } : null } }));
+    } catch (_) { /* optional */ }
   }
 
   let umpireSignalUntil = 0;
