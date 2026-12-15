@@ -378,7 +378,14 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
        another controller started on the same player) is stopped; before,
        they kept their full weight and the pose became a blend of five clips
        (the bowler stood off his feet, turned 70° away) */
-    for (const a of mixer._actions) if (a !== action && a !== fadeFrom && (a.isRunning() || a.enabled && a.getEffectiveWeight() > 0)) a.stop();
+    /* over a copy: stop() reorders mixer._actions (the stopped one is swapped
+       to the end of the active ones), so walking the live list skipped the
+       action swapped into its place. That one kept full weight and was blended
+       in: the bowler's run-up and delivery took a share of whatever he did
+       last ball (standing, walking back), so they changed from ball to ball
+       and the release point moved by up to 0.7 m. Any action still scheduled
+       counts too: one held with timeScale 0 is not "running" but still blends */
+    for (const a of [...mixer._actions]) if (a !== action && a !== fadeFrom && (a.isScheduled() || a.isRunning() || a.enabled && a.getEffectiveWeight() > 0)) a.stop();
     if (fadeFrom) action.crossFadeFrom(fadeFrom, fade, false);
     action.play();
     current = action;

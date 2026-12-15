@@ -311,32 +311,77 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
   const ballHold = player.bones.prop_R;
   const v = () => new THREE.Vector3();
 
-  /* the bowling actions: three pace (a classic side-on fast action, a slingy
-     round-arm one, a chest-on medium-pacer) and two spin (finger spin, wrist
-     spin). An older clip pack has only bowl_fast and bowl_spin. */
-  const ACTION_CLIP = { fast: "bowl_fast", sling: "bowl_sling", medium: "bowl_medium", express: "bowl_express", skiddy: "bowl_skiddy", off: "bowl_spin", leg: "bowl_legspin" };
+  /* the bowling actions, one per type: a side-on fast action, a chest-on
+     fast-medium one, finger spin and wrist spin. A left-armer is the same
+     action mirrored. (The pack's sling, express and skiddy clips are no longer
+     used: older names map onto the two pace actions.) */
+  const ACTION_CLIP = { fast: "bowl_fast", medium: "bowl_medium", off: "bowl_spin", leg: "bowl_legspin" };
+  const ALIAS = { express: "fast", sling: "fast", skiddy: "medium" };
   const SPIN_CLIPS = new Set(["bowl_spin", "bowl_legspin"]);
+
+  /* A legal action: the bowling arm stays straight from the moment the upper
+     arm comes up past the horizontal until the ball is let go (the law allows
+     15 degrees of straightening; the generated spin clips straightened 15-21).
+     From LOCK[name] (clip seconds) the elbow is opened out to its straightest,
+     and held there through the release, easing off over the follow-through.
+     Done in the upper arm's own space, so a mirrored left-armer is the same. */
+  const LOCK = { bowl_fast: 0.6, bowl_medium: 0.6, bowl_spin: 0.56, bowl_legspin: 0.56 };
+  const B = player.bones;
+  const eLocal = v(), hLocal = v(), uDir = v(), fDir = v(), nAxis = v();
+  const qTurn = new THREE.Quaternion();
+  function elbowAngle() {
+    eLocal.copy(B.forearm_R.position);
+    hLocal.copy(B.hand_R.position).multiply(B.forearm_R.scale).applyQuaternion(B.forearm_R.quaternion);
+    uDir.copy(eLocal).negate();
+    return uDir.angleTo(hLocal);
+  }
+  let STRAIGHT = 0;
+  function lockElbow(name, t) {
+    if (!STRAIGHT || !B.forearm_R || !B.hand_R || LOCK[name] == null) return;
+    const rel = CLIPS[name] ? CLIPS[name].release : 0.9;
+    const w = THREE.MathUtils.smoothstep(t, LOCK[name] - 0.08, LOCK[name]) * (1 - THREE.MathUtils.smoothstep(t, rel + 0.06, rel + 0.26));
+    if (w <= 0) return;
+    const now = elbowAngle();
+    const open = (STRAIGHT - now) * w;
+    if (open <= 1e-4) return;
+    /* turn the forearm about the elbow's hinge (normal to upper arm and forearm), away from the upper arm */
+    nAxis.crossVectors(uDir, hLocal);
+    if (nAxis.lengthSq() < 1e-12) return;
+    qTurn.setFromAxisAngle(nAxis.normalize(), open);
+    B.forearm_R.quaternion.premultiply(qTurn);
+  }
+  /* the straightest the arm goes in the fast action, measured once */
+  if (rig.clips.bowl_fast && B.forearm_R && B.hand_R) {
+    const dur = rig.manifest.clips.bowl_fast.duration;
+    for (let t = 0; t <= dur; t += 1 / 30) STRAIGHT = Math.max(STRAIGHT, sampleClip(player, "bowl_fast", t, elbowAngle));
+  }
+  const posed = (name, time, fn) => sampleClip(player, name, time, () => { lockElbow(name, time); player.root.updateMatrixWorld(true); return fn(); });
+
   /* measured once per delivery clip, with the root at the origin */
   const CLIPS = {};
   for (const name of Object.values(ACTION_CLIP)) {
     if (!rig.manifest.clips[name] || !rig.clips[name]) continue;
     const c = rig.manifest.clips[name];
     const release = c.events.release;
-    const hand = sampleClip(player, name, release, () => ballHold.getWorldPosition(v()));
+    CLIPS[name] = { name, release, duration: c.duration };
+    const hand = posed(name, release, () => ballHold.getWorldPosition(v()));
     const toe = sampleClip(player, name, release, () => (player.bones.toe_L || player.bones.foot_L).getWorldPosition(v()));
     const hipsStart = sampleClip(player, name, 0, () => player.bones.hips.getWorldPosition(v()));
     const hipsEnd = sampleClip(player, name, c.duration, () => player.bones.hips.getWorldPosition(v()));
-    CLIPS[name] = { name, release, duration: c.duration, hand, toe, hipsStart, hipsEnd };
+    Object.assign(CLIPS[name], { hand, toe, hipsStart, hipsEnd });
   }
   const RUN = rig.manifest.clips.bowler_run.duration;
   const POPPING_Z = 20.12 - 1.22;              /* bowler's popping crease */
   /* the hand at release, this far wide of middle stump: his body runs past
      the stumps and the umpire, not over them (0.34 for a quick had him on top
      of the stumps) */
-  const RELEASE_X = { bowl_fast: -0.56, bowl_sling: -0.62, bowl_medium: -0.54, bowl_express: -0.56, bowl_skiddy: -0.6, bowl_spin: -0.62, bowl_legspin: -0.6 };
-  /* top speed in the run-up, m/s: a quick reaches about 7 at the crease */
-  const RUN_SPEED = { bowl_fast: 7.0, bowl_sling: 6.8, bowl_medium: 5.6, bowl_express: 7.4, bowl_skiddy: 6.2, bowl_spin: 3.2, bowl_legspin: 3.0 };
-  const kindOf = (name) => (SPIN_CLIPS.has(name) ? "spin" : "fast");
+  const RELEASE_X = { bowl_fast: -0.56, bowl_medium: -0.54, bowl_spin: -0.62, bowl_legspin: -0.6 };
+  /* top speed in the run-up, m/s: a quick reaches about 7 at the crease, a
+     fast-medium bowler a bit under 6, a finger spinner jogs in, a wrist
+     spinner bounds in a touch slower */
+  const RUN_SPEED = { bowl_fast: 7.0, bowl_medium: 5.8, bowl_spin: 3.3, bowl_legspin: 3.0 };
+  /* the run-up's length goes by type: runTimes.fast / .medium / .spin */
+  const kindOf = (name) => (SPIN_CLIPS.has(name) ? "spin" : name === "bowl_medium" && runTimes && runTimes.medium ? "medium" : "fast");
   /* seconds from the start of the run-up to the delivery clip (the nets start
      the run 2.3 s / 1.4 s before release). runTimes.ready: of that, how long
      he stands at his mark first (the bowler_ready clip: shines the ball, eyes
@@ -364,6 +409,7 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
   /* which action he bowls with, pace and spin (game/squads.js bowlStyle) */
   const style = { pace: "fast", spin: "off" };
   function setStyle(action) {
+    action = ALIAS[action] || action;
     if (action === "off" || action === "leg") style.spin = action;
     else if (ACTION_CLIP[action]) style.pace = action;
   }
@@ -459,6 +505,9 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
       player.root.position.copy(pivot);
       player.root.rotation.y = 0;
       walkFrom = null;
+      player.mixer.update(0);
+      lockElbow(info.name, a.time);
+      return;
     } else {
       if (!walkFrom) walkFrom = { x: pivot.x + info.hipsEnd.x * arm, z: pivot.z + info.hipsEnd.z };
       if (tau < wait && !resumed) {
@@ -503,5 +552,12 @@ export async function createSquadBowler({ kit, skin, lod = 0, runTimes = null })
     player.mixer.update(0);
   }
 
-  return { root: player.root, ballHold, prepare, update, resume, player, setArm, setStyle, get arm() { return arm; }, get action() { return info ? info.name : null; } };
+  /* seconds from the start of his run-up (at his mark) to the release, for the
+     action he is set to bowl next */
+  function runTimeFor(spin) {
+    const want = ACTION_CLIP[spin ? style.spin : style.pace];
+    const name = CLIPS[want] ? want : spin ? "bowl_spin" : "bowl_fast";
+    return RUN_TIME[name] + CLIPS[name].release;
+  }
+  return { root: player.root, ballHold, prepare, update, resume, player, setArm, setStyle, runTimeFor, get arm() { return arm; }, get action() { return info ? info.name : null; } };
 }
