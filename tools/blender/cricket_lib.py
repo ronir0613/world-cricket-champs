@@ -56,7 +56,7 @@ def smooth(x, a, b):
 REGIONS = ["skin", "shirt", "trousers", "white", "helmet", "steel", "shoe", "sole",
            "wood", "grip", "dark", "trim", "strap", "hair", "sticker", "badge",
            "sleeve", "cap", "hat", "kglove", "kweb", "kpad", "ball", "seam",
-           "stump", "bail", "logo", "panel", "sponsor", "spare3", "spare4", "spare5"]
+           "stump", "bail", "logo", "panel", "sponsor", "gold", "lens", "leather"]
 R = {n: i for i, n in enumerate(REGIONS)}
 COLORS = {"skin": "#b98563", "shirt": "#1f5fbf", "trousers": "#1b2a55", "white": "#f1f1ec",
           "helmet": "#14213d", "steel": "#9aa3ad", "shoe": "#efefea", "sole": "#2b2b2b",
@@ -64,7 +64,8 @@ COLORS = {"skin": "#b98563", "shirt": "#1f5fbf", "trousers": "#1b2a55", "white":
           "strap": "#c3c7cc", "hair": "#17110c", "sticker": "#c8102e", "badge": "#f2b705",
           "sleeve": "#b98563", "cap": "#14213d", "hat": "#f2efe6", "kglove": "#f1f1ec",
           "kweb": "#2b2b2b", "kpad": "#f1f1ec", "ball": "#b3121f", "seam": "#f3e9d2",
-          "stump": "#efe6cf", "bail": "#efe6cf", "logo": "#c8102e"}
+          "stump": "#efe6cf", "bail": "#efe6cf", "logo": "#c8102e",
+          "gold": "#b8913f", "lens": "#1c2326", "leather": "#4a2c1c"}
 GX, GY, CELL = 8, 4, 4
 
 

@@ -479,6 +479,83 @@ function stadium(quality, labels = {}) {
    everything that stands still is merged into one vertex-coloured mesh, so a
    dense boundary costs a few draw calls. Angles as for the stadium: 0 is +z
    (the bowler's end), PI/2 is +x. */
+/* The dugouts' clutter: a mini fridge, a drinks cooler on an ice box, water bottles, kit bags,
+   pads, bats, a helmet, gloves and towels. The models are from the Mint free 3D models catalog
+   (CC0), built by tools/blender/build_dugout_props.py into assets/props/dugout_props.glb with
+   vertex colours and no textures, so each dugout's props are merged into one mesh: one draw call.
+   Layout in dugout space (+z towards the field). xa is measured away from the players' gate, so
+   nothing lies on the next batter's way out; the back step and the end seats (0 and 7, which no
+   seated player uses) are the same in both dugouts. Loaded after the ground: until then (or if the
+   file is missing) the dugouts are just bare. */
+function dugoutProps(groups, { FLOOR, STEP }) {
+  const SEAT_F = FLOOR + 0.45, SEAT_B = FLOOR + STEP + 0.45;
+  /* [prop, x, y, z, turn about y, tilt about x, away?] */
+  const LAYOUT = [
+    ["mini-fridge", -3.72, FLOOR + STEP, -2.92, 0, 0, false],
+    ["tennis-racket-bag", 2.65, FLOOR, 0.0, 0.08, 0, true],
+    ["cricket-helmet", 2.6, FLOOR + 0.71, 0.0, 0.5, 0, true],
+    ["gym-duffel-bag", 1.55, FLOOR, 0.06, -0.18, 0, true],
+    ["cricket-batting-gloves", 1.45, FLOOR + 0.53, 0.05, 1.2, 0, true],
+    ["tennis-racket-bag", 0.55, FLOOR, 0.02, -0.06, 0, true],
+    ["cricket-pads", 3.82, FLOOR, -0.4, -0.45, 0, true],
+    ["cricket-bat", 3.2, FLOOR, 0.24, 0.3, 0.2, true],
+    ["cricket-bat", 3.42, FLOOR, 0.24, -0.4, 0.17, true],
+    ["plastic-water-bottle", -0.1, FLOOR, 0.3, 0, 0, true],
+    ["plastic-water-bottle", 0.05, FLOOR, 0.33, 0.6, 0, true],
+    ["sports-water-bottle", 1.95, FLOOR, 0.32, 0.2, 0, true],
+    ["hard-cooler-box", 3.6, 0, 1.1, 0.1, 0, true],
+    ["sports-water-cooler", 3.48, 0.4, 1.1, 0.6, 0, true],
+    ["sports-water-bottle", 3.8, 0.4, 0.98, 0, 0, true],
+    ["sports-water-bottle", 3.82, 0.4, 1.2, 1.1, 0, true],
+    ["folded-bath-towel", -3.15, SEAT_F, -1.1, 0.15, 0, false],
+    ["sports-water-bottle", 3.1, SEAT_F, -1.0, 0, 0, false],
+    ["folded-bath-towel", 3.15, SEAT_B, -2.45, -0.1, 0, false],
+    ["cricket-helmet", -3.15, SEAT_B, -2.42, 0.25, 0, false]
+  ];
+  /* meshopt-compressed files keep positions quantized (int16) under the node's transform:
+     bake the node transform into plain floats before laying the copies out */
+  const toFloat = (geo) => {
+    for (const name of Object.keys(geo.attributes)) {
+      const a = geo.attributes[name];
+      if (a.array instanceof Float32Array && !a.normalized) continue;
+      const out = new Float32Array(a.count * a.itemSize);
+      for (let k = 0; k < a.count; k++) for (let c = 0; c < a.itemSize; c++) out[k * a.itemSize + c] = a.getComponent(k, c);
+      geo.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+    }
+    return geo;
+  };
+  gltfLoader.loadAsync(new URL("../assets/props/dugout_props.glb", import.meta.url).href + ASSET_V).then((gltf) => {
+    gltf.scene.updateMatrixWorld(true);
+    const src = {};
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const g = toFloat(o.geometry.clone());
+      g.applyMatrix4(o.matrixWorld);
+      if (!g.attributes.color) return;
+      for (const k of Object.keys(g.attributes)) if (!["position", "normal", "color"].includes(k)) g.deleteAttribute(k);
+      src[o.name] = src[o.parent && o.parent.name] = g;
+    });
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, "YXZ"), one = new THREE.Vector3(1, 1, 1);
+    groups.forEach((d, i) => {
+      const away = i === 0 ? 1 : -1;            /* the gate is towards local -x in dugout 0, +x in dugout 1 */
+      const geos = [];
+      for (const [name, x, y, z, ry, rx, side] of LAYOUT) {
+        const g = src[name];
+        if (!g) continue;
+        q.setFromEuler(e.set(rx, side ? ry * away : ry, 0));
+        geos.push(g.clone().applyMatrix4(m.compose(new THREE.Vector3(side ? x * away : x, y, z), q, one)));
+      }
+      if (!geos.length) return;
+      const mesh = new THREE.Mesh(mergeGeometries(geos, false), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }));
+      for (const g of geos) g.dispose();
+      mesh.name = "dugout_props";
+      mesh.receiveShadow = true;
+      d.add(mesh);
+    });
+    for (const g of new Set(Object.values(src))) g.dispose();
+  }).catch((err) => console.warn("dugout props failed to load", err));
+}
+
 export const DUGOUT_ANGLES = [-Math.PI / 2 - 0.11, -Math.PI / 2 + 0.11];
 export const DUGOUT_R = 79;
 function boundaryLife(quality, labels = {}) {
@@ -585,15 +662,9 @@ function boundaryLife(quality, labels = {}) {
       block(d, panel, 0.48, 0.55, 0.07, s.x, s.y + 0.45, s.z - 0.33);    /* back */
       block(d, dark, 0.08, 0.37, 0.08, s.x, s.y, s.z - 0.1);             /* pedestal */
     }
-    /* the analyst's desk and laptop, a fridge, drinks and kit bags */
+    /* the analyst's desk and laptop (the fridge, drinks, kit bags and kit: dugoutProps below) */
     block(d, dark, 1.4, 0.74, 0.6, 3.5, FLOOR + STEP, -3.0);
     block(d, mat("#9cc8ff", 0.3), 0.36, 0.24, 0.02, 3.5, FLOOR + STEP + 0.74, -3.08).rotation.x = -0.25;
-    block(d, white, 0.6, 1.7, 0.6, -3.85, FLOOR, -2.95);
-    block(d, mat("#d6ecff", 0.4), 0.5, 1.4, 0.02, -3.85, FLOOR + 0.15, -2.64);
-    for (let k = 0; k < 4; k++) block(d, panel, 0.85, 0.32, 0.36, -3.2 + k * 1.05 + rnd() * 0.2, FLOOR, 0.05 + rnd() * 0.15).rotation.y = (rnd() - 0.5) * 0.4;
-    block(d, mat("#2a6fd6", 0.4), 0.55, 0.45, 0.4, 3.6, 0, 1.1);         /* drinks cooler */
-    block(d, white, 0.55, 0.06, 0.4, 3.6, 0.45, 1.1);
-    for (let k = 0; k < 6; k++) drum(d, mat(k % 2 ? "#f2f2f2" : colour, 0.3), 0.035, 0.24, 3.45 + (k % 3) * 0.12, 0.63, 1.0 + (k > 2 ? 0.14 : 0));
     /* stand-ins: the squad on the benches, the support staff around them */
     seatsFront.forEach((s) => {
       const pl = person({ shirt: colour, trousers: colour, pose: "sit", cap: rnd() < 0.5 ? colour : null });
@@ -832,6 +903,7 @@ function boundaryLife(quality, labels = {}) {
     root.add(mesh);
     return mesh;
   }
+  dugoutProps(dugouts.map((d) => d.group), { FLOOR, STEP });
   group.updateMatrixWorld(true);
   for (const d of dugouts) merge(d.people, false);        /* each squad its own mesh, so it can be hidden */
   merge(group, true);
@@ -863,9 +935,10 @@ function boundaryLife(quality, labels = {}) {
   return {
     group, update,
     dugouts: dugouts.map((d) => ({ group: d.group, seatsFront, seatsBack })),
-    /* the real players sit in dugout i: hide its stand-ins; the reserves warm up by the other one */
-    setBattingDugout(i) {
-      dugouts.forEach((d, k) => { d.people.visible = k !== i; });
+    /* the real players sit in dugout i: hide its stand-ins; the reserves warm up by the other one.
+       both: the fielding side's real reserves sit in the other dugout, so its stand-ins go too */
+    setBattingDugout(i, both = false) {
+      dugouts.forEach((d, k) => { d.people.visible = k !== i && !both; });
       warmSide = i == null ? 1 : 1 - i;
     }
   };

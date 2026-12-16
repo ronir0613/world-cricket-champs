@@ -44,7 +44,16 @@
     "hair_longfall",
     "beard_goatee",
     "beard_full",
-    "beard_moustache"
+    "beard_moustache",
+    "cap_mint",
+    "hat_bucket",
+    "hat_panama",
+    "glasses_aviator",
+    "glasses_square",
+    "watch_digital",
+    "watch_leather",
+    "bracelet_gold",
+    "wristband_R"
   ],
   "lods": "each piece is <piece>_LOD0/1/2; merge one outfit's meshes per LOD into one SkinnedMesh",
   "palette": {
@@ -84,9 +93,9 @@
       "logo",
       "panel",
       "sponsor",
-      "spare3",
-      "spare4",
-      "spare5"
+      "gold",
+      "lens",
+      "leather"
     ],
     "note": "cell i sits at column i % 8, row floor(i / 8) counted from the bottom of the image"
   },

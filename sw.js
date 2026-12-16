@@ -61,6 +61,7 @@ const CORE = [ /* tools/build.mjs writes the real list into the build */
   "assets/props/ball.glb",
   "assets/props/stumps.glb",
   "assets/props/bails.glb",
+  "assets/props/dugout_props.glb",
   "game/venue-preview.js",
   "game/movement-lab.js",
   "vendor/three/addons/loaders/FBXLoader.js",
