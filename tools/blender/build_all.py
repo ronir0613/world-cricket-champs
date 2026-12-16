@@ -31,6 +31,7 @@ sys.path.insert(0, HERE)
 import cricket_lib as L
 import clips as C
 import import_props as I
+import import_accessories as A
 
 PROJECT = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT = os.environ.get("OUT", os.path.join(PROJECT, "assets", "players", "rig"))
@@ -44,7 +45,10 @@ OUTFITS = {"batter": ["body", "helmet", "bat_pads", "bat_gloves"], "bowler": ["b
            "keeper": ["body", "helmet", "keeper_pads", "keeper_gloves"], "umpire": ["body", "hands", "umpire_hat"]}
 # worn or not per player (game/rig.js setLook): the cap, one hairstyle (or none: bald), a beard
 ACCESSORIES = ["cap", "hair_crop", "hair_buzz", "hair_quiff", "hair_swept", "hair_parted", "hair_curly", "hair_afro",
-               "hair_hightop", "hair_long", "hair_bun", "hair_shoulder", "hair_bob", "hair_longfall", "beard_goatee", "beard_full", "beard_moustache"]
+               "hair_hightop", "hair_long", "hair_bun", "hair_shoulder", "hair_bob", "hair_longfall", "beard_goatee", "beard_full", "beard_moustache",
+               # from the Mint catalog (import_accessories.py), worn by a few players only (squad-nets.js lookFor)
+               "cap_mint", "hat_bucket", "hat_panama", "glasses_aviator", "glasses_square",
+               "watch_digital", "watch_leather", "bracelet_gold", "wristband_R"]
 # what the previews show for each outfit on top of its pieces
 PREVIEW_EXTRA = {"fielder": ["cap", "hair_crop"], "bowler": ["hair_quiff"], "batter": ["hair_crop"], "keeper": ["hair_crop"], "umpire": ["hair_crop"]}
 summary = {}
@@ -57,6 +61,13 @@ pieces = {"body": L.build_body(arm), "hands": L.build_hands(arm), "helmet": (Non
           "bat_pads": L.build_pads("bat"), "keeper_pads": L.build_pads("keeper"),
           "bat_gloves": L.build_gloves(arm, "bat"), "keeper_gloves": L.build_gloves(arm, "keeper")}
 pieces.update(L.HAIR_PIECES)
+# caps, hats, sunglasses and watches from the Mint catalog, fitted to this head and these wrists
+hf = A.head_frame(pieces["body"], pieces["cap"])
+for obj in (A.build_cap(hf), A.build_bucket_hat(hf), A.build_panama_hat(hf), A.build_aviators(hf), A.build_shades(hf),
+            A.build_watch(pieces["body"], arm), A.build_watch(pieces["body"], arm, "leather-strap-wrist-watch", "L"),
+            A.build_bracelet(pieces["body"], arm, "R"), A.build_wristband(pieces["body"], arm, "R")):
+    if obj is not None:
+        pieces[obj.name] = obj
 lods = {}
 for name, obj in pieces.items():
     if name != "body":
@@ -72,6 +83,15 @@ all_meshes = [o for objs in lods.values() for o in objs]
 summary["character_kb"] = L.export_glb(os.path.join(OUT, "character.glb"), [arm] + all_meshes,
                                        extra=None if os.environ.get("NO_AO") else dict(export_vertex_color='NAME', export_vertex_color_name="ao"))
 if os.environ.get("ONLY") == "character":
+    # the manifest's palette regions and accessory list describe character.glb: keep them in step
+    mf = os.path.join(OUT, "clips.json")
+    if os.path.exists(mf):
+        with open(mf) as fh:
+            manifest = json.load(fh)
+        manifest["accessories"] = [a for a in ACCESSORIES if a in lods]
+        manifest["palette"]["regions"] = L.REGIONS
+        with open(mf, "w") as fh:
+            json.dump(manifest, fh, indent=2)
     print("SQUAD_SUMMARY " + json.dumps(summary))
     sys.exit(0)
 
@@ -162,7 +182,7 @@ for g in sorted({c.group for c in clips}):
 manifest = {
     "fps": L.FPS,
     "outfits": OUTFITS,
-    "accessories": ACCESSORIES,
+    "accessories": [a for a in ACCESSORIES if a in lods],
     "lods": "each piece is <piece>_LOD0/1/2; merge one outfit's meshes per LOD into one SkinnedMesh",
     "palette": {"size": [L.GX * L.CELL, L.GY * L.CELL], "cell": L.CELL, "columns": L.GX, "regions": L.REGIONS,
                 "note": "cell i sits at column i % 8, row floor(i / 8) counted from the bottom of the image"},

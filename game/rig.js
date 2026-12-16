@@ -21,7 +21,7 @@ const PROPS = new URL("../assets/props/", import.meta.url).href;
 /* the models are meshopt-compressed (tools/compress-models.mjs) */
 export const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /* bumped whenever tools/blender/build_all.py writes new models, so no device keeps an old copy */
-export const ASSET_V = "?v=17";
+export const ASSET_V = "?v=18";
 
 export const KITS = {
   blue: { shirt: "#1f5fbf", trousers: "#1b2a55", helmet: "#1b3266", cap: "#14213d", trim: "#f2b705", badge: "#f2b705", grip: "#c8102e" },
@@ -59,7 +59,8 @@ function paletteTexture(manifest, kit) {
   const { size, cell, columns, regions } = manifest.palette;
   const base = { skin: "#b98563", white: "#f1f1ec", steel: "#9aa3ad", shoe: "#efefea", sole: "#2b2b2b", wood: "#e2c48f",
     dark: "#1a1410", strap: "#c3c7cc", hair: "#17110c", sticker: "#c8102e", sleeve: kit.skin || "#b98563", hat: "#f2efe6",
-    kglove: "#f1f1ec", kweb: "#2b2b2b", kpad: "#f1f1ec", ball: "#b3121f", seam: "#f3e9d2", stump: "#efe6cf", bail: "#efe6cf", logo: "#c8102e" };
+    kglove: "#f1f1ec", kweb: "#2b2b2b", kpad: "#f1f1ec", ball: "#b3121f", seam: "#f3e9d2", stump: "#efe6cf", bail: "#efe6cf", logo: "#c8102e",
+    gold: "#b8913f", lens: "#1c2326", leather: "#4a2c1c" };
   /* the shirt's second tone (shoulders, sleeves, flanks) sits between the shirt and
      the trousers; the sponsor's band is white on a coloured shirt, the cap colour on whites */
   const shirt = new THREE.Color(kit.shirt || "#1f5fbf");
@@ -102,7 +103,9 @@ const FINISH = {
   white: [0.7, 0], kpad: [0.7, 0], kglove: [0.66, 0], kweb: [0.6, 0],
   shoe: [0.5, 0], sole: [0.85, 0],
   wood: [0.42, 0], grip: [0.78, 0], sticker: [0.38, 0],
-  ball: [0.34, 0], seam: [0.75, 0], stump: [0.4, 0], bail: [0.4, 0]
+  ball: [0.34, 0], seam: [0.75, 0], stump: [0.4, 0], bail: [0.4, 0],
+  /* accessories (sunglasses, watches, bracelet): brushed gold, smoked lenses, worn leather */
+  gold: [0.38, 0.8], lens: [0.25, 0], leather: [0.7, 0]
 };
 let finishTex = null;
 function finishTexture(manifest) {
@@ -220,11 +223,23 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
   }
   for (const m of Object.values(byName)) m.parent.remove(m);
   let lodNow = lod;
-  const look = { cap: role === "fielder", hair: "crop", beard: null, hairColor: null, face: null };
+  const look = { cap: role === "fielder", hat: "cap", hair: "crop", beard: null, hairColor: null, face: null,
+    glasses: null, watch: null, wrist: null };
   const headgear = () => role === "batter" || role === "keeper" || role === "umpire" || (role === "fielder" && look.cap);
+  /* the Mint accessories (tools/blender/import_accessories.py): a fielder's hat in place of the cap,
+     sunglasses, a watch on the left wrist and a sweatband or bracelet on the right. Never on a batter
+     or keeper (helmet and gloves) and never on the bowler while he bowls: the same man wears his
+     extras again when he is back in the field, on a fielder model */
+  const HATS = { cap: "cap", mint: "cap_mint", bucket: "hat_bucket", panama: "hat_panama" };
+  const extras = role !== "batter" && role !== "keeper" && role !== "bowler";
+  const bareHead = extras, bareWrists = extras;
   function showLook() {
     const hair = look.hair === "bald" ? null : headgear() || !acc[`hair_${look.hair}`] ? "hair_crop" : `hair_${look.hair}`;
-    const on = new Set([hair, look.beard ? `beard_${look.beard}` : null, role === "fielder" && look.cap ? "cap" : null]);
+    const hat = role === "fielder" && look.cap ? (acc[HATS[look.hat]] ? HATS[look.hat] : "cap") : null;
+    const on = new Set([hair, look.beard ? `beard_${look.beard}` : null, hat,
+      bareHead && look.glasses ? `glasses_${look.glasses}` : null,
+      bareWrists && look.watch ? `watch_${look.watch}` : null,
+      bareWrists && look.wrist === "band" ? "wristband_R" : bareWrists && look.wrist === "bracelet" ? "bracelet_gold" : null]);
     for (const [name, meshes] of Object.entries(acc)) meshes.forEach((m, k) => { m.visible = on.has(name) && k === lodNow; });
   }
   showLook();
@@ -406,7 +421,8 @@ async function createPlayer(role, { kit = KITS.blue, lod = 0 } = {}) {
     setLod(i) { lodNow = i; lods.forEach((m, k) => { m.visible = k === i; }); showLook(); },
     setKit(k) { kitNow = k; applyPalette(); },
     /* { hair: crop|buzz|quiff|swept|parted|curly|afro|hightop|long|bun|shoulder|bob|longfall (story cast)|bald,
-         beard: null|goatee|full|moustache, cap: bool (fielders), hairColor,
+         beard: null|goatee|full|moustache, cap: bool (fielders), hat: cap|mint|bucket|panama (the cap's style), hairColor,
+         glasses: null|aviator|square, watch: null|digital|leather, wrist: null|band|bracelet,
          face: { w, h, d } head-shape scales near 1 } */
     setLook(next = {}) {
       const colour = look.hairColor;

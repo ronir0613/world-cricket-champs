@@ -454,6 +454,12 @@ function createSession(options) {
   ];
   const dugoutCast = [];
   let castSide = null;
+  /* the fielding side's reserves in their own dugout (world.js hides the stand-in figures in both
+     dugouts once they are seated). Seats as world.js numbers them, not mirrored: the end seats
+     (0 and 7) hold towels and a helmet (world.js dugoutProps) */
+  const RESERVE_CAST = [{ seat: ["front", 2], skin: 4 }, { seat: ["front", 3], skin: 0 }, { seat: ["front", 5], skin: 2 },
+    { seat: ["back", 3], skin: 1 }, { seat: ["back", 4], skin: 5 }];
+  const reserveCast = [];
   const dugoutFrame = (i) => {
     const g = dugouts[i].group;
     g.updateMatrixWorld(true);
@@ -475,6 +481,17 @@ function createSession(options) {
       castClip(c, clip, 0.05 + Math.random() * 0.9);
     }
   }
+  function seatReserves(i) {
+    const D = dugoutFrame(i);
+    for (const c of reserveCast) {
+      const [row, k] = c.seat;
+      const s = dugouts[i][row === "front" ? "seatsFront" : "seatsBack"][k];
+      c.player.root.position.copy(D.at(s.x, s.y, s.z));
+      c.player.root.quaternion.copy(D.q);
+      c.clip = null;
+      castClip(c, "sit_idle", 0.05 + Math.random() * 0.9);
+    }
+  }
   function castClip(c, name, offset = 0) {
     if (c.clip === name) return;
     c.clip = name;
@@ -489,9 +506,15 @@ function createSession(options) {
       c.player.setKit(rigKit(teams[side].kit, SKINS[c.skin]));
       if (c.player.setLook) c.player.setLook(lookFor(`${teams[side].short}~${i}`, teams[side].short));
     });
-    setBattingDugout(side);
+    const other = 1 - side;
+    reserveCast.forEach((c, i) => {
+      c.player.setKit(rigKit(teams[other].kit, SKINS[c.skin]));
+      if (c.player.setLook) c.player.setLook(lookFor(`${teams[other].short}~r${i}`, teams[other].short));
+    });
+    setBattingDugout(side, reserveCast.length > 0);
     castSide = side;
     seatCast(side);
+    if (reserveCast.length) seatReserves(other);
   }
   function updateDugout(dt) {
     for (const c of dugoutCast) {
@@ -508,6 +531,7 @@ function createSession(options) {
       }
       c.player.update(dt);
     }
+    for (const c of reserveCast) c.player.update(dt);
   }
   const handCache = new Map();
   /* Where the catching hand is, relative to the player's feet (yaw 0), at time t of a clip. */
@@ -583,6 +607,9 @@ function createSession(options) {
     /* the batting side in its dugout: five team-mates and the next batter, padded up */
     const castMade = await Promise.all(DUGOUT_CAST.map((c) => rig.createPlayer(c.role, { kit: kitOf(teams[0], c.skin), lod: c.far ? farLod : rigLod })));
     castMade.forEach((player, i) => { dugoutCast.push({ ...DUGOUT_CAST[i], player, clip: null }); scene.add(player.root); });
+    /* and the fielding side's reserves in theirs, far detail: they are only ever seen across the ground */
+    const reservesMade = await Promise.all(RESERVE_CAST.map((c) => rig.createPlayer("fielder", { kit: kitOf(teams[1], c.skin), lod: farLod })));
+    reservesMade.forEach((player, i) => { reserveCast.push({ ...RESERVE_CAST[i], player, clip: null }); scene.add(player.root); });
     const umpireKit = { ...rigKit({ shirt: "#f4f2ea", trousers: "#2b2f36", helmet: "#f2efe6", trim: "#f4f2ea" }, SKINS[5]), hat: "#f2efe6", sleeve: "#f4f2ea" };
     umpire = await rig.createPlayer("umpire", { kit: umpireKit, lod: rigLod });
     umpire.root.rotation.y = Math.PI;
@@ -620,6 +647,7 @@ function createSession(options) {
     for (const b of batters) b.root.visible = v;
     for (const u of [umpire, legUmpire]) if (u) u.root.visible = v;
     for (const c of dugoutCast) c.player.root.visible = v;
+    for (const c of reserveCast) c.player.root.visible = v;
   }
   loading.then(() => { if (castHidden) setCastVisible(false); }).catch(() => {});
   const pre = createPrematch({ scene, teams, skins: SKINS, lod: rigLod, farLod, dugoutFrame, reduceMotion: !!settings.reduceMotion });
@@ -5004,7 +5032,7 @@ function createSession(options) {
       get ballPos() { return ball.ball.position; }, get umpire() { return umpire; }, get legUmpire() { return legUmpire; }, get bowlerW() { return bowlerW; },
       get strikerModel() { return match && match.current ? modelOf.get(match.current.striker) : null; }, get nonStrikerModel() { return match && match.current ? modelOf.get(match.current.nonStriker) : null; },
       get shotActor() { return shotActor; }, get uprightFixes() { return uprightFixes; }, strikerHand: () => strikerHand(), director, cutscenes, chooseBowler, showBowlerPick, switchSide, applyClock, fieldMap, openField, setUserField, get fieldPlan() { return fieldPlan; }, get phase() { return phase; }, commentary, runToss, showToss, get now() { return clock.game; }, get paused() { return paused; }, get timeouts() { return timeouts.length; }, get pending() { return timeouts.map((t) => [+t.at.toFixed(2), String(t.fn).slice(0, 60)]); }, get ballCtx() { return ballCtx; }, fielders, get batters() { return batters; },
-      camera, scene, renderer, bowlPlan, begin, callRun, sendBack, bowlPress, lockRelease, startShot, endShot, dugoutCast, handOffset, scenesFor, planFielders, updateFielder, startHighlight, stopReplay, get lastBall() { return lastBall; },
+      camera, scene, renderer, bowlPlan, begin, callRun, sendBack, bowlPress, lockRelease, startShot, endShot, dugoutCast, reserveCast, handOffset, scenesFor, planFielders, updateFielder, startHighlight, stopReplay, get lastBall() { return lastBall; },
       appealFlow, runOutFlow, padHit, tape, reviews, skipNow, answerReview, autoplay, showBreak, requestDeclare, followOnChoice, startNextDay, get prefs() { return prefs; }, get simRun() { return simRun; }, advanceDown, get replayView() { return replayView; }, get cam() { return cam; }, wicket, breakStumps,
       shotPerfect(shot, offset = 0, aim) { const c = ballCtx; if (aim) { input.state.padAim.x = aim.x; input.state.padAim.y = aim.y; } playShot(shot, c.releaseAt + c.plan.t - SWING_LEAD[shot] + offset); input.state.padAim.x = input.state.padAim.y = 0; },
       advance(seconds) { const p = paused; paused = false; for (let t = 0; t < seconds; t += 1 / 60) tick(1 / 60); paused = p; clock.frameReal = performance.now(); }

@@ -20,8 +20,8 @@ const GROUPS = ["batting", "bowling", "fielding"];    /* fielding: idle and walk
 const SWEET = new THREE.Vector3(0, -0.77, 0);   /* bat sweet spot, 0.77 m from the top-hand grip */
 const UP = new THREE.Vector3(0, 1, 0);
 
-/* A player's look from his name (or a slot key): hairstyle, beard, hair colour
-   and, for a fielder, whether he wears his cap. The same name always gets the
+/* A player's look from his name (or a slot key): hairstyle, beard, hair colour,
+   for a fielder whether he wears his cap (and which), and the odd extra (shades, a watch). The same name always gets the
    same look, match to match. Lighter hair turns up in a few squads only. */
 const LIGHT_HAIR = new Set(["AUS", "ENG", "NZ", "SA", "IRE", "NED", "SCO"]);
 /* fixed looks for named characters (Story Mode's cast): lookFor returns these
@@ -29,7 +29,7 @@ const LIGHT_HAIR = new Set(["AUS", "ENG", "NZ", "SA", "IRE", "NED", "SCO"]);
 const FIXED_LOOKS = new Map();
 export function registerLook(name, look) { FIXED_LOOKS.set(name, look); }
 export function lookFor(key, team = "") {
-  if (FIXED_LOOKS.has(key)) return { cap: false, ...FIXED_LOOKS.get(key) };
+  if (FIXED_LOOKS.has(key)) return { cap: false, glasses: null, watch: null, wrist: null, ...FIXED_LOOKS.get(key) };
   let h = 2166136261;
   for (const ch of String(key)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
   /* each trait from its own well-mixed hash (a plain xor with a salt left the
@@ -50,6 +50,15 @@ export function lookFor(key, team = "") {
     beard: pick([null, null, null, "goatee", "full", "moustache", null, "full", "goatee"], 2),
     hairColor: pick(LIGHT_HAIR.has(team) ? light : dark, 3),
     cap: pick([true, true, false, false, false], 4),
+    /* the extras (tools/blender/import_accessories.py), each on a few players only, so a side
+       is not all in shades and watches: the cap's style (most keep the team cap; a few wear the
+       curved-brim cap, a sun hat or now and then a panama), sunglasses about one in six, a watch
+       about one in seven, a sweatband or a gold bracelet on the right wrist about one in six.
+       game/rig.js leaves out what a helmet or gloves would cover. */
+    hat: pick(["cap", "cap", "cap", "mint", "mint", "bucket", "bucket", "panama"], 8),
+    glasses: pick([null, null, null, null, null, null, null, null, null, null, "aviator", "square"], 9),
+    watch: pick([null, null, null, null, null, null, null, null, null, null, null, null, "digital", "leather"], 10),
+    wrist: pick([null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, "band", "band", "bracelet"], 11),
     /* the shape of his head (game/rig.js scales the head bone): broader or
        narrower, a little longer or rounder. Height stays close to 1 so the
        neck never looks longer */
