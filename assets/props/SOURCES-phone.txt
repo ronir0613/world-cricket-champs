@@ -1,0 +1,1 @@
+phone.glb: "Modern Smartphone" from mintdotgg/free-3d-models (CC0), https://mint.gg/free-3d-models/modern-smartphone - textures resized to 512, mesh quantized.

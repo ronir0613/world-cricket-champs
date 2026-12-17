@@ -1,6 +1,6 @@
 /* Offline support. Network first, so updates always show when online;
    the cache is only used when the network is unavailable. */
-const CACHE = "wcc-v74";
+const CACHE = "wcc-v76";
 const CORE = [ /* tools/build.mjs writes the real list into the build */
   "./",
   "index.html",
@@ -87,6 +87,24 @@ const CORE = [ /* tools/build.mjs writes the real list into the build */
   "story-mode.js",
   "story-ui.js",
   "story.css",
+  "career-mode.js",
+  "career-mode.css",
+  "game/career/models.js",
+  "game/career/states.js",
+  "game/career/store.js",
+  "game/career/backdrops.js",
+  "game/career/repository.js",
+  "game/career/india-map-data.js",
+  "game/career/phone-3d.js",
+  "game/career/schedule.js",
+  "game/cwc-season.js",
+  "game/squads.js",
+  "game/match-sim.js",
+  "game/career/life.js",
+  "game/career/feed.js",
+  "game/career/insignia.js",
+  "game/career/music.js",
+  "assets/props/phone.glb",
   "game/story/story-state.js",
   "game/story/story-data.js",
   "game/story/teams.js",

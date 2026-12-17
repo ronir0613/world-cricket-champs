@@ -15,7 +15,7 @@
   <title>World Cricket Champs</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="cwc27.css">
   <link rel="stylesheet" href="features.css">
@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="competitions.css">
   <link rel="stylesheet" href="game/game.css">
   <link rel="stylesheet" href="story.css">
+  <link rel="stylesheet" href="career-mode.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }</script>
 </head>
 <body>
@@ -134,7 +135,7 @@
           <span class="mode-kicker">Build your legacy</span>
           <span class="mode-name">Career</span>
           <span class="mode-footer">
-            <span id="homeCareerMeta" class="mode-meta">Story Mode</span>
+            <span id="homeCareerMeta" class="mode-meta">Story Mode · Career Mode</span>
             <span class="mode-arrow" aria-hidden="true"></span>
           </span>
         </button>
@@ -238,9 +239,9 @@
               <span id="proCwcStage" class="pro-tile-note">2 Oct – 21 Nov 2027</span>
               <span class="new-pip tile-pip" data-new-key="cwc27" hidden>New</span>
             </button>
-            <button class="pro-tile pro-tile-wide pro-tile-story" type="button" data-pro-go="career">
+            <button class="pro-tile pro-tile-wide pro-tile-story" type="button" data-pro-go="story">
               <span class="pro-tile-copy">
-                <span class="pro-tile-label">Career</span>
+                <span class="pro-tile-label">Story</span>
                 <span class="pro-tile-title">Story Mode</span>
                 <span id="proStoryBody" class="pro-tile-text">Create your player and play for your country.</span>
                 <span id="proStoryMeta" class="pro-tile-note">Season 1</span>
@@ -260,7 +261,7 @@
 
           <div id="proGridPlay" class="pro-grid pro-grid-play" role="tabpanel" aria-labelledby="proTabPlay" data-pro-panel="play" hidden>
             <button class="pro-tile pro-tile-art pro-tile-tall" type="button" data-pro-go="career">
-              <span class="pro-tile-head"><span class="pro-tile-title">Career</span><span class="pro-tile-note">Story Mode</span></span>
+              <span class="pro-tile-head"><span class="pro-tile-title">Career</span><span class="pro-tile-note">Story Mode · Career Mode</span></span>
               <img class="pro-tile-fill" src="gallary/3.jpg" alt="" aria-hidden="true">
             </button>
             <button class="pro-tile pro-tile-art" type="button" data-pro-go="cwc27">
@@ -320,13 +321,20 @@
           <span class="mode-name">Story Mode</span>
           <span class="mode-arrow" aria-hidden="true"></span>
         </button>
-        <button class="career-mode-card career-mode-locked" type="button" disabled aria-label="Coming soon"><span>Coming Soon</span></button>
+        <button id="careerModeCard" class="career-mode-card career-mode-pro" type="button">
+          <span class="mode-kicker">India · from 1 June 2026</span>
+          <span class="mode-name">Career Mode</span>
+          <span id="careerModeCardMeta" class="career-mode-meta">Start at 15 and make your way in Indian cricket</span>
+        </button>
         <button class="career-mode-card career-mode-locked" type="button" disabled aria-label="Coming soon"><span>Coming Soon</span></button>
         <button class="career-mode-card career-mode-locked" type="button" disabled aria-label="Coming soon"><span>Coming Soon</span></button>
         <button class="career-mode-card career-mode-locked" type="button" disabled aria-label="Coming soon"><span>Coming Soon</span></button>
         <button class="career-mode-card career-mode-locked" type="button" disabled aria-label="Coming soon"><span>Coming Soon</span></button>
       </section>
     </section>
+    <!-- Career Mode (career-mode.js): setup, then the career app -->
+    <section id="cmSetupPage" class="cm-page cm-setup" aria-labelledby="cmSetupTitle" hidden></section>
+    <section id="cmAppPage" class="cm-page cm-app" aria-labelledby="cmAppTitle" hidden></section>
     <section id="storyTeamSelectPage" class="story-team-select-page" aria-labelledby="storyTeamTitle" hidden>
       <header class="page-header story-team-header">
         <button id="backFromStoryMode" class="btn-back" type="button"><span class="btn-back-icon" aria-hidden="true"></span>Career</button>
@@ -1903,7 +1911,7 @@
       document.querySelector("#homeCwcFlag").innerHTML = cwcTeam ? flagImg(cwcTeam.flag) : "";
       document.querySelector("#homeCwcResumeText").textContent = cwcTeam ? `Continue as ${cwcTeam.name}` : "Pick your team";
       const storyNow = window.StoryMode && window.StoryMode.summary();
-      document.querySelector("#homeCareerMeta").textContent = storyNow ? `Story Mode · ${storyNow.title}` : "Story Mode";
+      document.querySelector("#homeCareerMeta").textContent = "Story Mode · Career Mode";
       refreshResume();
     }
     /* a match left part-way: Continue or Discard */
@@ -2465,6 +2473,7 @@
   </script>
   <script src="features.js"></script>
   <script type="module" src="story-ui.js"></script>
+  <script type="module" src="career-mode.js"></script>
   <script type="module" src="competitions-ui.js"></script>
   <script type="module" src="news-feed.js"></script>
   <script src="shell.js"></script>

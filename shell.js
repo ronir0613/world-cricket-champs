@@ -194,7 +194,7 @@ function renderPips() {
 
 /* ---------- Tabs ---------- */
 const TABS = ["home", "career", "cwc27", "quick-match", "store", "trophies"];
-const SECTION_TAB = { homeMenu: "home", careerModesPage: "career", storyTeamSelectPage: "career", careerCreatePage: "career", careerHubPage: "career", careerSchedulePage: "career", careerTrainingPage: "career", careerInboxPage: "career", careerStatsPage: "career", storyCreatePage: "career", storyHubPage: "career", storyPhonePage: "career", storyTrainingPage: "career", storyResultsPage: "career", quickMatchPage: "quick-match", teamSheetPage: "quick-match", kitPage: "store", trophyPage: "trophies" };
+const SECTION_TAB = { homeMenu: "home", careerModesPage: "career", storyTeamSelectPage: "career", careerCreatePage: "career", careerHubPage: "career", careerSchedulePage: "career", careerTrainingPage: "career", careerInboxPage: "career", careerStatsPage: "career", storyCreatePage: "career", storyHubPage: "career", storyPhonePage: "career", storyTrainingPage: "career", storyResultsPage: "career", cmSetupPage: "career", cmAppPage: "career", quickMatchPage: "quick-match", teamSheetPage: "quick-match", kitPage: "store", trophyPage: "trophies" };
 const SECTION_SEEN = { netsPage: "nets", venuesPage: "venues" };
 
 function currentTab() {
@@ -217,7 +217,7 @@ function goTab(tab) {
   }
   if (fromCwc) window.CWC27.close();
   if (tab === "home") showPage(homeMenu, "Home | World Cricket Champs");
-  if (tab === "career") { if (typeof showLoading === "function") showLoading("Career"); if (readCareer()) openHub(); else showPage(careerModesPage, "Career | World Cricket Champs"); }
+  if (tab === "career") { if (typeof showLoading === "function") showLoading("Career"); showPage(careerModesPage, "Career | World Cricket Champs"); }
   if (tab === "quick-match") { if (window.startQuickMatch) window.startQuickMatch(); else { if (typeof showLoading === "function") showLoading("Quick Match"); openQuickMatch(); } }
   if (tab === "store") openFeaturePage("kit");
   if (tab === "trophies") openFeaturePage("trophies");
@@ -226,6 +226,8 @@ function goTab(tab) {
 }
 
 function stepTab(delta) {
+  /* a full-screen mode with its own tabs (Career Mode) takes Q/E and the bumpers while it's open */
+  if (window.CareerMode && window.CareerMode.stepTab && window.CareerMode.stepTab(delta)) return;
   if (!splashEl.hidden || document.querySelector("dialog[open]") || !document.querySelector("#coach").hidden || !document.querySelector("#versusScreen").hidden) return;
   const index = Math.max(0, TABS.indexOf(currentTab() || "home"));
   goTab(TABS[(index + delta + TABS.length) % TABS.length]);

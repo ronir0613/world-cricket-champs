@@ -200,7 +200,7 @@
   }, true);
 
   /* ---------- Gamepad ---------- */
-  const BUTTONS = { a: 0, b: 1, lb: 4, rb: 5, start: 9, up: 12, down: 13, left: 14, right: 15 };
+  const BUTTONS = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, start: 9, up: 12, down: 13, left: 14, right: 15 };
   const REPEAT_DELAY = 320;
   const REPEAT_RATE = 130;
   let polling = false;
@@ -221,6 +221,8 @@
       right: pressed(pad, "right") || axisX > 0.55,
       a: pressed(pad, "a"),
       b: pressed(pad, "b"),
+      x: pressed(pad, "x"),
+      y: pressed(pad, "y"),
       lb: pressed(pad, "lb"),
       rb: pressed(pad, "rb"),
       start: pressed(pad, "start")
@@ -250,6 +252,8 @@
     root.classList.add("nav-focus");
     if (name === "lb" || name === "rb") { window.dispatchEvent(new CustomEvent("wcc:tab", { detail: name === "lb" ? -1 : 1 })); return; }
     if (name === "start") { window.dispatchEvent(new Event("wcc:menu")); return; }
+    /* X and Y belong to whichever screen wants them (Career Mode: advance day, continue) */
+    if (name === "x" || name === "y") { window.dispatchEvent(new CustomEvent("wcc:pad", { detail: name })); return; }
     if (name === "a") activate();
     else if (name === "b") goBack();
     else move(name);
